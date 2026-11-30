@@ -141,4 +141,52 @@ Collaboration, real-time sync, Notion-style blocks, databases, page properties, 
 
 ## 7. Answers
 
-(Add the answers here, then bring them back to the planning session.)
+Notion was checked on 30 Nov–1 Dec 2026. The page tree came from search listings, without opening pages. Features and links come from a **sample of 12 pages** across old and recent areas: Personal Todo, Task list (Envato), Gosha – Bart, Vibe coding, About myself, Learning topics, Pricing 101, Keyword relevance, Dz notes, Housing in Aus, Designer interview questions template, Quotes.
+
+1. **Data size** (from Notion)
+   - At least ~340 pages and databases found. Search caps each call at 50 results, so the real total is probably 350–450. About 95% sit under one root page, "For me". The biggest areas are interview prep (Ôn luyện), Design.com prompts (~60 pages), Personal Todo, Hiring and Envato.
+   - Nesting: usually 3–5 levels. The deepest is 8: For me / Ôn luyện / Companies / Envato / Archive / Lead PM… / Engineering team questions / Question from the team.
+   - Length (sample): from 0 lines (an index page) to about 500 lines (Task list and Personal Todo, both long, ever-growing checklists). Typical: 100–250 lines.
+   - Verdict: simple in-app search and full-tree sync are enough.
+
+2. **Notion features used** (from Notion, sample of 12)
+   - Checkboxes: 5/12, and they're the core of the two most-used pages, with hundreds of items nested up to 5 levels. **Toggling a checkbox (by click or shortcut) is missing from the plan and should be in v1.**
+   - Nested lists 6/12, headings 4/12, external links 11/12, dividers about 6/12, emoji page icons 6/12.
+   - Rare: tables 2/12 (one is already markdown), code block 1/12, image 1/12, link previews 1/12, quote 1/12, strikethrough 1/12.
+   - Not seen: toggles, callouts.
+   - Databases: none in the sample. About 15 exist in the tree, all from 2022–2024 (hiring pipelines, freelance pricing), and none since. Dropping them is fine.
+   - Suggested handling: tables as plain markdown; images left out of v1, as planned; icons dropped, or kept as an emoji at the start of the title.
+
+3. **Links between pages** (from Notion)
+   - Rare. The sample has 5 links to other Notion pages, all in two to-do pages (Personal Todo, Task list) and pointing at 1:1 meeting pages. I checked 6 of the most-used pages: none has any page linking to it.
+   - External links are everywhere (11/12), including non-web links such as `slack://`.
+   - Verdict: `[[Page name]]` links and updating links on rename/move can wait until after v1. Clickable external links are needed in v1.
+
+4. **Sync status** (from me): one overall status only, not one per page. Conflicts are still shown on the page concerned.
+
+5. **History** (from me): GitHub's own history on github.com is enough. In-app history is a separate feature for later.
+
+6. **Obsidian compatibility** (from me): optional, nice to have. It shouldn't block design choices, since the editor itself replaces Obsidian for these notes. This changes the recommendation in section 3, Open decisions ("Keep compatible").
+
+7. **Look and feel** (from me): light mode only in v1. Android: current phone is on Android 16, the older phone on Android 12, so **the minimum is Android 12**.
+
+8. **Migration** (from Notion, recommendation)
+   - Active content is a small part of the total. Pages edited in 2026 sit mostly in four areas: Envato, Personal Todo, Jobseeking, Ôn luyện.
+   - Suggestion: move those active areas over by script during stage 1. Leave the old areas in Notion (Hiring 2022, Freelance/Rezza, the Evernote import, VCT, Design.com prompts), or bulk-export them later.
+   - Cleanup the script needs to do: Notion to-dos that contain child items, many empty checkboxes and blank paragraphs, emoji icons, links stored as full Notion web addresses, and titles that make bad file names (see below).
+
+9. **Google Drive leftovers** (from me): yes, trash the Google Doc "Notes Editor: Decisions" and its folder. The repo's `docs/` is the only source from now on.
+
+10. **Notion sampling** (from Notion): done as asked. The page count and depth come from the tree listing only; features and links come from the 12-page sample above.
+
+**Not covered by the plan, but my Notion use needs it** (from Notion)
+- **Checkbox toggling** (see 2): click or shortcut to tick an item. Possibly a "hide done items" option too.
+- **Turning titles into file names:**
+  - Vietnamese letters (Ôn luyện, Chúc Tết): the same letter can be stored in two Unicode forms, so pick one form and use it everywhere, or Windows, Android and GitHub may treat one name as two files.
+  - `/` in titles ("Product Execution / Metrics", "X/n (thử máu)").
+  - Trailing dots or spaces, which Windows strips ("Synonyms.", "Quotes⭐ ").
+  - Untitled pages (4 at the top level).
+  - Names that differ only in capital letters, which Windows treats as the same file.
+  - The page should keep its real title even when the file name has to differ.
+- **Private data:** at least one sampled page holds what looks like a password. The notes repo must be private, and the web demo must never be pointed at the real notes repo or use its token.
+- **Long, wrapping URLs** (Facebook, Slack, Google) in list items should stay readable, for example by shortening how they're displayed.
