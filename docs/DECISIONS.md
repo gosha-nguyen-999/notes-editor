@@ -43,7 +43,8 @@ Release groups: **v1** is the first release (Windows and Android). **V2** is pla
 - Create, rename, move ("Move to…") and delete pages.
   - Moving a page into itself or one of its children is blocked. A name clash at the target gives an error.
   - Deleting a page deletes its children after a warning, which also says if any of them have unsynced changes.
-- Pages are sorted alphabetically.
+- Pages are sorted alphabetically with **natural number order** ("Week 2" before "Week 10").
+- **Trash**: deleted pages (with their children) go to a simple trash list and can be restored for 30 days. After that they are gone from the app but still in GitHub history.
 
 ### Page names
 - The file name is the page title. Vietnamese and emoji are fine.
@@ -64,12 +65,19 @@ Release groups: **v1** is the first release (Windows and Android). **V2** is pla
   - Any content can go inside, including other toggles. Tested to 3 levels of nesting in v1.
   - The editor hides the tags and shows a ▶ line. An action removes a toggle while keeping its content.
   - **Default state** (start closed / start open) is stored in the file and changed only by a command, so it is the same on every device and on GitHub.
-  - **Peeking** (clicking a toggle while reading) never changes the file. *Proposed:* what you opened is remembered while the app is running and reset to the file's default when the app restarts.
+  - **Peeking** (clicking a toggle while reading) never changes the file. What you opened is remembered on that device, also after a restart, like folds (Notion-like). A new device starts from the file's default. It reuses the fold-state storage.
+- **Move a list item with its children**: Alt+↑/↓ on a list item moves the item and everything nested under it.
+- **Insert today's date**: Alt+D, format `YYYY-MM-DD` by default (*Proposed:* format changeable in settings).
+- **Spell check**: the system's spell check (English, and Vietnamese where Windows or Android has the dictionary). It can be turned off.
 - **Links**: clicking a link shows **Open · Edit · Copy**. Edit opens a small form (Text, URL). Ctrl+click opens directly. Ctrl+K inserts or edits a link. Pasting a URL over selected text makes a link. Bare URLs longer than 50 characters are shortened on screen (`domain.com/path…`); `[text](url)` shows the text. The file keeps the full URL. Non-web links (for example `slack://`) open in the system's app.
 
 ### Navigation and search
 - Page tree, Ctrl+P quick switcher, recent pages list.
 - **Search** across all pages, titles and body, including text inside closed toggles. It compares in NFC, ignores capital letters, and ignores Vietnamese accent marks ("hoa" finds "hòa", "hóa").
+- A search result opens the page **at the match**, highlighted, with Next / Previous through the matches.
+- **Reopen where you left off**: on start, the last page opens at the same scroll position and cursor.
+- *Proposed:* keyboard navigation of the page tree (arrow keys, Enter to open, F2 to rename).
+- *Proposed:* a shortcut cheat sheet (Ctrl+/) listing every shortcut.
 - Quick capture: a new-page button that creates the page in the default capture folder (the top level unless set).
 - Android: a header or side menu with Search, Quick switcher, Quick capture, sync status and Sync now, and page actions (Rename, Move to, New child page, Delete).
 
@@ -108,8 +116,11 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Page conflicts:** when the same page changed on two devices, the user chooses keep mine / take theirs / keep both, on that page. Keep both saves the other copy as `<Title> (conflict YYYY-MM-DD HHMM)` under the same parent; child pages stay with the original.
 - **Structural conflicts** (a page edited here but deleted or moved on another device, or the same new name created on two devices) keep both copies; edits are never dropped silently.
 - History: GitHub's own history is enough.
+- **Sync log**: a readable list of recent syncs and errors, for troubleshooting.
 
 ### Non-functional
+- *Proposed:* no analytics or tracking of any kind.
+- *Proposed:* interface in English only in v1; notes can be in any language.
 - Light and fast, nothing waiting on the network. Works fully offline.
 - Cheap to build: low token budget, small tasks.
 - Expected scale (my Notion today): about 350–450 pages, up to 8 levels deep, typical page 100–250 lines, longest about 500; the two most-used pages are long checklists nested up to 5 levels.
@@ -131,7 +142,10 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Web version** (Mac fallback and public demo). Demo mode uses a public demo repo with sample notes; edits stay in browser storage, with "Reset demo" and "Connect my repo" actions.
 - **Images and attachments**: images first (paste or drop, shown in the page, kept next to the page and moved with it), other attachments after. Needs a size limit, since GitHub rejects files over 100 MB.
 - **Migration** of my active Notion areas, after image support. A script in a separate private repo, only for me.
-- Settings screen for shortcuts.
+- Settings screen for shortcuts and for the other repo settings (notes folder, indent size, capture folder). In v1 these are set on the setup screen or in the settings file.
+- Duplicate page.
+- Copying out as formatted text (for pasting into Slack or email).
+- App updates: the app checks for a new version and offers to install it.
 - Better onboarding (beyond the template repo).
 - `[[Page links]]` between pages, updated on rename and move.
 - History of a page inside the app.
@@ -142,10 +156,14 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - Page icons (emoji), stored separately from the file name so they don't affect sorting.
 - Side-by-side merge view for conflicts (for consideration).
 - Android: notes in a shared folder that other apps can see.
+- Page templates (for example a 1:1 meeting page).
+- Showing when a page was last edited.
 
 ### Out of scope
 - Collaboration, real-time sync, Notion-style blocks, databases, page properties, embeds, drag handles, plugins, AI features.
 - Hiding done items, dark mode (not needed).
+- Several notes repos in one app.
+- *Proposed:* encryption of notes on disk or on GitHub. Passwords belong in a password manager, not in notes.
 
 ## 3. Technical plan
 
@@ -197,6 +215,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 4 Dec 2026: toggle peeks remembered per device in v1 (Notion-like). Added to v1: move list item with children, natural sort, trash (30 days), search opens at the match, reopen where you left off, insert date, spell check, sync log. Proposed: tree keyboard navigation, shortcut cheat sheet, date format setting, no analytics, English-only interface, encryption out of scope. Added V2, Wishlist and Out of scope items.
 - 1 Dec 2026 (later): folded in the cross-review (Google Doc "Revised Requirements, Draft v2"). Added sync triggers and status states, one commit per sync, structural conflicts, security rules, more name rules with a 255-byte limit (trimmed), long-path support with no depth limit, autosave, rich-text paste, accent-free search, Android menu, performance targets. Moved the web version, images (now planned) and migration (after images) to V2. Browser-safe shortcuts everywhere. Kept custom shortcuts and Replace in v1. Android storage agreed as app-private. Toggle default state stored in the file; peeking behaviour Proposed.
 - 1 Dec 2026: requirements settled (see `PLAN-REVIEW.md` section 7 for the Notion findings). Added nested pages, toggle blocks, checkboxes, editable links, page name rules (NFC), configurable shortcuts, bring-your-own notes repo with a template repo, settings split between repo and device. Size target relaxed. Tabs moved to the wishlist. Obsidian compatibility made optional. Migration moved to V2. Folded in the Handoff decisions (Windows development, build workflow).
 - 30 Nov 2026: development moved to Windows. Plan moved from `C:\Claude\Shared` into this repo.
