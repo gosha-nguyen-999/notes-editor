@@ -1,6 +1,6 @@
 # Task 001: Stage 0 gate test app
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -65,13 +65,13 @@ None. This is a manual test app. Don't add a test framework.
 - Release builds, signing, icons.
 
 ## Done when
-- [ ] `spike/` runs on Windows with `tauri dev`.
-- [ ] An Android debug APK builds. Its path is given in the pull request (don't commit the APK).
-- [ ] Every button logs PASS or FAIL. The token never appears in the log, the code or the screenshots.
-- [ ] Screenshots in `tasks/screenshots/001/` (Windows, plus the emulator if possible).
-- [ ] `spike/HOW-TO-TEST.md` written.
-- [ ] Only the allowed dependencies, and the token plugin choice explained.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `spike/` runs on Windows with `tauri dev`.
+- [x] An Android debug APK builds. Its path is given in the pull request (don't commit the APK).
+- [x] Every button logs PASS or FAIL. The token never appears in the log, the code or the screenshots.
+- [x] Screenshots in `tasks/screenshots/001/` (Windows, plus the emulator if possible).
+- [x] `spike/HOW-TO-TEST.md` written.
+- [x] Only the allowed dependencies, and the token plugin choice explained.
+- [x] Pull request opened with the description from `AGENTS.md`.
 
 ## What the user does after (not the implementer)
 - Install the tools: Node.js LTS, Rust (rustup, MSVC), VS Build Tools ("Desktop development with C++"), Android Studio with SDK and NDK. These are needed **before** this task can run.
