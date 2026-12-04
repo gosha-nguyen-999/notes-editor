@@ -173,7 +173,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - Android: sharing text into the app from other apps (lands in the Inbox page).
 
 ### Wishlist
-- Native Mac app (Tauri can build one; needs a Mac or a GitHub Actions Mac machine, and signing). *Proposed;* the web version is the Mac fallback.
+- Native Mac app (Tauri can build one; needs a Mac or a GitHub Actions Mac machine, and signing). Until then the web version is the Mac fallback.
 - Tabs on Windows (5–6 open).
 - Page icons (emoji), stored separately from the file name so they don't affect sorting.
 - Side-by-side merge view for conflicts (for consideration).
@@ -191,6 +191,10 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 
 ### Agreed
 - **Storage layer:** the editor never touches files or GitHub directly. One interface (`listTree`, `read`, `write`, `createPage`, `rename`, `move`, `delete`, `sync`), with one implementation for the apps (real files) and, in V2, one for the web (browser database). Built from the start so the web version needs no rewrite.
+- **App framework: Tauri 2** for Windows and Android (and later Mac, if ever). Chosen for one codebase, small size, and an interface that becomes the web version. Android is its least proven part, so stage 0 is the gate.
+- **Editor: CodeMirror 6** with markdown. It edits the markdown text directly, which fits plain .md through GitHub; it has folding, list editing, decorations, keymaps and search built in; Obsidian's Android app proves it works in Android's web view. Fully hiding markdown symbols (Live Preview) is later work.
+- **Platform-layer rule:** the interface never calls Tauri directly. Every native call (files, token, paths) goes through our storage and platform layer, so the web version (V2) swaps implementations instead of rewriting code.
+- **Fallbacks if stage 0 fails on Android:** keyboard toolbar → Capacitor for Android; typing → Flutter for Android. Windows stays on Tauri either way.
 - **Android notes folder:** the app's private storage.
 - **Development on Windows:** Claude Code in PowerShell, Windows git only, `.gitattributes` for line endings.
 - **Plan and code:** this repo, cloned at `C:\Claude\notes-editor`. Private for now; made public once there is something to show, after checking `docs/`.
@@ -199,12 +203,9 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Proposed
 | Area | Proposal | Trade-off |
 |---|---|---|
-| App framework | Tauri 2 for Windows and Android. | Android support is newer and rougher. Flutter is safer on Android but has no editor as good as CodeMirror. With size relaxed, Flutter is a real fallback if stage 0 fails. |
-| Editor | CodeMirror 6 with markdown. | Fully hiding markdown symbols (Obsidian's Live Preview) is later work. |
 | Language | TypeScript for the interface and sync; Rust only for file access. | Sync can't run as a native background task without moving it to Rust. |
 | Sync design | Keep each file's last-synced SHA to detect conflicts. Push each sync as one commit with GitHub's Git Data API. Design delete and rename sync before writing sync code. | More work than the one-file Contents API, but needed for one commit per sync. |
 | Builds | Windows and Android build locally on Windows. GitHub Actions later, for releases and the web version. | — |
-| Stage 0 | A small Tauri test app on Android before any editor work. | A few days spent before the real work. |
 | Web limits (V2) | Syncs only while the tab is open; clearing site data removes the local copy; the token is in browser storage. | Stated plainly in the README. |
 
 ### Open
@@ -216,7 +217,19 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 | Distribution | Windows: unsigned installer or code-signed. Android: APK or Play Store. | Unsigned installer and directly installed APK for v1. Revisit as others start using it. |
 
 ## 4. Stages
-0. **Android test (Proposed):** a small Tauri app on my phone.
+0. **Gate test (Agreed):** a throwaway one-screen Tauri app with CodeMirror, run on my phone and PC, before any real work. Needs the Windows **and** Android tools installed first (Node.js, Rust, VS Build Tools, Android Studio with SDK and NDK). We continue with Tauri only if it passes:
+   | # | Check | Passes if |
+   |---|---|---|
+   | 1 | Vietnamese typing on Android (Gboard Telex) | Accents, backspace and suggestions behave normally in a 500-line checklist |
+   | 2 | Vietnamese typing on Windows (Unikey, Windows Vietnamese keyboard) | Same |
+   | 3 | Typing speed on the phone | No visible lag on a 500-line, 5-level checklist |
+   | 4 | Toolbar above the phone keyboard | Stays visible, never hidden behind the keyboard |
+   | 5 | Files in app-private storage | Write, read back and list a note |
+   | 6 | Token storage | Saved securely, survives an app restart |
+   | 7 | GitHub calls | Read and write a file in a test repo |
+   | 8 | Spell check | Misspelled words are underlined |
+
+   If 1, 3 or 4 fail, try known workarounds first, then the Android fallbacks in section 3. If 5–8 fail, look for another plugin.
 1. **Windows app:** editor, local files, nested pages, toggle blocks, GitHub sync, conflicts, search, setup screen, storage layer. The main work.
 2. **Android app:** same code, phone layout, menu, keyboard toolbar, recent list. Stages 1 and 2 together are v1.
 3. **V2:** web version and demo, then images, then migration, then the rest of the V2 list.
@@ -237,6 +250,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 4 Dec 2026 (framework): agreed Tauri 2 and CodeMirror 6, the platform-layer rule, stage 0 as a gate with 8 pass criteria, Android fallbacks, and a native Mac app on the Wishlist. Android tools move to the start of setup.
 - 4 Dec 2026 (later): added section 0 (lightweight principle, edge over Obsidian and Notion, pitch, why plain .md). Added instant capture (Windows in v1, Android tile in V2) and a public Notion importer replacing the private migration script (V2, after images). Native Mac app on the Wishlist (Proposed).
 - 4 Dec 2026: toggle peeks remembered per device in v1 (Notion-like). Added to v1: move list item with children, natural sort, trash (30 days), search opens at the match, reopen where you left off, insert date, spell check, sync log. Proposed: tree keyboard navigation, shortcut cheat sheet, date format setting, no analytics, English-only interface, encryption out of scope. Added V2, Wishlist and Out of scope items.
 - 1 Dec 2026 (later): folded in the cross-review (Google Doc "Revised Requirements, Draft v2"). Added sync triggers and status states, one commit per sync, structural conflicts, security rules, more name rules with a 255-byte limit (trimmed), long-path support with no depth limit, autosave, rich-text paste, accent-free search, Android menu, performance targets. Moved the web version, images (now planned) and migration (after images) to V2. Browser-safe shortcuts everywhere. Kept custom shortcuts and Replace in v1. Android storage agreed as app-private. Toggle default state stored in the file; peeking behaviour Proposed.
