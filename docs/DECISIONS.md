@@ -207,6 +207,9 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
   - First download on a new device: the apps fetch the repo as one archive; the web version (V2) fetches files one by one.
   - Well inside GitHub's limits: about 5 requests per sync plus one per changed file, against 5,000 an hour.
 - **Automatic merge (v1):** when the same page changed on two devices but on **different lines**, the changes are merged automatically (a three-way merge, as git does), using a ready-made library. The conflict prompt appears only when the **same lines** changed. Odd merges in rare cases stay visible in GitHub's history.
+- **Interface: React with TypeScript.** Chosen because an AI writes most of the code, and React is what models write most reliably (Svelte 5's syntax change trips them up). Its extra ~45 KB doesn't matter for an app loaded from disk.
+- **Language:** TypeScript for the interface, sync and merge (so the web version reuses it). Rust only for the thin native layer: files, token storage, long paths. Sync runs only while the app is open (see Sync).
+- **Interface workflow:** Claude writes each screen's spec in its task file (rough layout sketch, behaviour, keys), plus one shared style file (font, spacing, colours, light mode). The implementer builds it and checks it with screenshots; the user reviews the look; Claude reviews the code, in depth only for sync, conflicts and storage.
 - **Android notes folder:** the app's private storage.
 - **Development on Windows:** Claude Code in PowerShell, Windows git only, `.gitattributes` for line endings.
 - **Plan and code:** this repo, cloned at `C:\Claude\notes-editor`. Private for now; made public once there is something to show, after checking `docs/`.
@@ -215,7 +218,6 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Proposed
 | Area | Proposal | Trade-off |
 |---|---|---|
-| Language | TypeScript for the interface and sync; Rust only for file access. | Sync can't run as a native background task without moving it to Rust. |
 | Builds | Windows and Android build locally on Windows. GitHub Actions later, for releases and the web version. | — |
 | Web limits (V2) | Syncs only while the tab is open; clearing site data removes the local copy; the token is in browser storage. | Stated plainly in the README. |
 
@@ -223,7 +225,6 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 | Question | Options | Recommendation |
 |---|---|---|
 | Sign-in | Fine-grained personal access token, or OAuth device flow. | Token for v1 (agreed as a requirement); OAuth later if needed. |
-| Interface framework | Plain TypeScript, Svelte or Preact. | Svelte. |
 | Distribution | Windows: unsigned installer or code-signed. Android: APK or Play Store. | Unsigned installer and directly installed APK for v1. Revisit as others start using it. |
 
 ## 4. Stages
@@ -260,6 +261,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 4 Dec 2026 (interface): agreed React + TypeScript with a thin Rust layer, and the interface workflow (Claude writes specs, the implementer builds and screenshots, the user reviews the look).
 - 4 Dec 2026 (sync timing): sync also runs when leaving the app on Android and before closing on Windows. Added an Android reminder notification for changes that didn't sync. True background sync goes on the Wishlist.
 - 4 Dec 2026 (sync): agreed the REST API (not real git in the app) and the sync design (last-synced commit and file SHAs, one commit per sync via the Git Data API, retry if the branch moved). Added automatic merge for changes on different lines to v1; the conflict prompt only appears when the same lines changed.
 - 4 Dec 2026 (framework): agreed Tauri 2 and CodeMirror 6, the platform-layer rule, stage 0 as a gate with 8 pass criteria, Android fallbacks, and a native Mac app on the Wishlist. Android tools move to the start of setup.
