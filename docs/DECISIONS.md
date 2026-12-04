@@ -261,6 +261,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 4 Dec 2026 (workflow): agreed the task exchange. Claude writes `tasks/NNN-*.md` and the tests. The user says "Do task NNN" in Antigravity, which works on branch `task-NNN` and opens a pull request with screenshots. The user checks the look and says "Review task NNN" to Claude, who reviews on GitHub. Only the user merges, and only one model works at a time. The rules are in `AGENTS.md` and the template in `tasks/TEMPLATE.md`.
 - 4 Dec 2026 (interface): agreed React + TypeScript with a thin Rust layer, and the interface workflow (Claude writes specs, the implementer builds and screenshots, the user reviews the look).
 - 4 Dec 2026 (sync timing): sync also runs when leaving the app on Android and before closing on Windows. Added an Android reminder notification for changes that didn't sync. True background sync goes on the Wishlist.
 - 4 Dec 2026 (sync): agreed the REST API (not real git in the app) and the sync design (last-synced commit and file SHAs, one commit per sync via the Git Data API, retry if the branch moved). Added automatic merge for changes on different lines to v1; the conflict prompt only appears when the same lines changed.
