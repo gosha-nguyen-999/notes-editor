@@ -130,7 +130,8 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Sync
 - The notes repo on GitHub is the shared copy that all devices sync with.
 - No note is lost: every local change is kept until GitHub confirms it.
-- **When:** on app start and focus, 30–60 seconds after typing stops while online, and on Ctrl+S or the Sync button.
+- **When:** on app start and focus, 30–60 seconds after typing stops while online, on Ctrl+S or the Sync button, when leaving the app on Android (switching away or locking the screen), and before closing on Windows (waits a few seconds at most, then closes).
+- **Sync reminder (Android):** sync only runs while the app is open. If you leave the app with changes that couldn't sync (offline, or it ran out of time), the phone schedules a reminder notification ("2 changes not synced, tap to sync"). Tapping it opens the app, which syncs. The reminder is created on the phone, so nothing has to be hosted. It's cancelled if a later sync succeeds.
 - **Commits:** all queued edits and page operations (create, rename, move, delete) go in one commit per sync, with a readable message (for example "Sync: 2 edited, 1 moved"). A page operation is never split across commits.
 - **Status:** one overall status: Synced, Syncing, Offline (N pending), Conflicts (N), Error. Clicking Conflicts opens a list of the affected pages.
 - **Automatic merge:** when the same page changed on two devices but on different lines, the changes merge automatically.
@@ -178,6 +179,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - Tabs on Windows (5–6 open).
 - Page icons (emoji), stored separately from the file name so they don't affect sorting.
 - Side-by-side merge view for conflicts (for consideration).
+- True background sync on Android (runs while the app is closed). It would need the sync written a second time in Rust or Kotlin.
 - Android: notes in a shared folder that other apps can see.
 - Page templates (for example a 1:1 meeting page).
 - Showing when a page was last edited.
@@ -258,6 +260,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 4 Dec 2026 (sync timing): sync also runs when leaving the app on Android and before closing on Windows. Added an Android reminder notification for changes that didn't sync. True background sync goes on the Wishlist.
 - 4 Dec 2026 (sync): agreed the REST API (not real git in the app) and the sync design (last-synced commit and file SHAs, one commit per sync via the Git Data API, retry if the branch moved). Added automatic merge for changes on different lines to v1; the conflict prompt only appears when the same lines changed.
 - 4 Dec 2026 (framework): agreed Tauri 2 and CodeMirror 6, the platform-layer rule, stage 0 as a gate with 8 pass criteria, Android fallbacks, and a native Mac app on the Wishlist. Android tools move to the start of setup.
 - 4 Dec 2026 (later): added section 0 (lightweight principle, edge over Obsidian and Notion, pitch, why plain .md). Added instant capture (Windows in v1, Android tile in V2) and a public Notion importer replacing the private migration script (V2, after images). Native Mac app on the Wishlist (Proposed).
