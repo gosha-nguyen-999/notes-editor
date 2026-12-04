@@ -161,7 +161,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### V2
 - **Web version** (Mac fallback and public demo). Demo mode uses a public demo repo with sample notes; edits stay in browser storage, with "Reset demo" and "Connect my repo" actions.
 - **Images and attachments**: images first (paste or drop, shown in the page, kept next to the page and moved with it), other attachments after. Needs a size limit, since GitHub rejects files over 100 MB.
-- **Notion importer** for everyone, replacing the private migration script (release still Open, see section 3). Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
+- **Notion importer** for everyone, replacing the private migration script. Comes after image support, so images are imported too. Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
 - **Instant capture on Android:** a Quick Settings tile or home-screen widget that opens straight into a capture box, writing to the same Inbox page.
 - Settings screen for shortcuts and for the other repo settings (notes folder, indent size, capture folder). In v1 these are set on the setup screen or in the settings file.
 - Duplicate page.
@@ -210,7 +210,6 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Open
 | Question | Options | Recommendation |
 |---|---|---|
-| Notion importer release | a) v1 without images (image links kept as text, images imported once V2 image support lands). b) v1 with images (pulls basic image support into v1). c) V2 after images. | a) v1 without images. |
 | How the app talks to GitHub | REST API, or real git in the app (isomorphic-git). | REST API, with the sync design above. |
 | Sign-in | Fine-grained personal access token, or OAuth device flow. | Token for v1 (agreed as a requirement); OAuth later if needed. |
 | Interface framework | Plain TypeScript, Svelte or Preact. | Svelte. |
@@ -238,7 +237,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
-- 4 Dec 2026 (later): added section 0 (lightweight principle, edge over Obsidian and Notion, pitch, why plain .md). Added instant capture (Windows in v1, Android tile in V2) and a public Notion importer replacing the private migration script (release Open). Native Mac app on the Wishlist (Proposed).
+- 4 Dec 2026 (later): added section 0 (lightweight principle, edge over Obsidian and Notion, pitch, why plain .md). Added instant capture (Windows in v1, Android tile in V2) and a public Notion importer replacing the private migration script (V2, after images). Native Mac app on the Wishlist (Proposed).
 - 4 Dec 2026: toggle peeks remembered per device in v1 (Notion-like). Added to v1: move list item with children, natural sort, trash (30 days), search opens at the match, reopen where you left off, insert date, spell check, sync log. Proposed: tree keyboard navigation, shortcut cheat sheet, date format setting, no analytics, English-only interface, encryption out of scope. Added V2, Wishlist and Out of scope items.
 - 1 Dec 2026 (later): folded in the cross-review (Google Doc "Revised Requirements, Draft v2"). Added sync triggers and status states, one commit per sync, structural conflicts, security rules, more name rules with a 255-byte limit (trimmed), long-path support with no depth limit, autosave, rich-text paste, accent-free search, Android menu, performance targets. Moved the web version, images (now planned) and migration (after images) to V2. Browser-safe shortcuts everywhere. Kept custom shortcuts and Replace in v1. Android storage agreed as app-private. Toggle default state stored in the file; peeking behaviour Proposed.
 - 1 Dec 2026: requirements settled (see `PLAN-REVIEW.md` section 7 for the Notion findings). Added nested pages, toggle blocks, checkboxes, editable links, page name rules (NFC), configurable shortcuts, bring-your-own notes repo with a template repo, settings split between repo and device. Size target relaxed. Tabs moved to the wishlist. Obsidian compatibility made optional. Migration moved to V2. Folded in the Handoff decisions (Windows development, build workflow).
