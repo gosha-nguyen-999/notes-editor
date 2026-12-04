@@ -133,7 +133,8 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **When:** on app start and focus, 30–60 seconds after typing stops while online, and on Ctrl+S or the Sync button.
 - **Commits:** all queued edits and page operations (create, rename, move, delete) go in one commit per sync, with a readable message (for example "Sync: 2 edited, 1 moved"). A page operation is never split across commits.
 - **Status:** one overall status: Synced, Syncing, Offline (N pending), Conflicts (N), Error. Clicking Conflicts opens a list of the affected pages.
-- **Page conflicts:** when the same page changed on two devices, the user chooses keep mine / take theirs / keep both, on that page. Keep both saves the other copy as `<Title> (conflict YYYY-MM-DD HHMM)` under the same parent; child pages stay with the original.
+- **Automatic merge:** when the same page changed on two devices but on different lines, the changes merge automatically.
+- **Page conflicts:** when the same lines of a page changed on two devices, the user chooses keep mine / take theirs / keep both, on that page. Keep both saves the other copy as `<Title> (conflict YYYY-MM-DD HHMM)` under the same parent; child pages stay with the original.
 - **Structural conflicts** (a page edited here but deleted or moved on another device, or the same new name created on two devices) keep both copies; edits are never dropped silently.
 - History: GitHub's own history is enough.
 - **Sync log**: a readable list of recent syncs and errors, for troubleshooting.
@@ -195,6 +196,15 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Editor: CodeMirror 6** with markdown. It edits the markdown text directly, which fits plain .md through GitHub; it has folding, list editing, decorations, keymaps and search built in; Obsidian's Android app proves it works in Android's web view. Fully hiding markdown symbols (Live Preview) is later work.
 - **Platform-layer rule:** the interface never calls Tauri directly. Every native call (files, token, paths) goes through our storage and platform layer, so the web version (V2) swaps implementations instead of rewriting code.
 - **Fallbacks if stage 0 fails on Android:** keyboard toolbar → Capacitor for Android; typing → Flutter for Android. Windows stays on Tauri either way.
+- **How the app talks to GitHub: the REST API**, not real git in the app. It works the same in the apps and the browser with nothing to host, and keeps no full history on the phone. (Real git needs a relay server in the browser and is the slow, unreliable phone sync we want to beat.)
+- **Sync design:**
+  - The app remembers the last commit it synced and a fingerprint (SHA) of each file at that point, plus a copy of each file's last-synced text (the common base for merges).
+  - Each sync is one commit, built with GitHub's Git Data API: upload changed files, build the new folder tree, create the commit, then move the branch. If the branch moved in between (another device synced), nothing is half-done: fetch the changes and retry.
+  - When the other device synced too, each file is sorted: changed only there → download; changed only here → upload; changed in both → merge.
+  - Renames and moves are a delete plus an add in the same commit; the structural conflict rules handle edge cases. Delete and rename sync is designed in detail before sync code is written.
+  - First download on a new device: the apps fetch the repo as one archive; the web version (V2) fetches files one by one.
+  - Well inside GitHub's limits: about 5 requests per sync plus one per changed file, against 5,000 an hour.
+- **Automatic merge (v1):** when the same page changed on two devices but on **different lines**, the changes are merged automatically (a three-way merge, as git does), using a ready-made library. The conflict prompt appears only when the **same lines** changed. Odd merges in rare cases stay visible in GitHub's history.
 - **Android notes folder:** the app's private storage.
 - **Development on Windows:** Claude Code in PowerShell, Windows git only, `.gitattributes` for line endings.
 - **Plan and code:** this repo, cloned at `C:\Claude\notes-editor`. Private for now; made public once there is something to show, after checking `docs/`.
@@ -204,14 +214,12 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 | Area | Proposal | Trade-off |
 |---|---|---|
 | Language | TypeScript for the interface and sync; Rust only for file access. | Sync can't run as a native background task without moving it to Rust. |
-| Sync design | Keep each file's last-synced SHA to detect conflicts. Push each sync as one commit with GitHub's Git Data API. Design delete and rename sync before writing sync code. | More work than the one-file Contents API, but needed for one commit per sync. |
 | Builds | Windows and Android build locally on Windows. GitHub Actions later, for releases and the web version. | — |
 | Web limits (V2) | Syncs only while the tab is open; clearing site data removes the local copy; the token is in browser storage. | Stated plainly in the README. |
 
 ### Open
 | Question | Options | Recommendation |
 |---|---|---|
-| How the app talks to GitHub | REST API, or real git in the app (isomorphic-git). | REST API, with the sync design above. |
 | Sign-in | Fine-grained personal access token, or OAuth device flow. | Token for v1 (agreed as a requirement); OAuth later if needed. |
 | Interface framework | Plain TypeScript, Svelte or Preact. | Svelte. |
 | Distribution | Windows: unsigned installer or code-signed. Android: APK or Play Store. | Unsigned installer and directly installed APK for v1. Revisit as others start using it. |
@@ -250,6 +258,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 4 Dec 2026 (sync): agreed the REST API (not real git in the app) and the sync design (last-synced commit and file SHAs, one commit per sync via the Git Data API, retry if the branch moved). Added automatic merge for changes on different lines to v1; the conflict prompt only appears when the same lines changed.
 - 4 Dec 2026 (framework): agreed Tauri 2 and CodeMirror 6, the platform-layer rule, stage 0 as a gate with 8 pass criteria, Android fallbacks, and a native Mac app on the Wishlist. Android tools move to the start of setup.
 - 4 Dec 2026 (later): added section 0 (lightweight principle, edge over Obsidian and Notion, pitch, why plain .md). Added instant capture (Windows in v1, Android tile in V2) and a public Notion importer replacing the private migration script (V2, after images). Native Mac app on the Wishlist (Proposed).
 - 4 Dec 2026: toggle peeks remembered per device in v1 (Notion-like). Added to v1: move list item with children, natural sort, trash (30 days), search opens at the match, reopen where you left off, insert date, spell check, sync log. Proposed: tree keyboard navigation, shortcut cheat sheet, date format setting, no analytics, English-only interface, encryption out of scope. Added V2, Wishlist and Out of scope items.
