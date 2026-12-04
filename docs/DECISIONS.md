@@ -239,6 +239,8 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
    | 6 | Token storage | Saved securely, survives an app restart |
    | 7 | GitHub calls | Read and write a file in a test repo |
    | 8 | Spell check | Misspelled words are underlined |
+   | 9 | Leaving the app on Android | The app notices when you switch away, and a small GitHub write still finishes |
+   | 10 | Reminder notification on Android | The notification permission is asked once, and a scheduled notification appears and opens the app |
 
    If 1, 3 or 4 fail, try known workarounds first, then the Android fallbacks in section 3. If 5–8 fail, look for another plugin.
 1. **Windows app:** editor, local files, nested pages, toggle blocks, GitHub sync, conflicts, search, setup screen, storage layer. The main work.
@@ -261,6 +263,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026: stage 0 gained checks 9 (leaving the app on Android) and 10 (reminder notification). Wrote task 001 (stage 0 gate app).
 - 4 Dec 2026 (workflow): agreed the task exchange. Claude writes `tasks/NNN-*.md` and the tests. The user says "Do task NNN" in Antigravity, which works on branch `task-NNN` and opens a pull request with screenshots. The user checks the look and says "Review task NNN" to Claude, who reviews on GitHub. Only the user merges, and only one model works at a time. The rules are in `AGENTS.md` and the template in `tasks/TEMPLATE.md`.
 - 4 Dec 2026 (interface): agreed React + TypeScript with a thin Rust layer, and the interface workflow (Claude writes specs, the implementer builds and screenshots, the user reviews the look).
 - 4 Dec 2026 (sync timing): sync also runs when leaving the app on Android and before closing on Windows. Added an Android reminder notification for changes that didn't sync. True background sync goes on the Wishlist.
