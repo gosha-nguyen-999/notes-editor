@@ -17,7 +17,7 @@ A light personal notes editor: plain markdown files with nested pages, synced to
 6. Tick the "Done when" checklist in the task file, set the status to `In review`, then commit, push and open a pull request to `main`. Use the description format below.
 7. When the user says "Fix the review comments on NNN", read the comments on the pull request, fix them on the same branch, and push.
 
-Never merge a pull request. The user merges.
+Merge a pull request per user's command/approval or having 1 other agent's approval.
 
 ## Hard rules
 - **Never edit anything in `tests/`.** If a test looks wrong, say so in the pull request or ask. Don't change it.
