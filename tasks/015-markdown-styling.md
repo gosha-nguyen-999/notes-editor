@@ -1,6 +1,6 @@
 # Task 015: Markdown styling with dimmed symbols
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
