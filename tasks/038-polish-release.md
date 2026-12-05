@@ -26,6 +26,9 @@ Fix each item. For each one, give a before/after pair of screenshots, or one scr
 - Fold arrow alignment on headings: centred on the heading's first line at every heading size.
 - Empty toggle guide stubs: no guide line drawn on blank lines just before `</details>`.
 - Find bar **Aa** / **W** buttons: a clear "on" state (filled background or accent colour), with `aria-pressed`.
+- Android token store (`TokenStorePlugin.load`): delete the token file only on `AEADBadTagException`, `KeyPermanentlyInvalidatedException` or `UnrecoverableKeyException`. Any other error is returned as an error, so a one-off Keystore failure doesn't make the user paste the token again.
+- Welcome screen on the phone: the options sit low on the screen; place them nearer the top.
+- Android notification icon (task 035): the sync reminder shows a generic "i". Give it the app's own monochrome small icon.
 - Anything else small you notice. List it in the pull request, and keep each fix small.
 
 ## 2. Performance check at full scale
