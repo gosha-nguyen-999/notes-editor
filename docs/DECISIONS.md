@@ -242,7 +242,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Open
 | Question | Options | Recommendation |
 |---|---|---|
-| **Notion migration** | How my own Notion export gets into the notes repo, and what the importer looks like. Import scripts stay local, not committed to GitHub for now; only small test files go into the test repo. Findings so far: Notion's 32-character ID on every name, 59 links between pages to rewrite, 24 callouts, 12 databases as CSV, 92 images, and toggles lost in the Markdown export (HTML export may be needed). | Discuss separately. |
+| **Notion migration** | Secondary, not blocking v1. Only a few main pages need to come over, not the whole export; that can be done by hand or with a small local script once v1 works. Import scripts stay local, not committed; only small test files go into the test repo. The public Notion importer stays in V2. | Later, after v1 works. |
 
 ## 4. Stages
 0. **Gate test (PASSED 5 Dec 2026, Tauri confirmed):** a throwaway one-screen Tauri app with CodeMirror, run on my phone and PC, before any real work. Needs the Windows **and** Android tools installed first (Node.js, Rust, VS Build Tools, Android Studio with SDK and NDK). We continue with Tauri only if it passes:
@@ -280,6 +280,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 6 Dec 2026 (migration): Notion migration is secondary: only a few main pages, after v1 works. Roadmap to v1 in `tasks/ROADMAP.md`.
 - 5 Dec 2026 (folders): a folder with pages inside but no matching .md gets an empty one created automatically, so the tree only ever shows notes. Folders with no pages inside are ignored. Wrote task 004 (page store).
 - 5 Dec 2026 (stage 1 starts): existing-notes detection agreed. Control characters added to forbidden name characters. Wrote task 002 (project skeleton) and task 003 (page name rules) with their tests.
 - 5 Dec 2026 (welcome screen): agreed device-only / GitHub / Google hidden, switching as a new account with import, greyed-out offline options with reasons, second-device trigger on connecting to an account with notes. Proposed: detection by a `.notes-editor/settings.json` marker in the repo, plus per-device entries.
