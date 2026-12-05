@@ -1,6 +1,6 @@
 # Task 035: Android: sync when leaving the app, reminder notification
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -50,7 +50,7 @@ export function reminderAfterLeave(pending: number, now: Date): ReminderAction;
 - Sync while the app is closed (Out of scope in DECISIONS), a Quick Settings tile or widget (V2).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshot in `tasks/screenshots/035/` and the checks described in the pull request.
-- [ ] No new dependencies except `tauri-plugin-notification`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshot in `tasks/screenshots/035/` and the checks described in the pull request.
+- [x] No new dependencies except `tauri-plugin-notification`.
+- [x] Pull request opened with the description from `AGENTS.md`.

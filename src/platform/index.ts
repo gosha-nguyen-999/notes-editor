@@ -218,6 +218,59 @@ export async function getDeviceHostname(): Promise<string | null> {
   }
 }
 
+export type NotificationPermission = "granted" | "denied" | "prompt";
+
+/** Checks Android notification permission state without prompting. */
+export async function getReminderPermission(): Promise<NotificationPermission> {
+  try {
+    const state = await invoke<string>("reminder_permission_state");
+    if (state === "granted" || state === "denied" || state === "prompt") {
+      return state;
+    }
+    return "denied";
+  } catch {
+    return "denied";
+  }
+}
+
+/** Requests Android notification permission (Android 13+). */
+export async function requestReminderPermission(): Promise<NotificationPermission> {
+  try {
+    const state = await invoke<string>("reminder_request_permission");
+    if (state === "granted" || state === "denied" || state === "prompt") {
+      return state;
+    }
+    return "denied";
+  } catch {
+    return "denied";
+  }
+}
+
+/** Schedules (replacing any earlier) sync reminder notification on Android. */
+export async function scheduleSyncReminder(
+  at: Date,
+  text: string,
+): Promise<void> {
+  await invoke("reminder_schedule", {
+    atIso: at.toISOString(),
+    text,
+  });
+}
+
+/** Cancels any scheduled or delivered sync reminder notification on Android. */
+export async function cancelSyncReminder(): Promise<void> {
+  try {
+    await invoke("reminder_cancel");
+  } catch {
+    // Non-fatal
+  }
+}
+
+/** Opens the app's system notification settings screen on Android. */
+export async function openNotificationSettings(): Promise<void> {
+  await invoke("open_notification_settings");
+}
+
 /** Checks GitHub repo access using GET /repos/{owner}/{repo} with the given token. */
 export async function checkGitHubRepoAccess(
   ref: RepoRef,
