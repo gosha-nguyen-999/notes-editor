@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Autosaver } from "../core/autosave";
+import type { FileSystem } from "../core/fs";
 import {
   countSubPages,
   dropInside,
@@ -9,6 +10,7 @@ import {
   remapPaths,
 } from "../core/page-paths";
 import { PageError, PageStore, type TreeNode } from "../core/pages";
+import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import { notesFileSystem, onAppClosing } from "../platform";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -17,9 +19,12 @@ import { NameDialog } from "./NameDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
 import { RowMenu } from "./RowMenu";
+import { Toast } from "./Toast";
+import { TrashView } from "./TrashView";
 import "./App.css";
 
 const NARROW_MEDIA = "(max-width: 699px)";
+const TOAST_DURATION_MS = 6000;
 const SAVE_ERROR_MESSAGE =
   "Couldn't save this page. Your text is kept and will be saved again.";
 
@@ -43,16 +48,31 @@ interface MenuState {
   anchor: { x: number; y: number } | null;
 }
 
-interface DeleteTarget {
-  path: string;
-  name: string;
-  subPageCount: number;
+type ConfirmState =
+  | { kind: "trash"; path: string; name: string; subPageCount: number }
+  | { kind: "delete-forever"; item: TrashItem }
+  | { kind: "empty-trash"; count: number };
+
+interface ToastState {
+  key: number;
+  message: string;
+  itemId: string;
 }
 
 export default function App() {
+  const fsRef = useRef<FileSystem | null>(null);
+  if (!fsRef.current) {
+    fsRef.current = notesFileSystem();
+  }
+
   const storeRef = useRef<PageStore | null>(null);
   if (!storeRef.current) {
-    storeRef.current = new PageStore(notesFileSystem());
+    storeRef.current = new PageStore(fsRef.current);
+  }
+
+  const trashRef = useRef<Trash | null>(null);
+  if (!trashRef.current) {
+    trashRef.current = new Trash(fsRef.current);
   }
 
   const [tree, setTree] = useState<TreeNode[]>([]);
@@ -70,17 +90,26 @@ export default function App() {
       : false,
   );
 
+  const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trashError, setTrashError] = useState<string | null>(null);
+  const [trashBusy, setTrashBusy] = useState(false);
+
   const [menuState, setMenuState] = useState<MenuState | null>(null);
   const [nameEdit, setNameEdit] = useState<InlineNameEdit | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [nameBusy, setNameBusy] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   const editorRef = useRef<EditorHandle | null>(null);
   const openPathRef = useRef<string | null>(null);
   openPathRef.current = openPath;
+
+  const trashOpenRef = useRef<boolean>(trashOpen);
+  trashOpenRef.current = trashOpen;
 
   const narrowRef = useRef<boolean>(narrow);
   narrowRef.current = narrow;
@@ -91,10 +120,11 @@ export default function App() {
   const nameEditRef = useRef<InlineNameEdit | null>(nameEdit);
   nameEditRef.current = nameEdit;
 
-  const deleteTargetRef = useRef<DeleteTarget | null>(deleteTarget);
-  deleteTargetRef.current = deleteTarget;
+  const confirmStateRef = useRef<ConfirmState | null>(confirmState);
+  confirmStateRef.current = confirmState;
 
   const readSeqRef = useRef(0);
+  const toastSeqRef = useRef(0);
 
   const autosaverRef = useRef<Autosaver | null>(null);
   if (!autosaverRef.current) {
@@ -119,6 +149,15 @@ export default function App() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  // Auto-dismiss toast after 6 seconds
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => {
+      setToast((prev) => (prev && prev.key === toast.key ? null : prev));
+    }, TOAST_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const handleEditorChange = useCallback((path: string, text: string) => {
     autosaverRef.current!.change(path, text);
   }, []);
@@ -132,9 +171,18 @@ export default function App() {
     return true;
   }, []);
 
+  const refreshTrashList = useCallback(async () => {
+    try {
+      const items = await trashRef.current!.list();
+      setTrashItems(items);
+    } catch {
+      // Non-fatal background refresh
+    }
+  }, []);
+
   const openPage = useCallback((path: string) => {
     const seq = ++readSeqRef.current;
-    const wasClosed = openPathRef.current === null;
+    const wasOnTree = openPathRef.current === null && !trashOpenRef.current;
 
     setSelectedPath(path);
     setExpanded((prev) => expandTo(path, prev));
@@ -147,10 +195,11 @@ export default function App() {
         const text = await storeRef.current!.read(path);
         if (readSeqRef.current !== seq) return;
 
-        if (narrowRef.current && wasClosed) {
+        if (narrowRef.current && wasOnTree) {
           window.history.pushState({ pageOpen: true, path }, "");
         }
 
+        setTrashOpen(false);
         setOpenPath(path);
         setPageError(null);
         setPageContent(text);
@@ -158,18 +207,51 @@ export default function App() {
       } catch (err: unknown) {
         if (readSeqRef.current !== seq) return;
         if (err instanceof PageError && err.code === "not-found") {
+          setTrashOpen(false);
           setOpenPath(null);
           setPageContent(null);
           setPageError(null);
           return;
         }
         console.error("Failed to open page:", err);
-        if (narrowRef.current && wasClosed) {
+        if (narrowRef.current && wasOnTree) {
           window.history.pushState({ pageOpen: true, path }, "");
         }
+        setTrashOpen(false);
         setOpenPath(path);
         setPageContent(null);
         setPageError("Couldn't open this page.");
+      }
+    })();
+  }, []);
+
+  const openTrash = useCallback(() => {
+    setMenuState(null);
+    setNameEdit(null);
+    setNameError(null);
+    setTrashError(null);
+
+    const wasOnTree = openPathRef.current === null && !trashOpenRef.current;
+
+    (async () => {
+      await autosaverRef.current!.flush();
+      if (narrowRef.current && wasOnTree) {
+        window.history.pushState({ pageOpen: true, trash: true }, "");
+      }
+      setTrashOpen(true);
+
+      try {
+        await trashRef.current!.purgeExpired();
+      } catch {
+        // Carry on silently if purge fails
+      }
+
+      try {
+        const items = await trashRef.current!.list();
+        setTrashItems(items);
+        setTrashError(null);
+      } catch (err: unknown) {
+        setTrashError(pageErrorMessage(err));
       }
     })();
   }, []);
@@ -198,17 +280,113 @@ export default function App() {
     });
   }, []);
 
-  const startDelete = useCallback((path: string) => {
-    setMenuState(null);
-    setNameEdit(null);
-    setNameError(null);
-    setDeleteError(null);
-    setDeleteTarget({
-      path,
-      name: pageTitleFromPath(path),
-      subPageCount: countSubPages(treeRef.current, path),
-    });
-  }, []);
+  const movePathToTrash = useCallback(
+    async (path: string): Promise<boolean> => {
+      const flushed = await flushBeforeAction();
+      if (!flushed) {
+        return false;
+      }
+
+      const item = await trashRef.current!.moveToTrash(path);
+      const [nextTree, nextTrash] = await Promise.all([
+        storeRef.current!.listTree(),
+        trashRef.current!.list(),
+      ]);
+
+      setTree(nextTree);
+      setTreeError(null);
+      setTrashItems(nextTrash);
+      setExpanded((prev) => dropInside(prev, path));
+      setSelectedPath((prev) =>
+        prev !== null && isSameOrInside(prev, path) ? null : prev,
+      );
+
+      if (
+        openPathRef.current !== null &&
+        isSameOrInside(openPathRef.current, path)
+      ) {
+        readSeqRef.current++;
+        setOpenPath(null);
+        setPageContent(null);
+        setPageError(null);
+        if (narrowRef.current && window.history.state?.pageOpen) {
+          window.history.back();
+        }
+      }
+
+      setToast({
+        key: ++toastSeqRef.current,
+        message: `Moved "${item.title}" to the trash.`,
+        itemId: item.id,
+      });
+
+      return true;
+    },
+    [flushBeforeAction],
+  );
+
+  const startDelete = useCallback(
+    (path: string) => {
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      setConfirmError(null);
+
+      const subPageCount = countSubPages(treeRef.current, path);
+      if (subPageCount === 0) {
+        void movePathToTrash(path).catch((err: unknown) => {
+          setTreeError(pageErrorMessage(err));
+          if (err instanceof PageError && err.code === "not-found") {
+            void storeRef.current!.listTree().then(setTree).catch(() => {});
+          }
+        });
+        return;
+      }
+
+      setConfirmState({
+        kind: "trash",
+        path,
+        name: pageTitleFromPath(path),
+        subPageCount,
+      });
+    },
+    [movePathToTrash],
+  );
+
+  const handleRestore = useCallback(
+    async (itemId: string) => {
+      setToast((prev) => (prev && prev.itemId === itemId ? null : prev));
+      setTrashBusy(true);
+      setTrashError(null);
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) return;
+
+        const restoredPath = await trashRef.current!.restore(itemId);
+        const [nextTree, nextTrash] = await Promise.all([
+          storeRef.current!.listTree(),
+          trashRef.current!.list(),
+        ]);
+
+        setTree(nextTree);
+        setTreeError(null);
+        setTrashItems(nextTrash);
+        setExpanded((prev) => expandTo(restoredPath, prev));
+        openPage(restoredPath);
+      } catch (err: unknown) {
+        const msg = pageErrorMessage(err);
+        if (trashOpenRef.current) {
+          setTrashError(msg);
+        } else {
+          setTreeError(msg);
+        }
+        await refreshTrashList();
+      } finally {
+        setTrashBusy(false);
+      }
+    },
+    [flushBeforeAction, openPage, refreshTrashList],
+  );
 
   const handleSubmitNameEdit = useCallback(
     async (rawValue: string) => {
@@ -269,63 +447,68 @@ export default function App() {
     setNameError(null);
   }, []);
 
-  const handleConfirmDelete = useCallback(async () => {
-    const target = deleteTargetRef.current;
-    if (!target) return;
+  const handleConfirmDialog = useCallback(async () => {
+    const dialog = confirmStateRef.current;
+    if (!dialog) return;
 
-    setDeleteBusy(true);
+    setConfirmBusy(true);
     try {
-      const flushed = await flushBeforeAction();
-      if (!flushed) {
-        setDeleteTarget(null);
-        setDeleteError(null);
-        return;
-      }
-
-      const store = storeRef.current!;
-      await store.deletePage(target.path);
-      const nextTree = await store.listTree();
-      setTree(nextTree);
-      setTreeError(null);
-      setExpanded((prev) => dropInside(prev, target.path));
-      setSelectedPath((prev) =>
-        prev !== null && isSameOrInside(prev, target.path) ? null : prev,
-      );
-
-      if (
-        openPathRef.current !== null &&
-        isSameOrInside(openPathRef.current, target.path)
-      ) {
-        readSeqRef.current++;
-        setOpenPath(null);
-        setPageContent(null);
-        setPageError(null);
-        if (narrowRef.current && window.history.state?.pageOpen) {
-          window.history.back();
+      if (dialog.kind === "trash") {
+        await movePathToTrash(dialog.path);
+        setConfirmState(null);
+        setConfirmError(null);
+      } else if (dialog.kind === "delete-forever") {
+        const flushed = await flushBeforeAction();
+        if (!flushed) {
+          setConfirmState(null);
+          setConfirmError(null);
+          return;
         }
+        await trashRef.current!.deleteForever(dialog.item.id);
+        setToast((prev) =>
+          prev && prev.itemId === dialog.item.id ? null : prev,
+        );
+        const nextTrash = await trashRef.current!.list();
+        setTrashItems(nextTrash);
+        setTrashError(null);
+        setConfirmState(null);
+        setConfirmError(null);
+      } else {
+        const flushed = await flushBeforeAction();
+        if (!flushed) {
+          setConfirmState(null);
+          setConfirmError(null);
+          return;
+        }
+        await trashRef.current!.emptyTrash();
+        setToast(null);
+        setTrashItems([]);
+        setTrashError(null);
+        setConfirmState(null);
+        setConfirmError(null);
       }
-
-      setDeleteTarget(null);
-      setDeleteError(null);
     } catch (err: unknown) {
-      setDeleteError(pageErrorMessage(err));
+      setConfirmError(pageErrorMessage(err));
       if (err instanceof PageError && err.code === "not-found") {
         try {
-          const nextTree = await storeRef.current!.listTree();
+          const [nextTree, nextTrash] = await Promise.all([
+            storeRef.current!.listTree(),
+            trashRef.current!.list(),
+          ]);
           setTree(nextTree);
-          setTreeError(null);
+          setTrashItems(nextTrash);
         } catch {
-          // Keep showing the delete error
+          // Keep showing dialog error
         }
       }
     } finally {
-      setDeleteBusy(false);
+      setConfirmBusy(false);
     }
-  }, [flushBeforeAction]);
+  }, [flushBeforeAction, movePathToTrash]);
 
-  const handleCancelDelete = useCallback(() => {
-    setDeleteTarget(null);
-    setDeleteError(null);
+  const handleCancelConfirm = useCallback(() => {
+    setConfirmState(null);
+    setConfirmError(null);
   }, []);
 
   const handleBack = useCallback(() => {
@@ -334,6 +517,7 @@ export default function App() {
       window.history.back();
     } else {
       readSeqRef.current++;
+      setTrashOpen(false);
       setOpenPath(null);
       setPageContent(null);
       setPageError(null);
@@ -343,7 +527,7 @@ export default function App() {
   // Global shortcuts: Alt+N (new top-level page), Alt+Shift+N (new sub-page of open page)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (deleteTargetRef.current !== null) return;
+      if (confirmStateRef.current !== null) return;
       if (
         e.altKey &&
         !e.ctrlKey &&
@@ -353,7 +537,7 @@ export default function App() {
         e.preventDefault();
         e.stopPropagation();
         if (e.shiftKey) {
-          startCreate(openPathRef.current ?? "");
+          startCreate(trashOpenRef.current ? "" : (openPathRef.current ?? ""));
         } else {
           startCreate("");
         }
@@ -367,9 +551,10 @@ export default function App() {
   // Android back gesture / browser history back returns to tree on narrow layout
   useEffect(() => {
     const onPopState = () => {
-      if (openPathRef.current !== null) {
+      if (openPathRef.current !== null || trashOpenRef.current) {
         void autosaverRef.current!.flush();
         readSeqRef.current++;
+        setTrashOpen(false);
         setOpenPath(null);
         setPageContent(null);
         setPageError(null);
@@ -414,10 +599,11 @@ export default function App() {
     };
   }, []);
 
-  // Initial load: fixMissingPages(), then listTree()
+  // Initial load: fixMissingPages(), listTree(), then purgeExpired() & list trash
   useEffect(() => {
     let cancelled = false;
     const store = storeRef.current!;
+    const trash = trashRef.current!;
 
     (async () => {
       try {
@@ -432,6 +618,21 @@ export default function App() {
           setTreeError("Couldn't load the pages.");
         }
       }
+
+      try {
+        await trash.purgeExpired();
+      } catch {
+        // Carry on silently if purge fails
+      }
+
+      try {
+        const items = await trash.list();
+        if (!cancelled) {
+          setTrashItems(items);
+        }
+      } catch {
+        // Non-fatal on startup
+      }
     })();
 
     return () => {
@@ -439,7 +640,7 @@ export default function App() {
     };
   }, []);
 
-  // Reload tree and (if no unsaved changes) reload open page when the window regains focus
+  // Reload tree, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
     const onFocus = () => {
       const store = storeRef.current!;
@@ -448,6 +649,8 @@ export default function App() {
           const nextTree = await store.listTree();
           setTree(nextTree);
           setTreeError(null);
+
+          await refreshTrashList();
 
           const currentOpen = openPathRef.current;
           if (currentOpen === null) return;
@@ -500,7 +703,7 @@ export default function App() {
 
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, []);
+  }, [refreshTrashList]);
 
   const handleToggleExpand = useCallback((path: string) => {
     setExpanded((prev) => {
@@ -538,8 +741,9 @@ export default function App() {
     setMenuState({ path, anchor: null });
   }, []);
 
-  const showTree = !narrow || openPath === null;
-  const showPage = !narrow || openPath !== null;
+  const showTree = !narrow || (openPath === null && !trashOpen);
+  const showTrash = trashOpen;
+  const showPage = !trashOpen && (!narrow || openPath !== null);
 
   const nameDialogTitle =
     nameEdit?.mode === "rename"
@@ -547,6 +751,43 @@ export default function App() {
       : nameEdit?.mode === "create" && nameEdit.parent !== ""
         ? "New sub-page"
         : "New page";
+
+  let confirmProps: {
+    title: string;
+    body?: string | null;
+    muted?: string | null;
+    confirmLabel: string;
+  } | null = null;
+
+  if (confirmState) {
+    if (confirmState.kind === "trash") {
+      const count = confirmState.subPageCount;
+      confirmProps = {
+        title: `Delete "${confirmState.name}"?`,
+        body:
+          count === 1
+            ? "Its 1 sub-page will be moved to the trash too."
+            : `Its ${count} sub-pages will be moved to the trash too.`,
+        muted: null,
+        confirmLabel: "Delete",
+      };
+    } else if (confirmState.kind === "delete-forever") {
+      confirmProps = {
+        title: `Delete "${confirmState.item.title}" for good?`,
+        body: null,
+        muted: "This can't be undone.",
+        confirmLabel: "Delete forever",
+      };
+    } else {
+      const n = confirmState.count;
+      confirmProps = {
+        title: "Empty the trash?",
+        body: `${n} ${n === 1 ? "page" : "pages"} will be deleted for good. This can't be undone.`,
+        muted: null,
+        confirmLabel: "Empty trash",
+      };
+    }
+  }
 
   return (
     <div className="app-layout">
@@ -561,6 +802,8 @@ export default function App() {
           inlineEdit={nameEdit}
           inlineError={nameError}
           menuTargetPath={menuState?.path ?? null}
+          trashCount={trashItems.length}
+          trashOpen={trashOpen}
           onToggleExpand={handleToggleExpand}
           onOpenPage={openPage}
           onSelectPath={setSelectedPath}
@@ -572,6 +815,26 @@ export default function App() {
           onSubmitInlineEdit={handleSubmitNameEdit}
           onCancelInlineEdit={handleCancelNameEdit}
           onClearInlineError={() => setNameError(null)}
+          onOpenTrash={openTrash}
+        />
+      )}
+      {showTrash && (
+        <TrashView
+          items={trashItems}
+          error={trashError}
+          narrow={narrow}
+          busy={trashBusy}
+          onBack={handleBack}
+          onRestore={(item) => void handleRestore(item.id)}
+          onDeleteForever={(item) => {
+            setConfirmError(null);
+            setConfirmState({ kind: "delete-forever", item });
+          }}
+          onEmptyTrash={() => {
+            if (trashItems.length === 0) return;
+            setConfirmError(null);
+            setConfirmState({ kind: "empty-trash", count: trashItems.length });
+          }}
         />
       )}
       {showPage && (
@@ -613,14 +876,23 @@ export default function App() {
           onCancel={handleCancelNameEdit}
         />
       )}
-      {deleteTarget && (
+      {confirmState && confirmProps && (
         <ConfirmDialog
-          pageName={deleteTarget.name}
-          subPageCount={deleteTarget.subPageCount}
-          error={deleteError}
-          busy={deleteBusy}
-          onConfirm={handleConfirmDelete}
-          onCancel={handleCancelDelete}
+          title={confirmProps.title}
+          body={confirmProps.body}
+          muted={confirmProps.muted}
+          confirmLabel={confirmProps.confirmLabel}
+          error={confirmError}
+          busy={confirmBusy}
+          onConfirm={handleConfirmDialog}
+          onCancel={handleCancelConfirm}
+        />
+      )}
+      {toast && (
+        <Toast
+          message={toast.message}
+          actionLabel="Undo"
+          onAction={() => void handleRestore(toast.itemId)}
         />
       )}
     </div>
