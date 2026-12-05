@@ -41,4 +41,4 @@ Claude keeps this list. One task at a time; each task file is written after the 
 
 ## Release
 - 037 Template repo (`notes-template`) and README
-- 038 Polish (Android status bar colour etc.), performance check at full scale, Windows installer and release APK
+- 038 Polish (Android status bar colour, match bar arrow colour, etc.), performance check at full scale, Windows installer and release APK
