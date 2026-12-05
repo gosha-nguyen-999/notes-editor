@@ -111,12 +111,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Replace EditorState whenever a different page (or fresh open) loads
-  const mountedKeyRef = useRef<string>(`${pagePath}\0${loadVersion}`);
+  // Replace EditorState whenever a fresh page open/load happens (loadVersion increments).
+  // Renaming the open page or an ancestor updates `pagePath` without changing `loadVersion`,
+  // preserving the editor state, cursor, and undo history while saving to the new path.
+  const mountedVersionRef = useRef<number>(loadVersion);
   useEffect(() => {
-    const key = `${pagePath}\0${loadVersion}`;
-    if (key === mountedKeyRef.current) return;
-    mountedKeyRef.current = key;
+    if (loadVersion === mountedVersionRef.current) return;
+    mountedVersionRef.current = loadVersion;
 
     const view = viewRef.current;
     if (!view) return;
@@ -126,7 +127,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     if (!isAndroid()) {
       view.focus();
     }
-  }, [pagePath, initialText, loadVersion]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadVersion]);
 
   return <div className="editor-host" ref={hostRef} />;
 });

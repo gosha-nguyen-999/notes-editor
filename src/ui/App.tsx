@@ -1,16 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Autosaver } from "../core/autosave";
+import {
+  countSubPages,
+  dropInside,
+  isSameOrInside,
+  pageErrorMessage,
+  remapPath,
+  remapPaths,
+} from "../core/page-paths";
 import { PageError, PageStore, type TreeNode } from "../core/pages";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import { notesFileSystem, onAppClosing } from "../platform";
+import { ConfirmDialog } from "./ConfirmDialog";
 import type { EditorHandle } from "./Editor";
-import { PageTree } from "./PageTree";
+import { NameDialog } from "./NameDialog";
+import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
+import { RowMenu } from "./RowMenu";
 import "./App.css";
 
 const NARROW_MEDIA = "(max-width: 699px)";
 const SAVE_ERROR_MESSAGE =
   "Couldn't save this page. Your text is kept and will be saved again.";
+
+function pageTitleFromPath(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx === -1 ? path : path.slice(idx + 1);
+}
 
 function treeContains(nodes: TreeNode[], target: string): boolean {
   for (const node of nodes) {
@@ -20,6 +36,17 @@ function treeContains(nodes: TreeNode[], target: string): boolean {
     }
   }
   return false;
+}
+
+interface MenuState {
+  path: string;
+  anchor: { x: number; y: number } | null;
+}
+
+interface DeleteTarget {
+  path: string;
+  name: string;
+  subPageCount: number;
 }
 
 export default function App() {
@@ -43,12 +70,29 @@ export default function App() {
       : false,
   );
 
+  const [menuState, setMenuState] = useState<MenuState | null>(null);
+  const [nameEdit, setNameEdit] = useState<InlineNameEdit | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [nameBusy, setNameBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
   const editorRef = useRef<EditorHandle | null>(null);
   const openPathRef = useRef<string | null>(null);
   openPathRef.current = openPath;
 
   const narrowRef = useRef<boolean>(narrow);
   narrowRef.current = narrow;
+
+  const treeRef = useRef<TreeNode[]>(tree);
+  treeRef.current = tree;
+
+  const nameEditRef = useRef<InlineNameEdit | null>(nameEdit);
+  nameEditRef.current = nameEdit;
+
+  const deleteTargetRef = useRef<DeleteTarget | null>(deleteTarget);
+  deleteTargetRef.current = deleteTarget;
 
   const readSeqRef = useRef(0);
 
@@ -77,6 +121,15 @@ export default function App() {
 
   const handleEditorChange = useCallback((path: string, text: string) => {
     autosaverRef.current!.change(path, text);
+  }, []);
+
+  const flushBeforeAction = useCallback(async (): Promise<boolean> => {
+    await autosaverRef.current!.flush();
+    if (autosaverRef.current!.hasPending()) {
+      setSaveError(SAVE_ERROR_MESSAGE);
+      return false;
+    }
+    return true;
   }, []);
 
   const openPage = useCallback((path: string) => {
@@ -121,6 +174,160 @@ export default function App() {
     })();
   }, []);
 
+  const startCreate = useCallback((parent: string) => {
+    setMenuState(null);
+    setNameError(null);
+    if (parent !== "") {
+      setExpanded((prev) => {
+        const next = expandTo(parent, prev);
+        next.add(parent);
+        return next;
+      });
+    }
+    setNameEdit({ mode: "create", parent });
+  }, []);
+
+  const startRename = useCallback((path: string) => {
+    setMenuState(null);
+    setNameError(null);
+    setExpanded((prev) => expandTo(path, prev));
+    setNameEdit({
+      mode: "rename",
+      path,
+      currentName: pageTitleFromPath(path),
+    });
+  }, []);
+
+  const startDelete = useCallback((path: string) => {
+    setMenuState(null);
+    setNameEdit(null);
+    setNameError(null);
+    setDeleteError(null);
+    setDeleteTarget({
+      path,
+      name: pageTitleFromPath(path),
+      subPageCount: countSubPages(treeRef.current, path),
+    });
+  }, []);
+
+  const handleSubmitNameEdit = useCallback(
+    async (rawValue: string) => {
+      const edit = nameEditRef.current;
+      if (!edit) return;
+
+      setNameBusy(true);
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) {
+          setNameEdit(null);
+          setNameError(null);
+          return;
+        }
+
+        const store = storeRef.current!;
+        if (edit.mode === "create") {
+          const newPath = await store.createPage(edit.parent, rawValue);
+          const nextTree = await store.listTree();
+          setTree(nextTree);
+          setTreeError(null);
+          setExpanded((prev) => {
+            const next = expandTo(newPath, prev);
+            if (edit.parent !== "") {
+              next.add(edit.parent);
+            }
+            return next;
+          });
+          setNameEdit(null);
+          setNameError(null);
+          openPage(newPath);
+        } else {
+          const newPath = await store.rename(edit.path, rawValue);
+          const nextTree = await store.listTree();
+          setTree(nextTree);
+          setTreeError(null);
+          setExpanded((prev) => remapPaths(prev, edit.path, newPath));
+          setSelectedPath((prev) =>
+            prev === null ? null : remapPath(prev, edit.path, newPath),
+          );
+          setOpenPath((prev) =>
+            prev === null ? null : remapPath(prev, edit.path, newPath),
+          );
+          setNameEdit(null);
+          setNameError(null);
+        }
+      } catch (err: unknown) {
+        setNameError(pageErrorMessage(err));
+      } finally {
+        setNameBusy(false);
+      }
+    },
+    [flushBeforeAction, openPage],
+  );
+
+  const handleCancelNameEdit = useCallback(() => {
+    setNameEdit(null);
+    setNameError(null);
+  }, []);
+
+  const handleConfirmDelete = useCallback(async () => {
+    const target = deleteTargetRef.current;
+    if (!target) return;
+
+    setDeleteBusy(true);
+    try {
+      const flushed = await flushBeforeAction();
+      if (!flushed) {
+        setDeleteTarget(null);
+        setDeleteError(null);
+        return;
+      }
+
+      const store = storeRef.current!;
+      await store.deletePage(target.path);
+      const nextTree = await store.listTree();
+      setTree(nextTree);
+      setTreeError(null);
+      setExpanded((prev) => dropInside(prev, target.path));
+      setSelectedPath((prev) =>
+        prev !== null && isSameOrInside(prev, target.path) ? null : prev,
+      );
+
+      if (
+        openPathRef.current !== null &&
+        isSameOrInside(openPathRef.current, target.path)
+      ) {
+        readSeqRef.current++;
+        setOpenPath(null);
+        setPageContent(null);
+        setPageError(null);
+        if (narrowRef.current && window.history.state?.pageOpen) {
+          window.history.back();
+        }
+      }
+
+      setDeleteTarget(null);
+      setDeleteError(null);
+    } catch (err: unknown) {
+      setDeleteError(pageErrorMessage(err));
+      if (err instanceof PageError && err.code === "not-found") {
+        try {
+          const nextTree = await storeRef.current!.listTree();
+          setTree(nextTree);
+          setTreeError(null);
+        } catch {
+          // Keep showing the delete error
+        }
+      }
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [flushBeforeAction]);
+
+  const handleCancelDelete = useCallback(() => {
+    setDeleteTarget(null);
+    setDeleteError(null);
+  }, []);
+
   const handleBack = useCallback(() => {
     void autosaverRef.current!.flush();
     if (window.history.state?.pageOpen) {
@@ -132,6 +339,30 @@ export default function App() {
       setPageError(null);
     }
   }, []);
+
+  // Global shortcuts: Alt+N (new top-level page), Alt+Shift+N (new sub-page of open page)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (deleteTargetRef.current !== null) return;
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key.toLowerCase() === "n" || e.code === "KeyN")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.shiftKey) {
+          startCreate(openPathRef.current ?? "");
+        } else {
+          startCreate("");
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [startCreate]);
 
   // Android back gesture / browser history back returns to tree on narrow layout
   useEffect(() => {
@@ -292,8 +523,30 @@ export default function App() {
     [tree, expanded, selectedPath],
   );
 
+  const handleOpenRowMenu = useCallback(
+    (path: string, anchor: { x: number; y: number } | null) => {
+      setNameEdit(null);
+      setNameError(null);
+      setMenuState({ path, anchor });
+    },
+    [],
+  );
+
+  const handleOpenPageMenu = useCallback((path: string) => {
+    setNameEdit(null);
+    setNameError(null);
+    setMenuState({ path, anchor: null });
+  }, []);
+
   const showTree = !narrow || openPath === null;
   const showPage = !narrow || openPath !== null;
+
+  const nameDialogTitle =
+    nameEdit?.mode === "rename"
+      ? "Rename page"
+      : nameEdit?.mode === "create" && nameEdit.parent !== ""
+        ? "New sub-page"
+        : "New page";
 
   return (
     <div className="app-layout">
@@ -303,11 +556,22 @@ export default function App() {
           expanded={expanded}
           openPath={openPath}
           selectedPath={selectedPath}
+          narrow={narrow}
           error={treeError}
+          inlineEdit={nameEdit}
+          inlineError={nameError}
+          menuTargetPath={menuState?.path ?? null}
           onToggleExpand={handleToggleExpand}
           onOpenPage={openPage}
           onSelectPath={setSelectedPath}
           onNavigate={handleNavigate}
+          onNewTopLevel={() => startCreate("")}
+          onOpenRowMenu={handleOpenRowMenu}
+          onStartRename={startRename}
+          onStartDelete={startDelete}
+          onSubmitInlineEdit={handleSubmitNameEdit}
+          onCancelInlineEdit={handleCancelNameEdit}
+          onClearInlineError={() => setNameError(null)}
         />
       )}
       {showPage && (
@@ -322,6 +586,41 @@ export default function App() {
           onChange={handleEditorChange}
           onOpenPage={openPage}
           onBack={handleBack}
+          onOpenPageMenu={handleOpenPageMenu}
+        />
+      )}
+      {menuState && (
+        <RowMenu
+          narrow={narrow}
+          anchor={menuState.anchor}
+          onNewSubPage={() => startCreate(menuState.path)}
+          onRename={() => startRename(menuState.path)}
+          onDelete={() => startDelete(menuState.path)}
+          onClose={() => setMenuState(null)}
+        />
+      )}
+      {narrow && nameEdit && (
+        <NameDialog
+          title={nameDialogTitle}
+          initialValue={
+            nameEdit.mode === "rename" ? nameEdit.currentName : ""
+          }
+          selectAll={nameEdit.mode === "rename"}
+          error={nameError}
+          busy={nameBusy}
+          onClearError={() => setNameError(null)}
+          onSubmit={handleSubmitNameEdit}
+          onCancel={handleCancelNameEdit}
+        />
+      )}
+      {deleteTarget && (
+        <ConfirmDialog
+          pageName={deleteTarget.name}
+          subPageCount={deleteTarget.subPageCount}
+          error={deleteError}
+          busy={deleteBusy}
+          onConfirm={handleConfirmDelete}
+          onCancel={handleCancelDelete}
         />
       )}
     </div>

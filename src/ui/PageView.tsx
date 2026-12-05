@@ -13,6 +13,7 @@ interface PageViewProps {
   onChange: (path: string, text: string) => void;
   onOpenPage: (path: string) => void;
   onBack: () => void;
+  onOpenPageMenu: (path: string) => void;
 }
 
 export function PageView({
@@ -26,6 +27,7 @@ export function PageView({
   onChange,
   onOpenPage,
   onBack,
+  onOpenPageMenu,
 }: PageViewProps) {
   if (openPath === null) {
     return (
@@ -42,6 +44,7 @@ export function PageView({
         narrow={narrow}
         onOpenPage={onOpenPage}
         onBack={onBack}
+        onOpenMenu={() => onOpenPageMenu(openPath)}
       />
       {saveError && (
         <div className="save-error" role="alert">
