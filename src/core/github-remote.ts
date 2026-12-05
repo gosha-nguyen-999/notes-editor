@@ -86,6 +86,7 @@ export class GitHubRemote implements Remote {
         method: init.method ?? "GET",
         headers,
         body: bodyStr,
+        cache: "no-store",
       });
     } catch {
       throw new RemoteError(

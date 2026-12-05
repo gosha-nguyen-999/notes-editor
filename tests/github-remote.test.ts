@@ -11,6 +11,7 @@ interface RecordedCall {
   method: string;
   headers: Record<string, string>;
   body: unknown;
+  cache: RequestCache | undefined;
 }
 
 function makeFakeFetch(
@@ -27,6 +28,7 @@ function makeFakeFetch(
       method: init?.method ?? "GET",
       headers,
       body,
+      cache: init?.cache,
     };
     calls.push(call);
     return handler(call);
@@ -237,5 +239,43 @@ describe("GitHubRemote", () => {
     await expect(
       new GitHubRemote({ ...baseOpts, fetch: err500 }).getHead(),
     ).rejects.toMatchObject({ kind: "other" });
+  });
+
+  it('sends cache: "no-store" on every request', async () => {
+    const { calls, fakeFetch } = makeFakeFetch((call) => {
+      if (call.url.endsWith("/git/ref/heads/main")) {
+        return jsonResponse({ object: { sha: "commit1" } });
+      }
+      if (call.url.endsWith("/git/commits/commit1")) {
+        return jsonResponse({ tree: { sha: "tree1" } });
+      }
+      if (call.url.includes("/git/trees/tree1")) {
+        return jsonResponse({ truncated: false, tree: [] });
+      }
+      if (call.url.endsWith("/git/blobs/blob1")) {
+        return jsonResponse({ content: encodeBase64Utf8("hi"), encoding: "base64" });
+      }
+      if (call.url.endsWith("/git/blobs")) return jsonResponse({ sha: "blob2" }, 201);
+      if (call.url.endsWith("/git/trees")) return jsonResponse({ sha: "tree2" }, 201);
+      if (call.url.endsWith("/git/commits")) return jsonResponse({ sha: "commit2" }, 201);
+      if (call.url.includes("/git/refs/heads/")) return jsonResponse({}, 200);
+      if (call.url.includes("/contents/")) return jsonResponse({}, 201);
+      return jsonResponse({}, 404);
+    });
+
+    const remote = new GitHubRemote({ ...baseOpts, fetch: fakeFetch });
+    await remote.getHead();
+    await remote.getFiles("tree1");
+    await remote.getBlob("blob1");
+    await remote.createBlob("hi");
+    await remote.createTree("tree1", [{ path: "a.md", sha: "blob2" }]);
+    await remote.createCommit("Sync: 1 added", "tree2", "commit1");
+    await remote.updateRef("commit2", "commit1");
+    await remote.createFirstFile("Home.md", "hi", "Sync: 1 added");
+
+    expect(calls).toHaveLength(9);
+    for (const call of calls) {
+      expect(call.cache).toBe("no-store");
+    }
   });
 });
