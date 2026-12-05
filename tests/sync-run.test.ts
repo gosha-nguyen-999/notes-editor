@@ -239,6 +239,20 @@ describe("runSync: everyday syncs", () => {
     expect(await pc.fs.readText("a.md")).toBe("ONE\n2\nTHREE");
   });
 
+  it("doesn't merge against a saved base copy that doesn't match the sync state (a crash mid-save)", async () => {
+    const { remote, phone, pc } = await setup();
+    // A crash left a base copy that doesn't match the state's SHA for a.md. Merging against it
+    // would quietly drop the PC's "ONE".
+    phone.store.bases.set("a.md", "ONE\n2\n3");
+    await pc.fs.writeText("a.md", "ONE\n2\n3");
+    await pc.sync();
+    await phone.fs.writeText("a.md", "1\n2\nTHREE");
+    const r = await phone.sync();
+    expect(r).toMatchObject({ ok: true, merged: [], conflicts: [{ path: "a.md", kind: "merge" }] });
+    expect(await phone.fs.readText("a.md")).toBe("1\n2\nTHREE");
+    expect(remote.files()["a.md"]).toBe("ONE\n2\n3");
+  });
+
   it("leaves a real conflict untouched on both sides while syncing everything else", async () => {
     const { remote, pc, phone } = await setup();
     await pc.fs.writeText("a.md", "PC\n2\n3");

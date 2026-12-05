@@ -55,7 +55,7 @@ export function runSync(o: { fs: FileSystem; store: SyncStoreLike; remote: Remot
    - upload or `keep-local`: read the file now and upload a blob. The base becomes what was read.
    - `delete-remote`: a tree change with `sha: null`.
    - download or `keep-remote`: fetch the blob into memory.
-   - `merge`: `merge(base text, local, remote)`. A result → upload it (unless it equals the remote) and write it locally later. `null` → a conflict. A missing base text is also a conflict.
+   - `merge`: `merge(base text, local, remote)`. A result → upload it (unless it equals the remote) and write it locally later. `null` → a conflict. A missing base text is also a conflict, and so is a base text whose `gitBlobSha` differs from the base SHA (a crash between the base-copy writes and the state write, task 030), because merging against the wrong base can silently drop an edit. A test checks it.
    - `add-add`: a conflict (fetch the remote blob for `remoteText`). Conflicted paths change nothing anywhere and keep their old base.
 6. If there are tree changes: `createTree(head.tree, …)` (unsynced files stay untouched), `createCommit` with `commitMessage`, then `updateRef(commit, head.commit)`. If it returns false, start again from step 1, at most `MAX_ATTEMPTS` times, then `busy`. Nothing local has changed yet, so a retry is always safe.
 7. Only now change local files. Before writing or deleting a file, hash it again. If it differs from the scan, the user changed it during the sync: skip it (`skipped`) and keep its old base, so the next sync merges.
