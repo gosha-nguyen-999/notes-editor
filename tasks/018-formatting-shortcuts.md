@@ -1,6 +1,6 @@
 # Task 018: Formatting shortcuts
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -59,7 +59,7 @@ None. Describe the checks in the pull request: each shortcut once on Windows, un
 - Links and Ctrl+K (task 022), toggle blocks (020–021), custom shortcuts (task 026), the Android toolbar (task 025).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] The checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] The checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.

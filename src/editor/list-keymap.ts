@@ -44,7 +44,7 @@ export function minimalChange(
   };
 }
 
-function currentTextState(view: EditorView): {
+export function currentTextState(view: EditorView): {
   state: TextState;
   reversed: boolean;
 } {
@@ -59,7 +59,7 @@ function currentTextState(view: EditorView): {
   };
 }
 
-function dispatchTextState(
+export function dispatchTextState(
   view: EditorView,
   oldDoc: string,
   next: TextState,
@@ -67,6 +67,9 @@ function dispatchTextState(
   userEvent: string,
 ): void {
   const change = minimalChange(oldDoc, next.doc);
+  const main = view.state.selection.main;
+  if (!change && next.from === main.from && next.to === main.to) return;
+
   const selection = reversed
     ? { anchor: next.to, head: next.from }
     : { anchor: next.from, head: next.to };
