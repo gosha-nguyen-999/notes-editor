@@ -7,16 +7,34 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use std::sync::{atomic::AtomicBool, Mutex};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Emitter, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_dialog::DialogExt;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
 const CONFIG_FILENAME: &str = "config.json";
 const NO_NOTES_FOLDER_ERROR: &str = "No notes folder chosen.";
 
 static PROBE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+struct QuitState {
+    quitting: AtomicBool,
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+static SHORTCUT_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,7 +188,8 @@ pub fn validate_notes_root(raw_path: &Path, app_data_dir: &Path) -> Result<PathB
     if cmp_target == cmp_app_data || cmp_target.starts_with(&cmp_app_data) {
         let legacy_notes = app_data_dir.join("notes");
         let cmp_legacy = normalize_for_compare(&legacy_notes);
-        let is_populated_legacy = cmp_target == cmp_legacy && dir_has_markdown_pages(&canonical_display);
+        let is_populated_legacy =
+            cmp_target == cmp_legacy && dir_has_markdown_pages(&canonical_display);
         if !is_populated_legacy {
             return Err("Please choose a folder outside the app's data folder.".to_string());
         }
@@ -312,6 +331,203 @@ impl FsRoots {
     }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn parse_global_shortcut(text: &str) -> Result<Shortcut, String> {
+    let mut mods = Modifiers::empty();
+    let mut key_code: Option<Code> = None;
+
+    for raw in text.split('+') {
+        let part = raw.trim();
+        if part.is_empty() {
+            return Err(format!("Invalid shortcut \"{text}\""));
+        }
+        match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" | "mod" | "cmd" => mods |= Modifiers::CONTROL,
+            "alt" => mods |= Modifiers::ALT,
+            "shift" => mods |= Modifiers::SHIFT,
+            "meta" | "super" => mods |= Modifiers::SUPER,
+            _ => {
+                if key_code.is_some() {
+                    return Err(format!("Multiple keys in shortcut \"{text}\""));
+                }
+                let code = match part {
+                    "A" | "a" => Code::KeyA,
+                    "B" | "b" => Code::KeyB,
+                    "C" | "c" => Code::KeyC,
+                    "D" | "d" => Code::KeyD,
+                    "E" | "e" => Code::KeyE,
+                    "F" | "f" => Code::KeyF,
+                    "G" | "g" => Code::KeyG,
+                    "H" | "h" => Code::KeyH,
+                    "I" | "i" => Code::KeyI,
+                    "J" | "j" => Code::KeyJ,
+                    "K" | "k" => Code::KeyK,
+                    "L" | "l" => Code::KeyL,
+                    "M" | "m" => Code::KeyM,
+                    "N" | "n" => Code::KeyN,
+                    "O" | "o" => Code::KeyO,
+                    "P" | "p" => Code::KeyP,
+                    "Q" | "q" => Code::KeyQ,
+                    "R" | "r" => Code::KeyR,
+                    "S" | "s" => Code::KeyS,
+                    "T" | "t" => Code::KeyT,
+                    "U" | "u" => Code::KeyU,
+                    "V" | "v" => Code::KeyV,
+                    "W" | "w" => Code::KeyW,
+                    "X" | "x" => Code::KeyX,
+                    "Y" | "y" => Code::KeyY,
+                    "Z" | "z" => Code::KeyZ,
+                    "0" => Code::Digit0,
+                    "1" => Code::Digit1,
+                    "2" => Code::Digit2,
+                    "3" => Code::Digit3,
+                    "4" => Code::Digit4,
+                    "5" => Code::Digit5,
+                    "6" => Code::Digit6,
+                    "7" => Code::Digit7,
+                    "8" => Code::Digit8,
+                    "9" => Code::Digit9,
+                    "F1" | "f1" => Code::F1,
+                    "F2" | "f2" => Code::F2,
+                    "F3" | "f3" => Code::F3,
+                    "F4" | "f4" => Code::F4,
+                    "F5" | "f5" => Code::F5,
+                    "F6" | "f6" => Code::F6,
+                    "F7" | "f7" => Code::F7,
+                    "F8" | "f8" => Code::F8,
+                    "F9" | "f9" => Code::F9,
+                    "F10" | "f10" => Code::F10,
+                    "F11" | "f11" => Code::F11,
+                    "F12" | "f12" => Code::F12,
+                    "[" => Code::BracketLeft,
+                    "]" => Code::BracketRight,
+                    "." => Code::Period,
+                    "," => Code::Comma,
+                    "/" => Code::Slash,
+                    ";" => Code::Semicolon,
+                    "'" => Code::Quote,
+                    "-" => Code::Minus,
+                    "=" => Code::Equal,
+                    "`" => Code::Backquote,
+                    "\\" => Code::Backslash,
+                    "Enter" | "enter" => Code::Enter,
+                    "Tab" | "tab" => Code::Tab,
+                    "Space" | "space" => Code::Space,
+                    "Backspace" | "backspace" => Code::Backspace,
+                    "Delete" | "delete" => Code::Delete,
+                    "Esc" | "esc" | "Escape" | "escape" => Code::Escape,
+                    "Up" | "up" => Code::ArrowUp,
+                    "Down" | "down" => Code::ArrowDown,
+                    "Left" | "left" => Code::ArrowLeft,
+                    "Right" | "right" => Code::ArrowRight,
+                    "Home" | "home" => Code::Home,
+                    "End" | "end" => Code::End,
+                    "PageUp" | "pageup" => Code::PageUp,
+                    "PageDown" | "pagedown" => Code::PageDown,
+                    _ => return Err(format!("Unsupported shortcut key \"{part}\"")),
+                };
+                key_code = Some(code);
+            }
+        }
+    }
+
+    let code = key_code.ok_or_else(|| format!("Missing key in shortcut \"{text}\""))?;
+    let opt_mods = if mods.is_empty() { None } else { Some(mods) };
+    Ok(Shortcut::new(opt_mods, code))
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn ensure_capture_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    if let Some(win) = app.get_webview_window("capture") {
+        return Some(win);
+    }
+    WebviewWindowBuilder::new(
+        app,
+        "capture",
+        WebviewUrl::App("index.html?window=capture".into()),
+    )
+    .title("Quick Capture")
+    .inner_size(552.0, 204.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .visible(false)
+    .build()
+    .ok()
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn show_capture_window(app: &AppHandle) {
+    let Some(win) = ensure_capture_window(app) else {
+        return;
+    };
+
+    let monitor = app
+        .cursor_position()
+        .ok()
+        .and_then(|pos| app.monitor_from_point(pos.x, pos.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+
+    if let Some(mon) = monitor {
+        let mon_pos = mon.position();
+        let mon_size = mon.size();
+        let win_size = win.outer_size().unwrap_or(PhysicalSize::new(552, 204));
+        let x = mon_pos.x + ((mon_size.width as i32 - win_size.width as i32) / 2);
+        let y = mon_pos.y + ((mon_size.height as i32 - win_size.height as i32) / 2);
+        let _ = win.set_position(PhysicalPosition::new(x, y));
+    }
+
+    let _ = win.show();
+    let _ = win.unminimize();
+    let _ = win.set_focus();
+
+    let triggered_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let _ = win.emit("capture-open", triggered_ms);
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn finish_quit(app: &AppHandle) {
+    let _ = app.global_shortcut().unregister_all();
+    app.exit(0);
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn begin_quit(app: &AppHandle) {
+    if let Some(state) = app.try_state::<QuitState>() {
+        if state.quitting.swap(true, Ordering::SeqCst) {
+            return;
+        }
+    }
+    if let Some(capture) = app.get_webview_window("capture") {
+        let _ = capture.hide();
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.emit("app-quit-requested", ());
+        let fallback_app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            finish_quit(&fallback_app);
+        });
+    } else {
+        finish_quit(app);
+    }
+}
+
 #[tauri::command]
 async fn get_notes_root(roots: State<'_, FsRoots>) -> Result<Option<String>, String> {
     Ok(roots.notes_root())
@@ -356,6 +572,119 @@ async fn pick_notes_folder(
 #[tauri::command]
 async fn pick_notes_folder(_initial_dir: Option<String>) -> Result<Option<String>, String> {
     Ok(None)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn register_capture_shortcut(app: AppHandle, key: Option<String>) -> Result<(), String> {
+    let _guard = SHORTCUT_LOCK
+        .lock()
+        .map_err(|_| "Shortcut lock error".to_string())?;
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+
+    let Some(raw_key) = key.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+
+    let shortcut = parse_global_shortcut(&raw_key)?;
+    gs.on_shortcut(shortcut, move |app_handle, _sc, event| {
+        if event.state == ShortcutState::Pressed {
+            show_capture_window(app_handle);
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn register_capture_shortcut(_key: Option<String>) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn open_capture_window(app: AppHandle) -> Result<(), String> {
+    show_capture_window(&app);
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn open_capture_window() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn hide_capture_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("capture") {
+        let _ = win.hide();
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn hide_capture_window() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn open_main_window(app: AppHandle) -> Result<(), String> {
+    show_main_window(&app);
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn open_main_window() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn notify_inbox_captured(app: AppHandle, page_path: String) -> Result<(), String> {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.emit("inbox-captured", page_path);
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn notify_inbox_captured(_page_path: String) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn confirm_quit(app: AppHandle) -> Result<(), String> {
+    if let Some(state) = app.try_state::<QuitState>() {
+        state.quitting.store(true, Ordering::SeqCst);
+    }
+    finish_quit(&app);
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn confirm_quit() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn request_quit(app: AppHandle) -> Result<(), String> {
+    begin_quit(&app);
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn request_quit() -> Result<(), String> {
+    Ok(())
 }
 
 #[tauri::command]
@@ -477,12 +806,72 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init());
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.plugin(tauri_plugin_dialog::init());
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let quitting = window
+                    .app_handle()
+                    .try_state::<QuitState>()
+                    .map(|s| s.quitting.load(Ordering::SeqCst))
+                    .unwrap_or(false);
+                if !quitting {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    if window.label() == "main" {
+                        let _ = window.emit("main-window-hidden", ());
+                    }
+                }
+            }
+        });
 
     builder
         .setup(|app| {
             let base = app.path().app_data_dir()?;
             app.manage(FsRoots::from_app_data(base));
+
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                app.manage(QuitState {
+                    quitting: AtomicBool::new(false),
+                });
+
+                // Pre-create hidden capture window once so global shortcut opens instantly.
+                let _ = ensure_capture_window(app.handle());
+
+                let open_item =
+                    MenuItem::with_id(app, "open", "Open Notes Editor", true, None::<&str>)?;
+                let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
+
+                let mut tray = TrayIconBuilder::with_id("main-tray")
+                    .tooltip("Notes Editor")
+                    .menu(&menu)
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(|app_handle, event| match event.id().as_ref() {
+                        "open" => show_main_window(app_handle),
+                        "quit" => begin_quit(app_handle),
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray_icon, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            show_main_window(tray_icon.app_handle());
+                        }
+                    });
+
+                if let Some(icon) = app.default_window_icon().cloned() {
+                    tray = tray.icon(icon);
+                }
+
+                let _ = tray.build(app)?;
+            }
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -490,6 +879,13 @@ pub fn run() {
             get_legacy_notes_root,
             set_notes_root,
             pick_notes_folder,
+            register_capture_shortcut,
+            open_capture_window,
+            hide_capture_window,
+            open_main_window,
+            notify_inbox_captured,
+            confirm_quit,
+            request_quit,
             fs_list,
             fs_exists,
             fs_read_text,
@@ -696,6 +1092,30 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn global_shortcut_parser_maps_app_shortcut_strings() {
+        assert_eq!(
+            parse_global_shortcut("Ctrl+Alt+N").unwrap(),
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN)
+        );
+        assert_eq!(
+            parse_global_shortcut("Ctrl+Shift+.").unwrap(),
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Period)
+        );
+        assert_eq!(
+            parse_global_shortcut("Alt+[").unwrap(),
+            Shortcut::new(Some(Modifiers::ALT), Code::BracketLeft)
+        );
+        assert_eq!(
+            parse_global_shortcut("F9").unwrap(),
+            Shortcut::new(None, Code::F9)
+        );
+        assert!(parse_global_shortcut("").is_err());
+        assert!(parse_global_shortcut("Ctrl+").is_err());
+        assert!(parse_global_shortcut("Ctrl+NotAKey").is_err());
     }
 
     #[test]
