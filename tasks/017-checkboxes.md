@@ -1,6 +1,6 @@
 # Task 017: Checkboxes
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
