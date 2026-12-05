@@ -139,7 +139,16 @@ impl NotesFs {
 
         let is_case_only = from != to && from.to_lowercase() == to.to_lowercase();
 
-        if !is_case_only {
+        if is_case_only {
+            let (parent_dir, target_name) = match to.rsplit_once('/') {
+                Some((parent, name)) => (parent, name),
+                None => ("", to),
+            };
+            let existing_entries = self.list(parent_dir)?;
+            if existing_entries.iter().any(|e| e.name == target_name) {
+                return Err(format!("Target already exists: \"{to}\""));
+            }
+        } else {
             match fs::metadata(&to_full) {
                 Ok(_) => return Err(format!("Target already exists: \"{to}\"")),
                 Err(e) if is_missing_error(&e) => {}
@@ -247,4 +256,52 @@ fn to_platform_path(path: &Path) -> PathBuf {
 #[cfg(not(windows))]
 fn to_platform_path(path: &Path) -> PathBuf {
     path.to_path_buf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fresh_dir(label: &str) -> PathBuf {
+        let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "notes-fs-unit-{}-{}-{seq}",
+            label,
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn case_only_rename_checks_exact_target_name_in_parent_dir() {
+        let root = fresh_dir("case-only");
+        let nfs = NotesFs::new(root.clone());
+
+        nfs.write_text("sub/work.md", "w").unwrap();
+        // Exact entry "Work.md" does not exist in "sub", so capitals-only rename succeeds.
+        nfs.rename("sub/work.md", "sub/Work.md").unwrap();
+        assert_eq!(nfs.read_text("sub/Work.md").unwrap(), "w");
+
+        // Exact same name still fails (not case-only, target exists).
+        assert!(nfs.rename("sub/Work.md", "sub/Work.md").is_err());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn case_only_rename_refuses_existing_exact_target_on_case_sensitive_fs() {
+        let root = fresh_dir("case-sensitive-clash");
+        let nfs = NotesFs::new(root.clone());
+
+        nfs.write_text("work.md", "lower").unwrap();
+        nfs.write_text("Work.md", "upper").unwrap();
+
+        assert!(nfs.rename("work.md", "Work.md").is_err());
+        assert_eq!(nfs.read_text("work.md").unwrap(), "lower");
+        assert_eq!(nfs.read_text("Work.md").unwrap(), "upper");
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }
