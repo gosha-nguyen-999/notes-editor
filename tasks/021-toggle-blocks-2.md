@@ -1,6 +1,6 @@
 # Task 021: Toggle blocks, part 2 (make, remove, default state)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -48,7 +48,7 @@ export function setToggleDefault(s: TextState, line: number, open: boolean): Tex
 - Drag and drop, converting a list item's children to a toggle, the Android toolbar button (task 025).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/021/` and the checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/021/` and the checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
