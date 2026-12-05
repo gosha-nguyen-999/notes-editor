@@ -159,7 +159,7 @@ export async function runSync(o: {
   const { fs, store, remote, branch, merge, allowMassDelete = false } = o;
 
   try {
-    let bootstrappedEmpty = false;
+    let bootstrapFile: { path: string; message: string } | null = null;
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       // 1. Load sync state; null = damaged state -> stop without touching anything
@@ -200,8 +200,8 @@ export async function runSync(o: {
           ? "Sync: 1 added"
           : "Sync: other changes";
         await remote.createFirstFile(firstPath, firstText, firstMsg);
-        if (!bootstrappedEmpty) {
-          bootstrappedEmpty = true;
+        if (bootstrapFile === null) {
+          bootstrapFile = { path: firstPath, message: firstMsg };
           attempt -= 1;
         }
         continue;
@@ -479,6 +479,15 @@ export async function runSync(o: {
         Object.keys(changedBases).length > 0
       ) {
         await store.commit(nextState, changedBases);
+      }
+
+      if (bootstrapFile !== null) {
+        if (!uploaded.includes(bootstrapFile.path)) {
+          uploaded.unshift(bootstrapFile.path);
+        }
+        if (finalMessage === null) {
+          finalMessage = bootstrapFile.message;
+        }
       }
 
       return {

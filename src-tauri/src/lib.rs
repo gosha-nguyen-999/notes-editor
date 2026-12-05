@@ -33,6 +33,8 @@ static PROBE_COUNTER: AtomicU64 = AtomicU64::new(0);
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 struct QuitState {
     quitting: AtomicBool,
+    quit_seq: AtomicU64,
+    has_tray: AtomicBool,
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -510,11 +512,14 @@ fn finish_quit(app: &AppHandle) {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn begin_quit(app: &AppHandle) {
-    if let Some(state) = app.try_state::<QuitState>() {
+    let seq = if let Some(state) = app.try_state::<QuitState>() {
         if state.quitting.swap(true, Ordering::SeqCst) {
             return;
         }
-    }
+        state.quit_seq.fetch_add(1, Ordering::SeqCst) + 1
+    } else {
+        0
+    };
     if let Some(capture) = app.get_webview_window("capture") {
         let _ = capture.hide();
     }
@@ -522,8 +527,17 @@ fn begin_quit(app: &AppHandle) {
         let _ = main.emit("app-quit-requested", ());
         let fallback_app = app.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            finish_quit(&fallback_app);
+            std::thread::sleep(std::time::Duration::from_secs(8));
+            let still_same_quit = fallback_app
+                .try_state::<QuitState>()
+                .map(|s| {
+                    s.quitting.load(Ordering::SeqCst)
+                        && s.quit_seq.load(Ordering::SeqCst) == seq
+                })
+                .unwrap_or(true);
+            if still_same_quit {
+                finish_quit(&fallback_app);
+            }
         });
     } else {
         finish_quit(app);
@@ -664,6 +678,7 @@ async fn notify_inbox_captured(_page_path: String) -> Result<(), String> {
 #[tauri::command]
 async fn confirm_quit(app: AppHandle) -> Result<(), String> {
     if let Some(state) = app.try_state::<QuitState>() {
+        state.quit_seq.fetch_add(1, Ordering::SeqCst);
         state.quitting.store(true, Ordering::SeqCst);
     }
     finish_quit(&app);
@@ -673,6 +688,22 @@ async fn confirm_quit(app: AppHandle) -> Result<(), String> {
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[tauri::command]
 async fn confirm_quit() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn cancel_quit(app: AppHandle) -> Result<(), String> {
+    if let Some(state) = app.try_state::<QuitState>() {
+        state.quit_seq.fetch_add(1, Ordering::SeqCst);
+        state.quitting.store(false, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+async fn cancel_quit() -> Result<(), String> {
     Ok(())
 }
 
@@ -994,16 +1025,25 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let quitting = window
+                let (quitting, has_tray) = window
                     .app_handle()
                     .try_state::<QuitState>()
-                    .map(|s| s.quitting.load(Ordering::SeqCst))
-                    .unwrap_or(false);
+                    .map(|s| {
+                        (
+                            s.quitting.load(Ordering::SeqCst),
+                            s.has_tray.load(Ordering::SeqCst),
+                        )
+                    })
+                    .unwrap_or((false, false));
                 if !quitting {
                     api.prevent_close();
-                    let _ = window.hide();
-                    if window.label() == "main" {
-                        let _ = window.emit("main-window-hidden", ());
+                    if window.label() == "main" && !has_tray {
+                        begin_quit(window.app_handle());
+                    } else {
+                        let _ = window.hide();
+                        if window.label() == "main" {
+                            let _ = window.emit("main-window-hidden", ());
+                        }
                     }
                 }
             }
@@ -1018,6 +1058,8 @@ pub fn run() {
             {
                 app.manage(QuitState {
                     quitting: AtomicBool::new(false),
+                    quit_seq: AtomicU64::new(0),
+                    has_tray: AtomicBool::new(false),
                 });
 
                 // Pre-create hidden capture window once so global shortcut opens instantly.
@@ -1052,7 +1094,11 @@ pub fn run() {
                     tray = tray.icon(icon);
                 }
 
-                let _ = tray.build(app)?;
+                if tray.build(app).is_ok() {
+                    if let Some(state) = app.try_state::<QuitState>() {
+                        state.has_tray.store(true, Ordering::SeqCst);
+                    }
+                }
             }
 
             Ok(())
@@ -1068,6 +1114,7 @@ pub fn run() {
             open_main_window,
             notify_inbox_captured,
             confirm_quit,
+            cancel_quit,
             request_quit,
             fs_list,
             fs_exists,

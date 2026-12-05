@@ -22,46 +22,52 @@ export function deviceFileSystem(): FileSystem {
   return sharedDeviceFs;
 }
 
-/** Runs `handler` before the desktop window hides to tray or quits. */
-export async function onAppClosing(
-  handler: () => Promise<void>,
+/** Runs `handler` when the desktop main window hides to the system tray. */
+export async function onMainWindowHidden(
+  handler: () => Promise<void> | void,
 ): Promise<() => void> {
-  const unlisteners: (() => void)[] = [];
   try {
-    unlisteners.push(
-      await listen("main-window-hidden", () => {
-        void handler().catch((err: unknown) => {
-          console.error("Failed during hide flush handler:", err);
-        });
-      }),
-    );
+    return await listen("main-window-hidden", () => {
+      void Promise.resolve(handler()).catch((err: unknown) => {
+        console.error("Failed during hide handler:", err);
+      });
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+/** Runs `handler` when the desktop app receives a Quit request (tray Quit or window close without tray). */
+export async function onQuitRequested(
+  handler: () => Promise<void> | void,
+): Promise<() => void> {
+  try {
+    return await listen("app-quit-requested", () => {
+      void Promise.resolve(handler()).catch((err: unknown) => {
+        console.error("Failed during quit handler:", err);
+      });
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+/** Completes a pending quit on desktop (exits the app immediately). */
+export async function confirmQuit(): Promise<void> {
+  try {
+    await invoke("confirm_quit");
+  } catch {
+    // Rust fallback timer exits if invoke fails
+  }
+}
+
+/** Cancels a pending quit on desktop (e.g. while showing a save-failure prompt). */
+export async function cancelQuit(): Promise<void> {
+  try {
+    await invoke("cancel_quit");
   } catch {
     // Ignore outside Tauri
   }
-  try {
-    unlisteners.push(
-      await listen("app-quit-requested", async () => {
-        try {
-          await handler();
-        } catch (err: unknown) {
-          console.error("Failed during quit flush handler:", err);
-        } finally {
-          try {
-            await invoke("confirm_quit");
-          } catch {
-            // Rust fallback timer will exit if invoke fails
-          }
-        }
-      }),
-    );
-  } catch {
-    // Ignore outside Tauri
-  }
-  return () => {
-    for (const unlisten of unlisteners) {
-      unlisten();
-    }
-  };
 }
 
 /** Opens an external URL in the default browser or system app. Blocks file:, javascript: and data: links. */

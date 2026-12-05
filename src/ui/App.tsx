@@ -92,21 +92,36 @@ import {
   type Platform,
   type ResolvedShortcuts,
 } from "../core/shortcuts";
-import { isPagePath } from "../core/sync-plan";
-import { runSync } from "../core/sync-run";
+import { isPagePath, scanLocal } from "../core/sync-plan";
+import { runSync, type SyncResult } from "../core/sync-run";
+import {
+  addLogEntry,
+  logEntryFor,
+  parseSyncLog,
+  serializeSyncLog,
+  SYNC_LOG_PATH,
+  SyncScheduler,
+  syncStatus,
+  type LogEntry,
+  type Trigger,
+} from "../core/sync-status";
 import { SyncStore } from "../core/sync-store";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import {
+  cancelQuit,
   clearToken,
+  confirmQuit,
   deviceFileSystem,
   getDeviceHostname,
   getLegacyNotesRoot,
   getNotesRoot,
   loadToken,
   notesFileSystem,
-  onAppClosing,
   onInboxCaptured,
+  onMainWindowHidden,
+  onQuitRequested,
+  openMainWindow,
   pickNotesFolder,
   registerCaptureShortcut,
   setNotesRoot,
@@ -122,9 +137,11 @@ import { NotesFolderDialog } from "./NotesFolderDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
 import { QuickSwitcher } from "./QuickSwitcher";
+import { QuitOverlay } from "./QuitOverlay";
 import { RowMenu } from "./RowMenu";
 import { SearchPanel } from "./SearchPanel";
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
+import { SyncLogDialog } from "./SyncLogDialog";
 import { Toast } from "./Toast";
 import { TrashView } from "./TrashView";
 import { WelcomeScreen } from "./WelcomeScreen";
@@ -365,6 +382,39 @@ export default function App() {
   compareOpenRef.current = compareOpen;
   const [compareLocalText, setCompareLocalText] = useState("");
   const [conflictBusy, setConflictBusy] = useState(false);
+  const [online, setOnline] = useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+  const [syncing, setSyncing] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const pendingPathsRef = useRef<Set<string>>(new Set());
+  const [lastError, setLastError] = useState<{
+    message: string;
+    needsToken: boolean;
+  } | null>(null);
+  const [syncLog, setSyncLog] = useState<LogEntry[]>([]);
+  const syncLogRef = useRef<LogEntry[]>(syncLog);
+  syncLogRef.current = syncLog;
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [syncLogOpen, setSyncLogOpen] = useState(false);
+  const syncLogOpenRef = useRef(syncLogOpen);
+  syncLogOpenRef.current = syncLogOpen;
+  const [quitOverlay, setQuitOverlay] = useState<
+    "syncing" | "save-failed" | null
+  >(null);
+  const [quitBusy, setQuitBusy] = useState(false);
+  const manualSyncPendingRef = useRef(false);
+  const quietSuccessPendingRef = useRef(false);
+  const allowMassDeleteNextRef = useRef(false);
+  const activeSyncPromiseRef = useRef<Promise<void> | null>(null);
+  const runAppSyncRef = useRef<() => Promise<void>>(async () => {});
+  const markSavedPathRef = useRef<(relPath: string) => void>(() => {});
+  const schedulerRef = useRef<SyncScheduler | null>(null);
+  if (!schedulerRef.current) {
+    const sched = new SyncScheduler(() => runAppSyncRef.current());
+    sched.online = typeof navigator === "undefined" ? true : navigator.onLine;
+    schedulerRef.current = sched;
+  }
   const platform: Platform = isAndroidPlatform();
   const devicePlatform: "windows" | "android" =
     platform === "android" ? "android" : "windows";
@@ -471,6 +521,7 @@ export default function App() {
       save: async (path, text) => {
         await storeRef.current!.write(path, text);
         setSaveError(null);
+        markSavedPathRef.current(`${path}.md`);
       },
       onError: (path, err) => {
         console.error("Failed to save page:", path, err);
@@ -1171,6 +1222,14 @@ export default function App() {
       const wasUpdate = setupStepRef.current === "update-token";
       await saveAccountToDisk(nextAccount);
       setPendingDeviceMode(false);
+      setLastError(null);
+      if (schedulerRef.current) {
+        schedulerRef.current.paused = false;
+        const isOnline =
+          typeof navigator === "undefined" ? true : navigator.onLine;
+        schedulerRef.current.online = isOnline;
+        setOnline(isOnline);
+      }
       if (notesRootRef.current === null && platform === "desktop") {
         setFolderError(null);
         setSetupStep("choose-folder");
@@ -1178,6 +1237,7 @@ export default function App() {
         setSetupStep("none");
         if (wasUpdate) {
           showNoticeToast("GitHub token updated.");
+          schedulerRef.current?.trigger("start");
         }
       }
     },
@@ -1325,55 +1385,144 @@ export default function App() {
   const accountRef = useRef<Account | null>(account);
   accountRef.current = account;
 
-  const runAppSync = useCallback(
-    async (opts?: { allowMassDelete?: boolean; quietSuccess?: boolean }) => {
-      if (syncingRef.current) return;
-
-      const curAccount = accountRef.current;
-      if (!curAccount || curAccount.mode !== "github") {
-        showNoticeToast("Not connected to GitHub");
-        return;
-      }
-
-      const deviceFs = deviceFileSystem();
-      const curRoot = notesRootRef.current;
-
-      // Notes folder guard on desktop: pause if the user switched folders after a prior sync
-      if (platform === "desktop" && curRoot !== null) {
-        const curDisplay = displayRoot(curRoot);
-        try {
-          if ((await deviceFs.exists(SYNC_ROOT_PATH)) === "file") {
-            const savedRoot = (await deviceFs.readText(SYNC_ROOT_PATH)).trim();
-            if (
-              savedRoot &&
-              savedRoot.toLowerCase() !== curDisplay.toLowerCase()
-            ) {
-              showNoticeToast(
-                "The notes folder changed since the last sync. Sync is paused so nothing on GitHub gets deleted.",
-              );
-              return;
-            }
-          }
-        } catch {
-          // Proceed if sync-root.txt is unreadable
+  const refreshPendingFromDisk = useCallback(async () => {
+    const curAccount = accountRef.current;
+    if (
+      !curAccount ||
+      curAccount.mode !== "github" ||
+      notesRootRef.current === null
+    ) {
+      pendingPathsRef.current = new Set();
+      setPendingCount(0);
+      return;
+    }
+    try {
+      const [state, local] = await Promise.all([
+        syncStoreRef.current!.load(curAccount.branch),
+        scanLocal(fsRef.current!),
+      ]);
+      const pending = new Set<string>();
+      if (state === null) {
+        for (const p of Object.keys(local)) pending.add(p);
+      } else {
+        for (const [p, sha] of Object.entries(local)) {
+          if (state.files[p] !== sha) pending.add(p);
+        }
+        for (const p of Object.keys(state.files)) {
+          if (local[p] === undefined) pending.add(p);
         }
       }
+      pendingPathsRef.current = pending;
+      setPendingCount(pending.size);
+    } catch {
+      // Keep current pending count on transient read failure
+    }
+  }, []);
 
+  const notifyStructuralChange = useCallback(() => {
+    if (accountRef.current?.mode !== "github") return;
+    void refreshPendingFromDisk().then(() => {
+      schedulerRef.current?.trigger("edit");
+    });
+  }, [refreshPendingFromDisk]);
+
+  markSavedPathRef.current = (relPath: string) => {
+    if (accountRef.current?.mode !== "github") return;
+    pendingPathsRef.current.add(relPath);
+    setPendingCount(pendingPathsRef.current.size);
+    schedulerRef.current?.trigger("edit");
+  };
+
+  const recordSyncResult = useCallback(async (res: SyncResult, at: Date) => {
+    const entry = logEntryFor(res, at);
+    const nextLog = addLogEntry(syncLogRef.current, entry);
+    setSyncLog(nextLog);
+    try {
+      await deviceFileSystem().writeText(
+        SYNC_LOG_PATH,
+        serializeSyncLog(nextLog),
+      );
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  const runAppSync = useCallback(async () => {
+    const isManual = manualSyncPendingRef.current;
+    const quietSuccess = quietSuccessPendingRef.current;
+    const allowMassDelete = allowMassDeleteNextRef.current;
+    manualSyncPendingRef.current = false;
+    quietSuccessPendingRef.current = false;
+    allowMassDeleteNextRef.current = false;
+
+    if (syncingRef.current) return;
+
+    const curAccount = accountRef.current;
+    if (!curAccount || curAccount.mode !== "github") {
+      if (isManual) {
+        showNoticeToast("Not connected to GitHub");
+      }
+      return;
+    }
+
+    const deviceFs = deviceFileSystem();
+    const curRoot = notesRootRef.current;
+
+    const doRun = async () => {
       syncingRef.current = true;
+      setSyncing(true);
       try {
+        // Notes folder guard on desktop: pause if the user switched folders after a prior sync
+        if (platform === "desktop" && curRoot !== null) {
+          const curDisplay = displayRoot(curRoot);
+          try {
+            if ((await deviceFs.exists(SYNC_ROOT_PATH)) === "file") {
+              const savedRoot = (await deviceFs.readText(SYNC_ROOT_PATH)).trim();
+              if (
+                savedRoot &&
+                savedRoot.toLowerCase() !== curDisplay.toLowerCase()
+              ) {
+                const msg =
+                  "The notes folder changed since the last sync. Sync is paused so nothing on GitHub gets deleted.";
+                setLastError({ message: msg, needsToken: false });
+                if (schedulerRef.current) {
+                  schedulerRef.current.paused = true;
+                }
+                if (isManual) {
+                  showNoticeToast(msg);
+                }
+                return;
+              }
+            }
+          } catch {
+            // Proceed if sync-root.txt is unreadable
+          }
+        }
+
         const flushed = await flushBeforeAction();
         if (!flushed) return;
 
         const key = accountKey(curAccount.owner, curAccount.repo);
         const token = await loadToken(key);
         if (!token) {
-          showNoticeToast("No GitHub token saved. Update it to sync.", {
-            label: "Update token",
-            onAction: () => {
-              setToast(null);
-              setSetupStep("update-token");
-            },
-          });
+          const msg = "No GitHub token saved. Update it to sync.";
+          if (schedulerRef.current) {
+            schedulerRef.current.paused = true;
+          }
+          setLastError({ message: msg, needsToken: true });
+          await recordSyncResult(
+            { ok: false, error: "auth", message: msg },
+            new Date(),
+          );
+          if (isManual) {
+            showNoticeToast(msg, {
+              label: "Update token",
+              onAction: () => {
+                setToast(null);
+                setSetupStep("update-token");
+              },
+            });
+          }
           return;
         }
 
@@ -1390,26 +1539,61 @@ export default function App() {
           remote,
           branch: curAccount.branch,
           merge: mergeText,
-          allowMassDelete: opts?.allowMassDelete,
+          allowMassDelete,
         });
+
+        const finishedAt = new Date();
+        await recordSyncResult(res, finishedAt);
 
         if (!res.ok) {
           if (res.error === "mass-delete") {
+            setLastError({ message: res.message, needsToken: false });
             setConfirmError(null);
             setConfirmState({ kind: "mass-delete", message: res.message });
           } else if (res.error === "auth") {
-            showNoticeToast(res.message, {
-              label: "Update token",
-              onAction: () => {
-                setToast(null);
-                setSetupStep("update-token");
-              },
-            });
+            if (schedulerRef.current) {
+              schedulerRef.current.paused = true;
+            }
+            setLastError({ message: res.message, needsToken: true });
+            if (isManual) {
+              showNoticeToast(res.message, {
+                label: "Update token",
+                onAction: () => {
+                  setToast(null);
+                  setSetupStep("update-token");
+                },
+              });
+            }
+          } else if (res.error === "offline") {
+            if (schedulerRef.current) {
+              schedulerRef.current.online = false;
+            }
+            setOnline(false);
+            if (isManual) {
+              const p = pendingPathsRef.current.size;
+              showNoticeToast(
+                p > 0
+                  ? `Offline: ${p} ${p === 1 ? "change" : "changes"} will sync later`
+                  : "Offline",
+              );
+            }
           } else {
-            showNoticeToast(res.message);
+            setLastError({ message: res.message, needsToken: false });
+            if (isManual) {
+              showNoticeToast(res.message);
+            }
           }
           return;
         }
+
+        // Sync succeeded
+        setLastError(null);
+        if (schedulerRef.current) {
+          schedulerRef.current.online = true;
+          schedulerRef.current.paused = false;
+        }
+        setOnline(true);
+        setLastSyncedAt(finishedAt.toISOString());
 
         // Record synced notes root on desktop after first successful sync
         if (platform === "desktop" && curRoot !== null) {
@@ -1486,7 +1670,7 @@ export default function App() {
         const nextConflicts = updateConflicts(
           conflictsRef.current,
           res.conflicts,
-          new Date(),
+          finishedAt,
         );
         setConflicts(nextConflicts);
         try {
@@ -1498,52 +1682,75 @@ export default function App() {
           // Non-fatal
         }
 
-        const attention = res.conflicts.length + res.skipped.length;
-        const sent = res.uploaded.length;
-        const received = res.downloaded.length + res.deletedLocal.length;
-        const merged = res.merged.length;
-        const parts: string[] = [];
-        if (sent > 0) parts.push(`${sent} sent`);
-        if (received > 0) parts.push(`${received} received`);
-        if (merged > 0) parts.push(`${merged} merged`);
+        await refreshPendingFromDisk();
 
-        if (attention > 0) {
-          const message =
-            attention === 1
-              ? "Synced, 1 page needs attention"
-              : `Synced, ${attention} pages need attention`;
-          if (nextConflicts.length > 0) {
-            showNoticeToast(message, {
-              label: "Show",
-              onAction: () => {
-                setToast(null);
-                setConflictListOpen(true);
-              },
-            });
+        const attention = res.conflicts.length + res.skipped.length;
+        if (isManual && !quietSuccess) {
+          if (attention > 0) {
+            const message =
+              attention === 1
+                ? "Synced, 1 page needs attention"
+                : `Synced, ${attention} pages need attention`;
+            if (nextConflicts.length > 0) {
+              showNoticeToast(message, {
+                label: "Show",
+                onAction: () => {
+                  setToast(null);
+                  setConflictListOpen(true);
+                },
+              });
+            } else {
+              showNoticeToast(message);
+            }
           } else {
-            showNoticeToast(message);
-          }
-        } else if (!opts?.quietSuccess) {
-          if (parts.length > 0) {
-            showNoticeToast(`Synced: ${parts.join(", ")}`);
-          } else if (res.message !== null) {
-            showNoticeToast(res.message);
-          } else {
-            showNoticeToast("Nothing to sync");
+            showNoticeToast("Synced");
           }
         }
       } finally {
         syncingRef.current = false;
+        setSyncing(false);
+        activeSyncPromiseRef.current = null;
       }
+    };
+
+    const p = doRun();
+    activeSyncPromiseRef.current = p;
+    await p;
+  }, [
+    flushBeforeAction,
+    loadSettingsFromDisk,
+    platform,
+    recordSyncResult,
+    refreshPendingFromDisk,
+    refreshTrashList,
+    showNoticeToast,
+    updateDeviceState,
+  ]);
+
+  runAppSyncRef.current = runAppSync;
+
+  const triggerSync = useCallback(
+    (
+      trigger: Trigger,
+      opts?: { allowMassDelete?: boolean; quietSuccess?: boolean },
+    ) => {
+      if (trigger === "manual") {
+        if (!accountRef.current || accountRef.current.mode !== "github") {
+          showNoticeToast("Not connected to GitHub");
+          return;
+        }
+        if (opts?.quietSuccess) {
+          quietSuccessPendingRef.current = true;
+        } else {
+          manualSyncPendingRef.current = true;
+        }
+      }
+      if (opts?.allowMassDelete) {
+        allowMassDeleteNextRef.current = true;
+      }
+      schedulerRef.current?.trigger(trigger);
     },
-    [
-      flushBeforeAction,
-      loadSettingsFromDisk,
-      platform,
-      refreshTrashList,
-      showNoticeToast,
-      updateDeviceState,
-    ],
+    [showNoticeToast],
   );
 
   const applyConflictResolution = useCallback(
@@ -1657,7 +1864,8 @@ export default function App() {
         }
 
         if (curAccount?.mode === "github") {
-          void runAppSync({ quietSuccess: true });
+          await refreshPendingFromDisk();
+          triggerSync("manual", { quietSuccess: true });
         }
       } catch (err: unknown) {
         showNoticeToast(
@@ -1667,7 +1875,13 @@ export default function App() {
         setConflictBusy(false);
       }
     },
-    [conflictBusy, flushBeforeAction, runAppSync, showNoticeToast],
+    [
+      conflictBusy,
+      flushBeforeAction,
+      refreshPendingFromDisk,
+      showNoticeToast,
+      triggerSync,
+    ],
   );
 
   const handleToggleCompare = useCallback(() => {
@@ -2019,6 +2233,7 @@ export default function App() {
         setMovePath(null);
         setMoveError(null);
         warnIfLongPath(nextTree, newPath);
+        notifyStructuralChange();
       } catch (err: unknown) {
         setMoveError(pageErrorMessage(err));
       } finally {
@@ -2028,6 +2243,7 @@ export default function App() {
     [
       captureCurrentPlace,
       flushBeforeAction,
+      notifyStructuralChange,
       syncNavFlags,
       updateDeviceState,
       updateFoldState,
@@ -2087,9 +2303,17 @@ export default function App() {
         itemId: item.id,
       });
 
+      notifyStructuralChange();
       return true;
     },
-    [flushBeforeAction, syncNavFlags, updateDeviceState, updateFoldState, updatePeekState],
+    [
+      flushBeforeAction,
+      notifyStructuralChange,
+      syncNavFlags,
+      updateDeviceState,
+      updateFoldState,
+      updatePeekState,
+    ],
   );
 
   const startDelete = useCallback(
@@ -2140,6 +2364,7 @@ export default function App() {
         setTrashItems(nextTrash);
         setExpanded((prev) => expandTo(restoredPath, prev));
         openPage(restoredPath);
+        notifyStructuralChange();
       } catch (err: unknown) {
         const msg = pageErrorMessage(err);
         if (trashOpenRef.current) {
@@ -2152,7 +2377,7 @@ export default function App() {
         setTrashBusy(false);
       }
     },
-    [flushBeforeAction, openPage, refreshTrashList],
+    [flushBeforeAction, notifyStructuralChange, openPage, refreshTrashList],
   );
 
   const handleSubmitNameEdit = useCallback(
@@ -2186,6 +2411,7 @@ export default function App() {
           setNameError(null);
           openPage(newPath);
           warnIfLongPath(nextTree, newPath);
+          notifyStructuralChange();
         } else {
           captureCurrentPlace();
           const newPath = await store.rename(edit.path, rawValue);
@@ -2207,6 +2433,7 @@ export default function App() {
           setNameEdit(null);
           setNameError(null);
           warnIfLongPath(nextTree, newPath);
+          notifyStructuralChange();
         }
       } catch (err: unknown) {
         setNameError(pageErrorMessage(err));
@@ -2217,6 +2444,7 @@ export default function App() {
     [
       captureCurrentPlace,
       flushBeforeAction,
+      notifyStructuralChange,
       openPage,
       syncNavFlags,
       updateDeviceState,
@@ -2257,6 +2485,7 @@ export default function App() {
         setTrashError(null);
         setConfirmState(null);
         setConfirmError(null);
+        notifyStructuralChange();
       } else if (dialog.kind === "sign-out") {
         await clearToken(accountKey(dialog.owner, dialog.repo));
         try {
@@ -2270,6 +2499,14 @@ export default function App() {
         } catch {
           // Non-fatal
         }
+        schedulerRef.current?.cancelTimer();
+        if (schedulerRef.current) {
+          schedulerRef.current.paused = false;
+        }
+        pendingPathsRef.current = new Set();
+        setPendingCount(0);
+        setLastError(null);
+        setLastSyncedAt(null);
         setConflicts([]);
         setCompareOpen(false);
         setConflictListOpen(false);
@@ -2284,7 +2521,7 @@ export default function App() {
       } else if (dialog.kind === "mass-delete") {
         setConfirmState(null);
         setConfirmError(null);
-        void runAppSync({ allowMassDelete: true });
+        triggerSync("manual", { allowMassDelete: true });
       } else if (dialog.kind === "take-theirs") {
         setConfirmState(null);
         setConfirmError(null);
@@ -2302,6 +2539,7 @@ export default function App() {
         setTrashError(null);
         setConfirmState(null);
         setConfirmError(null);
+        notifyStructuralChange();
       }
     } catch (err: unknown) {
       setConfirmError(pageErrorMessage(err));
@@ -2324,9 +2562,10 @@ export default function App() {
     applyConflictResolution,
     flushBeforeAction,
     movePathToTrash,
-    runAppSync,
+    notifyStructuralChange,
     saveAccountToDisk,
     showNoticeToast,
+    triggerSync,
   ]);
 
   const handleCancelConfirm = useCallback(() => {
@@ -2358,6 +2597,7 @@ export default function App() {
         notesRootRef.current === null ||
         folderDialogOpenRef.current ||
         conflictListOpenRef.current ||
+        syncLogOpenRef.current ||
         confirmStateRef.current !== null ||
         movePathRef.current !== null
       ) {
@@ -2499,7 +2739,7 @@ export default function App() {
         case "sync":
           e.preventDefault();
           e.stopPropagation();
-          void runAppSync();
+          triggerSync("manual");
           return;
         default:
           // Editor-level commands are handled by formatShortcutsExtension inside CodeMirror.
@@ -2521,8 +2761,8 @@ export default function App() {
     openFindBar,
     openSearch,
     openSwitcher,
-    runAppSync,
     startCreate,
+    triggerSync,
   ]);
 
   // Mouse back / forward buttons (buttons 3 / 4) on desktop; prevent native WebView navigation
@@ -2613,7 +2853,79 @@ export default function App() {
     updateDeviceState((s) => setDeviceExpanded(s, expanded));
   }, [expanded, updateDeviceState]);
 
-  // Flush autosave and device state on blur, page hidden (Android app switch), and desktop window close
+  const handleQuitRequested = useCallback(async () => {
+    setQuitBusy(true);
+    try {
+      captureCurrentPlace();
+      await autosaverRef.current!.flush();
+      await Promise.all([
+        flushDeviceState(),
+        flushFoldState(),
+        flushPeekState(),
+      ]);
+
+      if (autosaverRef.current!.hasPending()) {
+        await cancelQuit();
+        await openMainWindow();
+        setQuitOverlay("save-failed");
+        return;
+      }
+
+      const curAccount = accountRef.current;
+      const sched = schedulerRef.current;
+      const connected = curAccount?.mode === "github";
+      const canSyncNow =
+        connected && sched !== null && sched.online && !sched.paused;
+
+      if (canSyncNow) {
+        await refreshPendingFromDisk();
+        if (
+          pendingPathsRef.current.size > 0 ||
+          activeSyncPromiseRef.current !== null
+        ) {
+          await openMainWindow();
+          setQuitOverlay("syncing");
+          let syncPromise = activeSyncPromiseRef.current;
+          if (!syncPromise) {
+            sched.trigger("closing");
+            syncPromise = activeSyncPromiseRef.current;
+          }
+          if (syncPromise) {
+            await Promise.race([
+              syncPromise,
+              new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+            ]);
+          }
+        }
+      }
+
+      await confirmQuit();
+    } finally {
+      setQuitBusy(false);
+    }
+  }, [
+    captureCurrentPlace,
+    flushDeviceState,
+    flushFoldState,
+    flushPeekState,
+    refreshPendingFromDisk,
+  ]);
+
+  const handleRetryQuitSave = useCallback(() => {
+    setQuitOverlay(null);
+    void handleQuitRequested();
+  }, [handleQuitRequested]);
+
+  const handleQuitAnyway = useCallback(() => {
+    setQuitOverlay(null);
+    void confirmQuit();
+  }, []);
+
+  const handleCancelQuitPrompt = useCallback(() => {
+    setQuitOverlay(null);
+  }, []);
+
+  // Flush autosave/device state, listen for online/offline, visibility, tray hide, and desktop quit
   useEffect(() => {
     const onBlur = () => {
       captureCurrentPlace();
@@ -2626,15 +2938,37 @@ export default function App() {
         void flushDeviceState();
         void flushFoldState();
         void flushPeekState();
+      } else if (document.visibilityState === "visible") {
+        if (accountRef.current?.mode === "github" && notesRootRef.current !== null) {
+          schedulerRef.current?.trigger("focus");
+        }
+      }
+    };
+    const onOnline = () => {
+      setOnline(true);
+      if (accountRef.current?.mode === "github" && notesRootRef.current !== null) {
+        schedulerRef.current?.trigger("online");
+      } else if (schedulerRef.current) {
+        schedulerRef.current.online = true;
+      }
+    };
+    const onOffline = () => {
+      setOnline(false);
+      if (schedulerRef.current) {
+        schedulerRef.current.online = false;
       }
     };
 
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
 
     let disposed = false;
-    let unlistenClose: (() => void) | null = null;
-    void onAppClosing(async () => {
+    let unlistenHidden: (() => void) | null = null;
+    let unlistenQuit: (() => void) | null = null;
+
+    void onMainWindowHidden(async () => {
       captureCurrentPlace();
       await autosaverRef.current!.flush();
       await Promise.all([
@@ -2642,11 +2976,24 @@ export default function App() {
         flushFoldState(),
         flushPeekState(),
       ]);
+      if (accountRef.current?.mode === "github" && notesRootRef.current !== null) {
+        schedulerRef.current?.trigger("leave");
+      }
     }).then((fn) => {
       if (disposed) {
         fn();
       } else {
-        unlistenClose = fn;
+        unlistenHidden = fn;
+      }
+    });
+
+    void onQuitRequested(() => {
+      void handleQuitRequested();
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlistenQuit = fn;
       }
     });
 
@@ -2654,7 +3001,11 @@ export default function App() {
       disposed = true;
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      unlistenClose?.();
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      unlistenHidden?.();
+      unlistenQuit?.();
+      schedulerRef.current?.cancelTimer();
       if (deviceSaveTimerRef.current !== null) {
         clearTimeout(deviceSaveTimerRef.current);
         deviceSaveTimerRef.current = null;
@@ -2668,7 +3019,13 @@ export default function App() {
         peekSaveTimerRef.current = null;
       }
     };
-  }, [captureCurrentPlace, flushDeviceState, flushFoldState, flushPeekState]);
+  }, [
+    captureCurrentPlace,
+    flushDeviceState,
+    flushFoldState,
+    flushPeekState,
+    handleQuitRequested,
+  ]);
 
   // Check account and configured notes folder at startup
   useEffect(() => {
@@ -2676,28 +3033,39 @@ export default function App() {
     (async () => {
       try {
         const deviceFs = deviceFileSystem();
-        const [root, hostname, rawAccount, rawConflicts] = await Promise.all([
-          getNotesRoot(),
-          getDeviceHostname(),
-          deviceFs
-            .exists(ACCOUNT_PATH)
-            .then((kind) =>
-              kind === "file" ? deviceFs.readText(ACCOUNT_PATH) : null,
-            )
-            .catch(() => null),
-          deviceFs
-            .exists(CONFLICTS_PATH)
-            .then((kind) =>
-              kind === "file" ? deviceFs.readText(CONFLICTS_PATH) : null,
-            )
-            .catch(() => null),
-        ]);
+        const [root, hostname, rawAccount, rawConflicts, rawLog] =
+          await Promise.all([
+            getNotesRoot(),
+            getDeviceHostname(),
+            deviceFs
+              .exists(ACCOUNT_PATH)
+              .then((kind) =>
+                kind === "file" ? deviceFs.readText(ACCOUNT_PATH) : null,
+              )
+              .catch(() => null),
+            deviceFs
+              .exists(CONFLICTS_PATH)
+              .then((kind) =>
+                kind === "file" ? deviceFs.readText(CONFLICTS_PATH) : null,
+              )
+              .catch(() => null),
+            deviceFs
+              .exists(SYNC_LOG_PATH)
+              .then((kind) =>
+                kind === "file" ? deviceFs.readText(SYNC_LOG_PATH) : null,
+              )
+              .catch(() => null),
+          ]);
         if (cancelled) return;
 
         const parsedAccount = parseAccount(rawAccount);
+        const parsedLog = parseSyncLog(rawLog);
         setDeviceHostname(hostname);
         setAccount(parsedAccount);
         setConflicts(parseConflicts(rawConflicts));
+        setSyncLog(parsedLog);
+        const lastOk = parsedLog.find((e) => e.ok);
+        setLastSyncedAt(lastOk ? lastOk.at : null);
 
         if (root !== null) {
           setNotesRootState(root);
@@ -2840,6 +3208,12 @@ export default function App() {
         if (serializeFoldState(prunedPeeks) !== serializeFoldState(loadedPeeks)) {
           schedulePeekSave();
         }
+        if (account.mode === "github") {
+          await refreshPendingFromDisk();
+          if (!cancelled) {
+            schedulerRef.current?.trigger("start");
+          }
+        }
       }
     })();
 
@@ -2852,6 +3226,7 @@ export default function App() {
     notesRoot,
     openPage,
     platform,
+    refreshPendingFromDisk,
     rootGeneration,
     rootReady,
     scheduleDeviceSave,
@@ -2895,6 +3270,7 @@ export default function App() {
           const nextTree = await store.listTree();
           setTree(nextTree);
           setTreeError(null);
+          notifyStructuralChange();
 
           if (openPathRef.current !== pagePath) return;
           if (autosaverRef.current!.hasPending(pagePath)) return;
@@ -2929,12 +3305,15 @@ export default function App() {
       disposed = true;
       unlisten?.();
     };
-  }, [platform]);
+  }, [notifyStructuralChange, platform]);
 
   // Reload tree, settings, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
     const onFocus = () => {
       if (notesRootRef.current === null) return;
+      if (accountRef.current?.mode === "github") {
+        schedulerRef.current?.trigger("focus");
+      }
       const store = storeRef.current!;
       (async () => {
         try {
@@ -3057,6 +3436,19 @@ export default function App() {
   useEffect(() => {
     setCompareOpen(false);
   }, [openPath, activeConflict?.path]);
+
+  const currentSyncStatus = useMemo(
+    () =>
+      syncStatus({
+        connected: account?.mode === "github",
+        online,
+        syncing,
+        pending: pendingCount,
+        conflicts: conflicts.length,
+        lastError,
+      }),
+    [account?.mode, conflicts.length, lastError, online, pendingCount, syncing],
+  );
 
   const showTree =
     (!narrow && !searchOpen) ||
@@ -3256,6 +3648,13 @@ export default function App() {
               : undefined
           }
           conflictPaths={conflictPaths}
+          syncStatus={currentSyncStatus}
+          lastSyncedAt={lastSyncedAt}
+          conflictCount={conflicts.length}
+          syncLogCount={syncLog.length}
+          onSyncNow={() => triggerSync("manual")}
+          onShowConflicts={() => setConflictListOpen(true)}
+          onOpenSyncLog={() => setSyncLogOpen(true)}
         />
       )}
       {showWideSearch && (
@@ -3465,6 +3864,22 @@ export default function App() {
           narrow={narrow}
           onOpenConflict={handleOpenConflictFromList}
           onClose={() => setConflictListOpen(false)}
+        />
+      )}
+      {syncLogOpen && (
+        <SyncLogDialog
+          entries={syncLog}
+          narrow={narrow}
+          onClose={() => setSyncLogOpen(false)}
+        />
+      )}
+      {quitOverlay !== null && (
+        <QuitOverlay
+          mode={quitOverlay}
+          busy={quitBusy}
+          onRetrySave={handleRetryQuitSave}
+          onQuitAnyway={handleQuitAnyway}
+          onCancel={handleCancelQuitPrompt}
         />
       )}
       {switcherOpen && (

@@ -1,6 +1,6 @@
 # Task 034: Sync triggers, status, sync log, and waiting before quitting
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -90,7 +90,7 @@ export class SyncScheduler {
 - Android leaving and the reminder notification (035), the second-device flow (036), retries with backoff beyond the triggers above.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/034/` and the checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/034/` and the checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
