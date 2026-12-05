@@ -86,7 +86,6 @@ Where Obsidian stays ahead: maturity, plugins, Live Preview, iOS and Mac. We don
   - **Peeking** (clicking a toggle while reading) never changes the file. What you opened is remembered on that device, also after a restart, like folds (Notion-like). A new device starts from the file's default. It reuses the fold-state storage.
 - **Move a list item with its children**: Alt+↑/↓ on a list item moves the item and everything nested under it.
 - **Insert today's date**: Alt+D, format `YYYY-MM-DD` by default (*Proposed:* format changeable in settings).
-- **Spell check**: the system's spell check (English, and Vietnamese where Windows or Android has the dictionary). It can be turned off.
 - **Links**: clicking a link shows **Open · Edit · Copy**. Edit opens a small form (Text, URL). Ctrl+click opens directly. Ctrl+K inserts or edits a link. Pasting a URL over selected text makes a link. Bare URLs longer than 50 characters are shortened on screen (`domain.com/path…`); `[text](url)` shows the text. The file keeps the full URL. Non-web links (for example `slack://`) open in the system's app.
 
 ### Navigation and search
@@ -163,6 +162,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### V2
 - **Web version** (Mac fallback and public demo). Demo mode uses a public demo repo with sample notes; edits stay in browser storage, with "Reset demo" and "Connect my repo" actions.
 - **Images and attachments**: images first (paste or drop, shown in the page, kept next to the page and moved with it), other attachments after. Needs a size limit, since GitHub rejects files over 100 MB.
+- **Spell check** (moved from v1 after stage 0): the web view never underlines misspellings inside CodeMirror on Chromium 152, though a plain text box works ([open CodeMirror thread](https://discuss.codemirror.net/t/native-spellcheck-is-never-applied-to-a-codemirror-6-editing-host-on-chromium-152-electron-44/9886)). Use the system's spell check if an update fixes it; otherwise our own checker (Hunspell dictionary, CodeMirror underlines, right-click suggestions; English, Vietnamese optional). It can be turned off.
 - **Notion importer** for everyone, replacing the private migration script. Comes after image support, so images are imported too. Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
 - **Instant capture on Android:** a Quick Settings tile or home-screen widget that opens straight into a capture box, writing to the same Inbox page.
 - Settings screen for shortcuts and for the other repo settings (notes folder, indent size, capture folder). In v1 these are set on the setup screen or in the settings file.
@@ -238,7 +238,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
    | 5 | Files in app-private storage | Write, read back and list a note |
    | 6 | Token storage | Saved securely, survives an app restart |
    | 7 | GitHub calls | Read and write a file in a test repo |
-   | 8 | Spell check | Misspelled words are underlined |
+   | 8 | Spell check | Misspelled words are underlined (failed on Windows due to a CodeMirror/Chromium bug, not Tauri; spell check moved to V2, so this no longer gates) |
    | 9 | Leaving the app on Android | The app notices when you switch away, and a small GitHub write still finishes |
    | 10 | Reminder notification on Android | The notification permission is asked once, and a scheduled notification appears and opens the app |
 
@@ -263,6 +263,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (stage 0, Windows): checks 2, 5, 6 and 7 passed, and the notification works. Check 8 failed: CodeMirror gets no spell-check marks in WebView2 (Chromium 152); a plain text box does. Spell check moved to V2. Review approval stays a PR comment on one account (no bot account) until the repo is public.
 - 5 Dec 2026: stage 0 gained checks 9 (leaving the app on Android) and 10 (reminder notification). Wrote task 001 (stage 0 gate app).
 - 4 Dec 2026 (workflow): agreed the task exchange. Claude writes `tasks/NNN-*.md` and the tests. The user says "Do task NNN" in Antigravity, which works on branch `task-NNN` and opens a pull request with screenshots. The user checks the look and says "Review task NNN" to Claude, who reviews on GitHub. Only the user merges, and only one model works at a time. The rules are in `AGENTS.md` and the template in `tasks/TEMPLATE.md`.
 - 4 Dec 2026 (interface): agreed React + TypeScript with a thin Rust layer, and the interface workflow (Claude writes specs, the implementer builds and screenshots, the user reviews the look).
