@@ -37,6 +37,7 @@ import {
 import type { FileSystem } from "../core/fs";
 import { GitHubRemote } from "../core/github-remote";
 import { displayRoot, longPaths } from "../core/long-paths";
+import { mergeText } from "../core/merge";
 import { NavHistory } from "../core/nav-history";
 import {
   countSubPages,
@@ -1352,7 +1353,7 @@ export default function App() {
           store: syncStoreRef.current!,
           remote,
           branch: curAccount.branch,
-          merge: () => null,
+          merge: mergeText,
           allowMassDelete: opts?.allowMassDelete,
         });
 
@@ -1447,8 +1448,13 @@ export default function App() {
         }
 
         const attention = res.conflicts.length + res.skipped.length;
-        const sent = res.uploaded.length + res.merged.length;
+        const sent = res.uploaded.length;
         const received = res.downloaded.length + res.deletedLocal.length;
+        const merged = res.merged.length;
+        const parts: string[] = [];
+        if (sent > 0) parts.push(`${sent} sent`);
+        if (received > 0) parts.push(`${received} received`);
+        if (merged > 0) parts.push(`${merged} merged`);
 
         if (attention > 0) {
           showNoticeToast(
@@ -1456,12 +1462,8 @@ export default function App() {
               ? "Synced, 1 page needs attention"
               : `Synced, ${attention} pages need attention`,
           );
-        } else if (sent > 0 && received > 0) {
-          showNoticeToast(`Synced: ${sent} sent, ${received} received`);
-        } else if (sent > 0) {
-          showNoticeToast(`Synced: ${sent} sent`);
-        } else if (received > 0) {
-          showNoticeToast(`Synced: ${received} received`);
+        } else if (parts.length > 0) {
+          showNoticeToast(`Synced: ${parts.join(", ")}`);
         } else if (res.message !== null) {
           showNoticeToast(res.message);
         } else {
