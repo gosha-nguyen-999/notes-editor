@@ -1,10 +1,16 @@
+import type { RefObject } from "react";
 import { Breadcrumb } from "./Breadcrumb";
+import { Editor, type EditorHandle } from "./Editor";
 
 interface PageViewProps {
   openPath: string | null;
   content: string | null;
+  loadVersion: number;
   error: string | null;
+  saveError: string | null;
   narrow: boolean;
+  editorRef: RefObject<EditorHandle | null>;
+  onChange: (path: string, text: string) => void;
   onOpenPage: (path: string) => void;
   onBack: () => void;
 }
@@ -12,8 +18,12 @@ interface PageViewProps {
 export function PageView({
   openPath,
   content,
+  loadVersion,
   error,
+  saveError,
   narrow,
+  editorRef,
+  onChange,
   onOpenPage,
   onBack,
 }: PageViewProps) {
@@ -33,13 +43,26 @@ export function PageView({
         onOpenPage={onOpenPage}
         onBack={onBack}
       />
-      <div className="page-body">
-        {error ? (
+      {saveError && (
+        <div className="save-error" role="alert">
+          {saveError}
+        </div>
+      )}
+      {error ? (
+        <div className="page-body">
           <div className="page-error">{error}</div>
-        ) : (
-          <pre className="page-content">{content ?? ""}</pre>
-        )}
-      </div>
+        </div>
+      ) : content !== null ? (
+        <Editor
+          ref={editorRef}
+          pagePath={openPath}
+          initialText={content}
+          loadVersion={loadVersion}
+          onChange={onChange}
+        />
+      ) : (
+        <div className="page-body" />
+      )}
     </main>
   );
 }
