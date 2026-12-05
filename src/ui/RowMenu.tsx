@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 interface RowMenuProps {
   narrow: boolean;
   anchor: { x: number; y: number } | null;
+  onFindInPage?: () => void;
   onNewSubPage: () => void;
   onRename: () => void;
   onMoveTo: () => void;
@@ -13,6 +14,7 @@ interface RowMenuProps {
 export function RowMenu({
   narrow,
   anchor,
+  onFindInPage,
   onNewSubPage,
   onRename,
   onMoveTo,
@@ -74,6 +76,16 @@ export function RowMenu({
         }}
       >
         <div className="bottom-sheet" role="menu" aria-label="Page actions">
+          {onFindInPage && (
+            <button
+              type="button"
+              className="sheet-item"
+              role="menuitem"
+              onClick={onFindInPage}
+            >
+              Find in page
+            </button>
+          )}
           <button
             type="button"
             className="sheet-item"

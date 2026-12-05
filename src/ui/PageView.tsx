@@ -1,13 +1,35 @@
 import type { RefObject } from "react";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
+import type { FindOptions } from "../editor/find-replace";
 import { Breadcrumb } from "./Breadcrumb";
 import {
   Editor,
   type EditorHandle,
   type EditorMatchHighlight,
 } from "./Editor";
+import { FindBar } from "./FindBar";
 import { NavButtons } from "./NavButtons";
+
+export interface PageFindBarProps {
+  query: string;
+  replacement: string;
+  showReplace: boolean;
+  options: FindOptions;
+  matchCount: number;
+  activeIndex: number;
+  focusTrigger: number;
+  focusTarget: "find" | "replace";
+  onQueryChange: (next: string) => void;
+  onReplacementChange: (next: string) => void;
+  onToggleMatchCase: () => void;
+  onToggleWholeWord: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onReplace: () => void;
+  onReplaceAll: () => void;
+  onClose: () => void;
+}
 
 interface PageViewProps {
   openPath: string | null;
@@ -25,6 +47,7 @@ interface PageViewProps {
   onNavForward: () => void;
   editorRef: RefObject<EditorHandle | null>;
   matchHighlight: EditorMatchHighlight | null;
+  findBar: PageFindBarProps | null;
   onPrevMatch: () => void;
   onNextMatch: () => void;
   onCloseMatches: () => void;
@@ -53,6 +76,7 @@ export function PageView({
   onNavForward,
   editorRef,
   matchHighlight,
+  findBar,
   onPrevMatch,
   onNextMatch,
   onCloseMatches,
@@ -90,7 +114,8 @@ export function PageView({
       ? Math.min(Math.max(0, matchHighlight.activeIndex), totalMatches - 1) + 1
       : 0;
 
-  const matchBar = matchHighlight ? (
+  const matchBar =
+    !findBar && matchHighlight ? (
     <div
       className={`match-bar${narrow ? " is-narrow" : ""}`}
       role="region"
@@ -156,6 +181,28 @@ export function PageView({
         rightSlot={matchBar}
       />
       {narrow && matchBar}
+      {findBar && (
+        <FindBar
+          query={findBar.query}
+          replacement={findBar.replacement}
+          showReplace={findBar.showReplace}
+          options={findBar.options}
+          matchCount={findBar.matchCount}
+          activeIndex={findBar.activeIndex}
+          narrow={narrow}
+          focusTrigger={findBar.focusTrigger}
+          focusTarget={findBar.focusTarget}
+          onQueryChange={findBar.onQueryChange}
+          onReplacementChange={findBar.onReplacementChange}
+          onToggleMatchCase={findBar.onToggleMatchCase}
+          onToggleWholeWord={findBar.onToggleWholeWord}
+          onPrev={findBar.onPrev}
+          onNext={findBar.onNext}
+          onReplace={findBar.onReplace}
+          onReplaceAll={findBar.onReplaceAll}
+          onClose={findBar.onClose}
+        />
+      )}
       {saveError && (
         <div className="save-error" role="alert">
           {saveError}
