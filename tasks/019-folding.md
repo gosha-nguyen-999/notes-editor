@@ -1,6 +1,6 @@
 # Task 019: Folding
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -71,7 +71,7 @@ Task 020 will store toggle peeks the same way, so keep this module general.
 - Toggle blocks (tasks 020–021), folding by indentation of plain text, syncing folds between devices.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/019/` and the checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/019/` and the checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.

@@ -421,8 +421,83 @@
 }
 
 .editor-host .cm-content {
-  padding: var(--space-6);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-1);
   caret-color: var(--text);
+}
+
+.editor-host .cm-gutters {
+  background: var(--bg);
+  border-right: none;
+  color: var(--text-muted);
+  padding-left: var(--space-2);
+}
+
+.editor-host .cm-foldGutter {
+  min-width: 22px;
+}
+
+.editor-host .cm-foldGutter .cm-gutterElement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: visible;
+}
+
+.editor-host .cm-fold-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 100%;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.editor-host .cm-fold-arrow.is-folded,
+.editor-host .cm-fold-arrow.is-hovered,
+.editor-host .cm-fold-arrow:hover {
+  opacity: 1;
+}
+
+.editor-host .cm-foldPlaceholder {
+  background: var(--bg-code);
+  color: var(--text-muted);
+  border: none;
+  border-radius: var(--radius);
+  padding: 0 5px;
+  margin: 0 4px;
+  cursor: pointer;
+}
+
+@media (max-width: 699px) {
+  .editor-host .cm-gutters {
+    padding-left: var(--space-1);
+  }
+
+  .editor-host .cm-foldGutter {
+    min-width: 32px;
+  }
+
+  .editor-host .cm-foldGutter .cm-gutterElement {
+    position: relative;
+  }
+
+  .editor-host .cm-fold-arrow {
+    opacity: 1;
+    position: absolute;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
 }
 
 .editor-host .cm-line {

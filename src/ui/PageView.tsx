@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import type { PagePlace } from "../core/device-state";
+import type { FoldKey } from "../core/fold-state";
 import { Breadcrumb } from "./Breadcrumb";
 import {
   Editor,
@@ -12,6 +13,7 @@ interface PageViewProps {
   openPath: string | null;
   content: string | null;
   initialPlace: PagePlace | null;
+  initialFolds: readonly FoldKey[];
   loadVersion: number;
   error: string | null;
   saveError: string | null;
@@ -27,6 +29,7 @@ interface PageViewProps {
   onCloseMatches: () => void;
   onChange: (path: string, text: string) => void;
   onPlaceChange: (path: string, place: PagePlace) => void;
+  onFoldsChange: (path: string, keys: FoldKey[]) => void;
   onOpenPage: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
@@ -36,6 +39,7 @@ export function PageView({
   openPath,
   content,
   initialPlace,
+  initialFolds,
   loadVersion,
   error,
   saveError,
@@ -51,6 +55,7 @@ export function PageView({
   onCloseMatches,
   onChange,
   onPlaceChange,
+  onFoldsChange,
   onOpenPage,
   onBack,
   onOpenPageMenu,
@@ -162,10 +167,12 @@ export function PageView({
           pagePath={openPath}
           initialText={content}
           initialPlace={initialPlace}
+          initialFolds={initialFolds}
           loadVersion={loadVersion}
           matchHighlight={matchHighlight}
           onChange={onChange}
           onPlaceChange={onPlaceChange}
+          onFoldsChange={onFoldsChange}
         />
       ) : (
         <div className="page-body" />

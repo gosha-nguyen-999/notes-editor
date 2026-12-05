@@ -14,6 +14,18 @@ import {
   setExpanded as setDeviceExpanded,
   setLastPage as setDeviceLastPage,
 } from "../core/device-state";
+import {
+  emptyFoldState,
+  type FoldKey,
+  foldsOf,
+  type FoldState,
+  FoldStateStore,
+  forgetFolds,
+  pruneFolds,
+  remapFolds,
+  serializeFoldState,
+  setPageFolds,
+} from "../core/fold-state";
 import type { FileSystem } from "../core/fs";
 import { NavHistory } from "../core/nav-history";
 import {
@@ -130,6 +142,11 @@ export default function App() {
     deviceStoreRef.current = new DeviceStateStore(deviceFileSystem());
   }
 
+  const foldStoreRef = useRef<FoldStateStore | null>(null);
+  if (!foldStoreRef.current) {
+    foldStoreRef.current = new FoldStateStore(deviceFileSystem());
+  }
+
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -138,6 +155,9 @@ export default function App() {
   const [pageContent, setPageContent] = useState<string | null>(null);
   const [pageInitialPlace, setPageInitialPlace] = useState<PagePlace | null>(
     null,
+  );
+  const [pageInitialFolds, setPageInitialFolds] = useState<readonly FoldKey[]>(
+    [],
   );
   const [loadVersion, setLoadVersion] = useState(0);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -231,6 +251,12 @@ export default function App() {
   const deviceSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deviceSavingRef = useRef<Promise<void> | null>(null);
 
+  const foldStateRef = useRef<FoldState>(emptyFoldState());
+  const foldLoadedRef = useRef(false);
+  const foldDirtyRef = useRef(false);
+  const foldSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const foldSavingRef = useRef<Promise<void> | null>(null);
+
   const autosaverRef = useRef<Autosaver | null>(null);
   if (!autosaverRef.current) {
     autosaverRef.current = new Autosaver({
@@ -311,6 +337,63 @@ export default function App() {
       scheduleDeviceSave();
     },
     [scheduleDeviceSave],
+  );
+
+  const flushFoldState = useCallback(async (): Promise<void> => {
+    if (foldSaveTimerRef.current !== null) {
+      clearTimeout(foldSaveTimerRef.current);
+      foldSaveTimerRef.current = null;
+    }
+    if (!foldLoadedRef.current) return;
+
+    while (foldSavingRef.current !== null) {
+      await foldSavingRef.current;
+    }
+
+    while (foldDirtyRef.current) {
+      const snapshot = foldStateRef.current;
+      foldDirtyRef.current = false;
+      const run = foldStoreRef
+        .current!.save(snapshot)
+        .catch(() => {
+          // Convenience data: ignore save failures silently
+        })
+        .finally(() => {
+          if (foldSavingRef.current === run) {
+            foldSavingRef.current = null;
+          }
+        });
+      foldSavingRef.current = run;
+      await run;
+    }
+  }, []);
+
+  const scheduleFoldSave = useCallback(() => {
+    if (!foldLoadedRef.current) return;
+    foldDirtyRef.current = true;
+    if (foldSaveTimerRef.current !== null) {
+      clearTimeout(foldSaveTimerRef.current);
+    }
+    foldSaveTimerRef.current = setTimeout(() => {
+      foldSaveTimerRef.current = null;
+      void flushFoldState();
+    }, DEVICE_SAVE_DEBOUNCE_MS);
+  }, [flushFoldState]);
+
+  const updateFoldState = useCallback(
+    (updater: (s: FoldState) => FoldState) => {
+      if (!foldLoadedRef.current) return;
+      foldStateRef.current = updater(foldStateRef.current);
+      scheduleFoldSave();
+    },
+    [scheduleFoldSave],
+  );
+
+  const handleEditorFoldsChange = useCallback(
+    (path: string, keys: FoldKey[]) => {
+      updateFoldState((s) => setPageFolds(s, path, keys));
+    },
+    [updateFoldState],
   );
 
   const captureCurrentPlace = useCallback(() => {
@@ -444,6 +527,7 @@ export default function App() {
           setPageError(null);
           setPageContent(text);
           setPageInitialPlace(place);
+          setPageInitialFolds(foldsOf(foldStateRef.current, path));
           setLoadVersion((v) => v + 1);
           navHistoryRef.current.visit(path);
           syncNavFlags();
@@ -525,6 +609,7 @@ export default function App() {
             setPageError(null);
             setPageContent(text);
             setPageInitialPlace(place);
+            setPageInitialFolds(foldsOf(foldStateRef.current, target));
             setLoadVersion((v) => v + 1);
             updateDeviceState((s) =>
               rememberPlace(
@@ -882,6 +967,7 @@ export default function App() {
         navHistoryRef.current.remap(moving, newPath);
         syncNavFlags();
         updateDeviceState((s) => remapInside(s, moving, newPath));
+        updateFoldState((s) => remapFolds(s, moving, newPath));
         setMovePath(null);
         setMoveError(null);
       } catch (err: unknown) {
@@ -890,7 +976,13 @@ export default function App() {
         setMoveBusy(false);
       }
     },
-    [captureCurrentPlace, flushBeforeAction, syncNavFlags, updateDeviceState],
+    [
+      captureCurrentPlace,
+      flushBeforeAction,
+      syncNavFlags,
+      updateDeviceState,
+      updateFoldState,
+    ],
   );
 
   const handleCancelMove = useCallback(() => {
@@ -921,6 +1013,7 @@ export default function App() {
       navHistoryRef.current.forget(path);
       syncNavFlags();
       updateDeviceState((s) => forgetInside(s, path));
+      updateFoldState((s) => forgetFolds(s, path));
 
       if (
         openPathRef.current !== null &&
@@ -944,7 +1037,7 @@ export default function App() {
 
       return true;
     },
-    [flushBeforeAction, syncNavFlags, updateDeviceState],
+    [flushBeforeAction, syncNavFlags, updateDeviceState, updateFoldState],
   );
 
   const startDelete = useCallback(
@@ -1056,6 +1149,7 @@ export default function App() {
           navHistoryRef.current.remap(edit.path, newPath);
           syncNavFlags();
           updateDeviceState((s) => remapInside(s, edit.path, newPath));
+          updateFoldState((s) => remapFolds(s, edit.path, newPath));
           setNameEdit(null);
           setNameError(null);
         }
@@ -1071,6 +1165,7 @@ export default function App() {
       openPage,
       syncNavFlags,
       updateDeviceState,
+      updateFoldState,
     ],
   );
 
@@ -1383,6 +1478,7 @@ export default function App() {
         captureCurrentPlace();
         void autosaverRef.current!.flush();
         void flushDeviceState();
+        void flushFoldState();
       }
     };
 
@@ -1394,7 +1490,7 @@ export default function App() {
     void onAppClosing(async () => {
       captureCurrentPlace();
       await autosaverRef.current!.flush();
-      await flushDeviceState();
+      await Promise.all([flushDeviceState(), flushFoldState()]);
     }).then((fn) => {
       if (disposed) {
         fn();
@@ -1412,18 +1508,24 @@ export default function App() {
         clearTimeout(deviceSaveTimerRef.current);
         deviceSaveTimerRef.current = null;
       }
+      if (foldSaveTimerRef.current !== null) {
+        clearTimeout(foldSaveTimerRef.current);
+        foldSaveTimerRef.current = null;
+      }
     };
-  }, [captureCurrentPlace, flushDeviceState]);
+  }, [captureCurrentPlace, flushDeviceState, flushFoldState]);
 
-  // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device state
+  // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device & fold state
   useEffect(() => {
     let cancelled = false;
     const store = storeRef.current!;
     const trash = trashRef.current!;
     const deviceStore = deviceStoreRef.current!;
+    const foldStore = foldStoreRef.current!;
 
     (async () => {
       const loadedStatePromise = deviceStore.load();
+      const loadedFoldsPromise = foldStore.load();
 
       let nextTree: TreeNode[] = [];
       let treeLoaded = false;
@@ -1456,7 +1558,10 @@ export default function App() {
         // Non-fatal on startup
       }
 
-      const loadedState = await loadedStatePromise;
+      const [loadedState, loadedFolds] = await Promise.all([
+        loadedStatePromise,
+        loadedFoldsPromise,
+      ]);
       if (cancelled) return;
 
       const pruned = treeLoaded
@@ -1464,6 +1569,12 @@ export default function App() {
         : loadedState;
       deviceStateRef.current = pruned;
       deviceLoadedRef.current = true;
+
+      const prunedFolds = treeLoaded
+        ? pruneFolds(loadedFolds, nextTree)
+        : loadedFolds;
+      foldStateRef.current = prunedFolds;
+      foldLoadedRef.current = true;
 
       if (treeLoaded) {
         setExpanded(new Set(pruned.expanded));
@@ -1476,13 +1587,16 @@ export default function App() {
         if (serializeDeviceState(pruned) !== serializeDeviceState(loadedState)) {
           scheduleDeviceSave();
         }
+        if (serializeFoldState(prunedFolds) !== serializeFoldState(loadedFolds)) {
+          scheduleFoldSave();
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [openPage, scheduleDeviceSave]);
+  }, [openPage, scheduleDeviceSave, scheduleFoldSave]);
 
   // Reload tree, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
@@ -1711,6 +1825,7 @@ export default function App() {
           openPath={openPath}
           content={pageContent}
           initialPlace={pageInitialPlace}
+          initialFolds={pageInitialFolds}
           loadVersion={loadVersion}
           error={pageError}
           saveError={saveError}
@@ -1728,6 +1843,7 @@ export default function App() {
           onCloseMatches={handleCloseMatches}
           onChange={handleEditorChange}
           onPlaceChange={handleEditorPlaceChange}
+          onFoldsChange={handleEditorFoldsChange}
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
