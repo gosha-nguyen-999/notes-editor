@@ -1,6 +1,6 @@
 # Task 025: Android toolbar above the keyboard
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
