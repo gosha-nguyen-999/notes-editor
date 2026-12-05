@@ -18,7 +18,7 @@ Claude keeps this list. One task at a time; each task file is written after the 
 - 025 Android toolbar above the keyboard
 
 ## App
-- 026 Settings file and custom shortcuts with clash check; cheat sheet (Ctrl+/)
+- 026 Settings file and custom shortcuts with clash check; cheat sheet (Ctrl+/); skip Ctrl+Alt shortcuts when AltGr is held
 - 027 Windows: choose the notes folder; long-path warning
 - 028 Instant capture (Windows global shortcut → Inbox)
 
