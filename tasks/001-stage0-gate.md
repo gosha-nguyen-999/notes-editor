@@ -1,6 +1,6 @@
 # Task 001: Stage 0 gate test app
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

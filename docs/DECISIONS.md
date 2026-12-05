@@ -233,7 +233,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 | Distribution | Windows: unsigned installer or code-signed. Android: APK or Play Store. | Unsigned installer and directly installed APK for v1. Revisit as others start using it. |
 
 ## 4. Stages
-0. **Gate test (Agreed):** a throwaway one-screen Tauri app with CodeMirror, run on my phone and PC, before any real work. Needs the Windows **and** Android tools installed first (Node.js, Rust, VS Build Tools, Android Studio with SDK and NDK). We continue with Tauri only if it passes:
+0. **Gate test (PASSED 5 Dec 2026, Tauri confirmed):** a throwaway one-screen Tauri app with CodeMirror, run on my phone and PC, before any real work. Needs the Windows **and** Android tools installed first (Node.js, Rust, VS Build Tools, Android Studio with SDK and NDK). We continue with Tauri only if it passes:
    | # | Check | Passes if |
    |---|---|---|
    | 1 | Vietnamese typing on Android (Gboard Telex) | Accents, backspace and suggestions behave normally in a 500-line checklist |
@@ -268,6 +268,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (stage 0, phone): checks 1, 3, 4, 5, 6, 7, 9 and 10 passed on Android (Gboard Vietnamese, no lag on 500 lines, toolbar above the keyboard, token survives restart, GitHub write finishes after leaving the app, reminder notification). With the Windows results, the gate passes: Tauri 2 + CodeMirror 6 confirmed. Task 001 done.
 - 5 Dec 2026 (agents): agent access through the notes repo (coding agents, assistants with their own token, `NOTES-FORMAT.md`) goes to V2 with a clear privacy warning. A built-in MCP agent tool goes on the Wishlist.
 - 5 Dec 2026 (stage 0, Windows): checks 2, 5, 6 and 7 passed, and the notification works. Check 8 failed: CodeMirror gets no spell-check marks in WebView2 (Chromium 152); a plain text box does. Spell check moved to V2. Review approval stays a PR comment on one account (no bot account) until the repo is public.
 - 5 Dec 2026: stage 0 gained checks 9 (leaving the app on Android) and 10 (reminder notification). Wrote task 001 (stage 0 gate app).
