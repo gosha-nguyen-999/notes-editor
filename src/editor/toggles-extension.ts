@@ -745,16 +745,6 @@ export function toggleBlocksExtension(): Extension {
 
   const domHandlers = Prec.high(
     EditorView.domEventHandlers({
-      keydown(event, view) {
-        if (view.composing) return false;
-        const mod = event.ctrlKey || event.metaKey;
-        if (mod && event.shiftKey && !event.altKey && event.code === "Period") {
-          runWrapInToggle(view);
-          event.preventDefault();
-          return true;
-        }
-        return false;
-      },
       beforeinput(event, view) {
         if (view.composing) return false;
         if (

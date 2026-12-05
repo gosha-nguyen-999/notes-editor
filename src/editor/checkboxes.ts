@@ -1,14 +1,12 @@
 import {
   type EditorState,
   type Extension,
-  Prec,
   type Range,
 } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
-  keymap,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
@@ -16,7 +14,6 @@ import {
 import { isolateHistory } from "@codemirror/commands";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { parseListItem, type TextState } from "./lists";
-import { minimalChange } from "./list-keymap";
 
 export interface Checkbox {
   from: number;
@@ -310,35 +307,5 @@ export function checkboxExtension(): Extension {
     },
   );
 
-  const toggleKeymap = Prec.high(
-    keymap.of([
-      {
-        key: "Mod-Enter",
-        run: (view) => {
-          const main = view.state.selection.main;
-          const oldDoc = view.state.doc.toString();
-          const next = toggleCheckboxes({
-            doc: oldDoc,
-            from: main.from,
-            to: main.to,
-          });
-          if (next) {
-            const change = minimalChange(oldDoc, next.doc);
-            if (change) {
-              view.dispatch({
-                changes: change,
-                selection: { anchor: main.anchor, head: main.head },
-                userEvent: "input",
-                annotations: isolateHistory.of("full"),
-              });
-            }
-          }
-          // Always consume Ctrl+Enter so CodeMirror never inserts a blank line
-          return true;
-        },
-      },
-    ]),
-  );
-
-  return [plugin, toggleKeymap];
+  return [plugin];
 }

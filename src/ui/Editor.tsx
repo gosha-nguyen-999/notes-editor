@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   Annotation,
+  Compartment,
   EditorSelection,
   EditorState,
   StateEffect,
@@ -29,7 +30,10 @@ import {
 } from "@codemirror/commands";
 import { foldedRanges } from "@codemirror/language";
 import { markdownExtension, markdownStylePlugin } from "../editor/md-style";
-import { listIndent, listOutdent } from "../editor/lists";
+import {
+  listIndent as indentListItem,
+  listOutdent as outdentListItem,
+} from "../editor/lists";
 import {
   currentTextState,
   dispatchTextState,
@@ -193,6 +197,10 @@ interface EditorProps {
   matchHighlight?: EditorMatchHighlight | null;
   /** Narrow (phone) layout flag for toggle menu sheet presentation. */
   narrow?: boolean;
+  /** List indent size (2 or 4 spaces) from settings. */
+  listIndent?: 2 | 4;
+  /** Resolved shortcut map (normalized key -> command id). */
+  shortcutsByKey: ReadonlyMap<string, string>;
   /** Called whenever the user edits the document. */
   onChange: (path: string, text: string) => void;
   /** Called when the user moves the cursor or scrolls. */
@@ -213,6 +221,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     loadVersion,
     matchHighlight,
     narrow = false,
+    listIndent = 2,
+    shortcutsByKey,
     onChange,
     onPlaceChange,
     onFoldsChange,
@@ -227,6 +237,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const onPlaceChangeRef = useRef(onPlaceChange);
   const onFoldsChangeRef = useRef(onFoldsChange);
   const onPeeksChangeRef = useRef(onPeeksChange);
+  const shortcutsByKeyRef = useRef(shortcutsByKey);
+  shortcutsByKeyRef.current = shortcutsByKey;
+  const listIndentRef = useRef(listIndent);
+  listIndentRef.current = listIndent;
+  const listEditingCompartmentRef = useRef(new Compartment());
   const restoringRef = useRef(false);
   const restoreSeqRef = useRef(0);
   const lastJumpSeqRef = useRef<number>(-1);
@@ -259,16 +274,17 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     if (!view || view.composing) return;
 
     const { state, reversed } = currentTextState(view);
+    const indentUnit = " ".repeat(listIndentRef.current);
     switch (item) {
       case "outdent": {
-        const next = listOutdent(state, "  ");
+        const next = outdentListItem(state, indentUnit);
         if (next) {
           dispatchTextState(view, state.doc, next, reversed, "input.outdent");
         }
         break;
       }
       case "indent": {
-        const next = listIndent(state, "  ");
+        const next = indentListItem(state, indentUnit);
         if (next) {
           dispatchTextState(view, state.doc, next, reversed, "input.indent");
         }
@@ -361,8 +377,10 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       extensions: [
         history(),
         drawSelection(),
-        listEditingExtension(),
-        formatShortcutsExtension(),
+        listEditingCompartmentRef.current.of(
+          listEditingExtension(" ".repeat(listIndentRef.current)),
+        ),
+        formatShortcutsExtension(() => shortcutsByKeyRef.current),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownExtension(),
         markdownStylePlugin(),
@@ -852,6 +870,17 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       view.scrollDOM.style.paddingBottom = "";
     }
   }, [showMobileToolbar, keyboardMetrics.bottomOffset]);
+
+  // Update list indent unit live when settings change without resetting editor state
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: listEditingCompartmentRef.current.reconfigure(
+        listEditingExtension(" ".repeat(listIndent)),
+      ),
+    });
+  }, [listIndent]);
 
   // Update search match decorations / jump when matchHighlight changes on the already-open page
   useEffect(() => {

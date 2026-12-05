@@ -1,5 +1,8 @@
 import { type Extension, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { isolateHistory } from "@codemirror/commands";
+import { keyFromKeyboardEvent } from "../core/shortcuts";
+import { toggleCheckboxes } from "./checkboxes";
 import {
   insertDate,
   moveItem,
@@ -7,8 +10,15 @@ import {
   setListType,
   toggleInline,
 } from "./format";
-import { currentTextState, dispatchTextState } from "./list-keymap";
+import { openLinkFormForSelection } from "./links-extension";
+import {
+  currentTextState,
+  dispatchTextState,
+  minimalChange,
+} from "./list-keymap";
 import type { TextState } from "./lists";
+import { runPlainTextPaste } from "./paste-extension";
+import { runWrapInToggle } from "./toggles-extension";
 
 function applyFormat(
   view: EditorView,
@@ -22,107 +32,117 @@ function applyFormat(
   return true;
 }
 
-/** High-precedence formatting & list-move shortcuts using event.code for keyboard-layout safety (US + Vietnamese). */
-export function formatShortcutsExtension(): Extension {
-  return Prec.high(
+function runToggleCheckboxes(view: EditorView): void {
+  const main = view.state.selection.main;
+  const oldDoc = view.state.doc.toString();
+  const next = toggleCheckboxes({
+    doc: oldDoc,
+    from: main.from,
+    to: main.to,
+  });
+  if (next) {
+    const change = minimalChange(oldDoc, next.doc);
+    if (change) {
+      view.dispatch({
+        changes: change,
+        selection: { anchor: main.anchor, head: main.head },
+        userEvent: "input",
+        annotations: isolateHistory.of("full"),
+      });
+    }
+  }
+}
+
+/** High-precedence unified editor shortcut handler driven by the resolved shortcut table. */
+export function formatShortcutsExtension(
+  getByKey: () => ReadonlyMap<string, string>,
+): Extension {
+  return Prec.highest(
     EditorView.domEventHandlers({
       keydown(event, view) {
         if (view.composing) return false;
+        const key = keyFromKeyboardEvent(event);
+        if (key === null) return false;
 
-        const mod = event.ctrlKey || event.metaKey;
-        const alt = event.altKey;
-        const shift = event.shiftKey;
-        const code = event.code;
+        const command = getByKey().get(key);
+        if (!command) return false;
 
-        // Ctrl+B / Ctrl+I
-        if (mod && !alt && !shift) {
-          if (code === "KeyB") {
+        switch (command) {
+          case "bold":
             applyFormat(view, (s) => toggleInline(s, "**"), "input");
             event.preventDefault();
             return true;
-          }
-          if (code === "KeyI") {
+          case "italic":
             applyFormat(view, (s) => toggleInline(s, "*"), "input");
             event.preventDefault();
             return true;
-          }
-          return false;
-        }
-
-        // Ctrl+Shift+X / 7 / 8 / 9
-        if (mod && !alt && shift) {
-          if (code === "KeyX") {
+          case "strike":
             applyFormat(view, (s) => toggleInline(s, "~~"), "input");
             event.preventDefault();
             return true;
-          }
-          if (code === "Digit7") {
-            applyFormat(view, (s) => setListType(s, "number"), "input");
+          case "link":
+            openLinkFormForSelection(view);
             event.preventDefault();
             return true;
-          }
-          if (code === "Digit8") {
-            applyFormat(view, (s) => setListType(s, "bullet"), "input");
+          case "checkbox":
+            runToggleCheckboxes(view);
             event.preventDefault();
             return true;
-          }
-          if (code === "Digit9") {
-            applyFormat(view, (s) => setListType(s, "check"), "input");
-            event.preventDefault();
-            return true;
-          }
-          return false;
-        }
-
-        // Ctrl+Alt+0 / 1 / 2 / 3
-        if (mod && alt && !shift) {
-          if (code === "Digit0") {
-            applyFormat(view, (s) => setHeading(s, 0), "input");
-            event.preventDefault();
-            return true;
-          }
-          if (code === "Digit1") {
+          case "heading1":
             applyFormat(view, (s) => setHeading(s, 1), "input");
             event.preventDefault();
             return true;
-          }
-          if (code === "Digit2") {
+          case "heading2":
             applyFormat(view, (s) => setHeading(s, 2), "input");
             event.preventDefault();
             return true;
-          }
-          if (code === "Digit3") {
+          case "heading3":
             applyFormat(view, (s) => setHeading(s, 3), "input");
             event.preventDefault();
             return true;
-          }
-          return false;
-        }
-
-        // Alt+D, Alt+ArrowUp, Alt+ArrowDown
-        if (!mod && alt && !shift) {
-          if (code === "KeyD") {
+          case "normalText":
+            applyFormat(view, (s) => setHeading(s, 0), "input");
+            event.preventDefault();
+            return true;
+          case "numberedList":
+            applyFormat(view, (s) => setListType(s, "number"), "input");
+            event.preventDefault();
+            return true;
+          case "bulletList":
+            applyFormat(view, (s) => setListType(s, "bullet"), "input");
+            event.preventDefault();
+            return true;
+          case "checkboxList":
+            applyFormat(view, (s) => setListType(s, "check"), "input");
+            event.preventDefault();
+            return true;
+          case "toggle":
+            runWrapInToggle(view);
+            event.preventDefault();
+            return true;
+          case "insertDate":
             applyFormat(view, (s) => insertDate(s, new Date()), "input");
             event.preventDefault();
             return true;
-          }
-          if (code === "ArrowUp") {
+          case "moveUp":
             if (applyFormat(view, (s) => moveItem(s, -1), "move")) {
               event.preventDefault();
               return true;
             }
             return false;
-          }
-          if (code === "ArrowDown") {
+          case "moveDown":
             if (applyFormat(view, (s) => moveItem(s, 1), "move")) {
               event.preventDefault();
               return true;
             }
             return false;
-          }
+          case "pastePlain":
+            runPlainTextPaste(view);
+            event.preventDefault();
+            return true;
+          default:
+            return false;
         }
-
-        return false;
       },
     }),
   );

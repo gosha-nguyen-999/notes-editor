@@ -1,6 +1,6 @@
 # Task 026: Settings file, custom shortcuts and the cheat sheet
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -68,7 +68,7 @@ export function serializeSettings(s: Settings): string;  // 2-space JSON + "\n"
 - A settings screen (V2), the global capture shortcut itself (task 028), writing the settings file (task 029).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/026/` and the checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/026/` and the checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.

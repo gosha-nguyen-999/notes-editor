@@ -52,6 +52,19 @@ import {
   stepIndex,
   type FindOptions,
 } from "../editor/find-replace";
+import {
+  defaultSettings,
+  parseSettings,
+  SETTINGS_PATH,
+  type Settings,
+} from "../core/settings";
+import {
+  describeShortcutProblem,
+  keyFromKeyboardEvent,
+  resolveShortcuts,
+  type Platform,
+  type ResolvedShortcuts,
+} from "../core/shortcuts";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import { deviceFileSystem, notesFileSystem, onAppClosing } from "../platform";
@@ -64,6 +77,7 @@ import { PageView } from "./PageView";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { RowMenu } from "./RowMenu";
 import { SearchPanel } from "./SearchPanel";
+import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { Toast } from "./Toast";
 import { TrashView } from "./TrashView";
 import "./App.css";
@@ -92,6 +106,12 @@ function setsMatchArray(set: ReadonlySet<string>, arr: readonly string[]): boole
     if (!set.has(item)) return false;
   }
   return true;
+}
+
+function isAndroidPlatform(): Platform {
+  return typeof navigator !== "undefined" && /android/i.test(navigator.userAgent)
+    ? "android"
+    : "desktop";
 }
 
 function pageTitleFromPath(path: string): string {
@@ -244,6 +264,18 @@ export default function App() {
   const [canNavBack, setCanNavBack] = useState(false);
   const [canNavForward, setCanNavForward] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const platform: Platform = isAndroidPlatform();
+  const [settings, setSettings] = useState<Settings>(() => defaultSettings());
+  const [resolvedShortcuts, setResolvedShortcuts] = useState<ResolvedShortcuts>(
+    () => resolveShortcuts({}, platform),
+  );
+  const [settingsProblems, setSettingsProblems] = useState<string[]>([]);
+  const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
+  const resolvedShortcutsRef = useRef(resolvedShortcuts);
+  resolvedShortcutsRef.current = resolvedShortcuts;
+  const cheatSheetOpenRef = useRef(cheatSheetOpen);
+  cheatSheetOpenRef.current = cheatSheetOpen;
+  const lastWarningSigRef = useRef<string>("");
 
   const editorRef = useRef<EditorHandle | null>(null);
   const openPathRef = useRef<string | null>(null);
@@ -952,6 +984,45 @@ export default function App() {
     setToast({ key: ++toastSeqRef.current, message });
   }, []);
 
+  const loadSettingsFromDisk = useCallback(async () => {
+    const fs = fsRef.current!;
+    let rawText: string | null = null;
+    try {
+      if ((await fs.exists(SETTINGS_PATH)) === "file") {
+        rawText = await fs.readText(SETTINGS_PATH);
+      }
+    } catch {
+      rawText = null;
+    }
+
+    const { settings: nextSettings, warnings } = parseSettings(rawText);
+    const resolved = resolveShortcuts(
+      nextSettings.shortcuts[platform],
+      platform,
+    );
+    const allProblems = [
+      ...warnings,
+      ...resolved.problems.map(describeShortcutProblem),
+    ];
+
+    setSettings(nextSettings);
+    setResolvedShortcuts(resolved);
+    setSettingsProblems(allProblems);
+
+    const sig = JSON.stringify(allProblems);
+    if (allProblems.length > 0 && sig !== lastWarningSigRef.current) {
+      lastWarningSigRef.current = sig;
+      const n = allProblems.length;
+      showNoticeToast(
+        n === 1
+          ? "Settings: 1 problem. Press Ctrl+/ to see it."
+          : `Settings: ${n} problems. Press Ctrl+/ to see them.`,
+      );
+    } else if (allProblems.length === 0) {
+      lastWarningSigRef.current = "";
+    }
+  }, [platform, showNoticeToast]);
+
   const openFindBar = useCallback(
     (opts: { showReplace: boolean; forceFocusFind?: boolean }) => {
       if (openPathRef.current === null || trashOpenRef.current) return;
@@ -1567,74 +1638,10 @@ export default function App() {
     }
   }, [captureCurrentPlace, updateDeviceState]);
 
-  // Global shortcuts: Ctrl+Shift+F (search), Ctrl+P (quick switcher), F3/Shift+F3 (matches), Alt+N / Alt+Shift+N
+  // Global shortcuts routed through the single resolved shortcut table (plus built-in F3 / Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (confirmStateRef.current !== null || movePathRef.current !== null) return;
-
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        e.shiftKey &&
-        !e.altKey &&
-        (e.key.toLowerCase() === "f" || e.code === "KeyF")
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        openSearch();
-        return;
-      }
-
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.altKey &&
-        !e.shiftKey &&
-        (e.key.toLowerCase() === "p" || e.code === "KeyP")
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (switcherOpenRef.current) {
-          closeSwitcher();
-        } else {
-          openSwitcher();
-        }
-        return;
-      }
-
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.shiftKey &&
-        !e.altKey &&
-        (e.key.toLowerCase() === "f" || e.code === "KeyF")
-      ) {
-        if (
-          openPathRef.current !== null &&
-          !trashOpenRef.current &&
-          !switcherOpenRef.current
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          openFindBar({ showReplace: false });
-          return;
-        }
-      }
-
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.shiftKey &&
-        !e.altKey &&
-        (e.key.toLowerCase() === "h" || e.code === "KeyH")
-      ) {
-        if (
-          openPathRef.current !== null &&
-          !trashOpenRef.current &&
-          !switcherOpenRef.current
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          openFindBar({ showReplace: true });
-          return;
-        }
-      }
 
       if (
         e.key === "F3" &&
@@ -1653,6 +1660,7 @@ export default function App() {
         e.key === "Escape" &&
         findOpenRef.current &&
         !switcherOpenRef.current &&
+        !cheatSheetOpenRef.current &&
         document.activeElement?.closest(".cm-editor")
       ) {
         e.preventDefault();
@@ -1683,6 +1691,7 @@ export default function App() {
         e.key === "Escape" &&
         pageMatchesRef.current !== null &&
         !switcherOpenRef.current &&
+        !cheatSheetOpenRef.current &&
         document.activeElement?.closest(".cm-editor")
       ) {
         e.preventDefault();
@@ -1691,51 +1700,89 @@ export default function App() {
         return;
       }
 
+      const key = keyFromKeyboardEvent(e);
+      if (key === null) return;
+
+      const command = resolvedShortcutsRef.current.byKey.get(key);
+      if (!command) return;
+
+      if (command === "cheatSheet") {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuState(null);
+        setCheatSheetOpen((prev) => !prev);
+        return;
+      }
+
+      if (cheatSheetOpenRef.current) return;
+
+      if (command === "switcher") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (switcherOpenRef.current) {
+          closeSwitcher();
+        } else {
+          openSwitcher();
+        }
+        return;
+      }
+
+      if (command === "searchAll") {
+        e.preventDefault();
+        e.stopPropagation();
+        openSearch();
+        return;
+      }
+
       if (switcherOpenRef.current) return;
 
-      if (
-        e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.shiftKey &&
-        (e.key === "[" || e.code === "BracketLeft")
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!narrowRef.current) {
-          handleNavBack();
-        }
-        return;
-      }
-
-      if (
-        e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.shiftKey &&
-        (e.key === "]" || e.code === "BracketRight")
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!narrowRef.current) {
-          handleNavForward();
-        }
-        return;
-      }
-
-      if (
-        e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        (e.key.toLowerCase() === "n" || e.code === "KeyN")
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.shiftKey) {
-          startCreate(trashOpenRef.current ? "" : (openPathRef.current ?? ""));
-        } else {
+      switch (command) {
+        case "find":
+          if (openPathRef.current !== null && !trashOpenRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            openFindBar({ showReplace: false });
+          }
+          return;
+        case "replace":
+          if (openPathRef.current !== null && !trashOpenRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            openFindBar({ showReplace: true });
+          }
+          return;
+        case "back":
+          e.preventDefault();
+          e.stopPropagation();
+          if (!narrowRef.current) {
+            handleNavBack();
+          }
+          return;
+        case "forward":
+          e.preventDefault();
+          e.stopPropagation();
+          if (!narrowRef.current) {
+            handleNavForward();
+          }
+          return;
+        case "newPage":
+          e.preventDefault();
+          e.stopPropagation();
           startCreate("");
-        }
+          return;
+        case "newChildPage":
+          e.preventDefault();
+          e.stopPropagation();
+          startCreate(trashOpenRef.current ? "" : (openPathRef.current ?? ""));
+          return;
+        case "sync":
+          // Sync arrives in a later task; consume so the webview doesn't open Save As.
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        default:
+          // Editor-level commands are handled by formatShortcutsExtension inside CodeMirror.
+          return;
       }
     };
 
@@ -1946,6 +1993,13 @@ export default function App() {
         // Non-fatal on startup
       }
 
+      try {
+        await loadSettingsFromDisk();
+      } catch {
+        // Non-fatal on startup
+      }
+      if (cancelled) return;
+
       const [loadedState, loadedFolds, loadedPeeks] = await Promise.all([
         loadedStatePromise,
         loadedFoldsPromise,
@@ -1994,14 +2048,21 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [openPage, scheduleDeviceSave, scheduleFoldSave, schedulePeekSave]);
+  }, [
+    loadSettingsFromDisk,
+    openPage,
+    scheduleDeviceSave,
+    scheduleFoldSave,
+    schedulePeekSave,
+  ]);
 
-  // Reload tree, trash count, and (if no unsaved changes) open page when window regains focus
+  // Reload tree, settings, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
     const onFocus = () => {
       const store = storeRef.current!;
       (async () => {
         try {
+          await loadSettingsFromDisk();
           const nextTree = await store.listTree();
           setTree(nextTree);
           setTreeError(null);
@@ -2063,7 +2124,7 @@ export default function App() {
 
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [refreshTrashList, updateDeviceState]);
+  }, [loadSettingsFromDisk, refreshTrashList, updateDeviceState]);
 
   const handleToggleExpand = useCallback((path: string) => {
     setExpanded((prev) => {
@@ -2234,6 +2295,8 @@ export default function App() {
           onNavBack={handleNavBack}
           onNavForward={handleNavForward}
           editorRef={editorRef}
+          listIndent={settings.listIndent}
+          shortcutsByKey={resolvedShortcuts.byKey}
           matchHighlight={
             findOpen
               ? {
@@ -2301,6 +2364,14 @@ export default function App() {
               ? () => openFindBar({ showReplace: true, forceFocusFind: true })
               : undefined
           }
+          onKeyboardShortcuts={
+            menuState.fromPageHeader
+              ? () => {
+                  setMenuState(null);
+                  setCheatSheetOpen(true);
+                }
+              : undefined
+          }
           onNewSubPage={() => startCreate(menuState.path)}
           onRename={() => startRename(menuState.path)}
           onMoveTo={() => startMove(menuState.path)}
@@ -2356,6 +2427,14 @@ export default function App() {
           onSelect={handleSwitcherSelect}
           onSearchText={handleSearchTextFromSwitcher}
           onClose={closeSwitcher}
+        />
+      )}
+      {cheatSheetOpen && (
+        <ShortcutCheatSheet
+          platform={platform}
+          byCommand={resolvedShortcuts.byCommand}
+          problems={settingsProblems}
+          onClose={() => setCheatSheetOpen(false)}
         />
       )}
       {toast && (
