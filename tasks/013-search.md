@@ -1,6 +1,6 @@
 # Task 013: Search all pages
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
