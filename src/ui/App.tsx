@@ -147,6 +147,11 @@ export default function App() {
     foldStoreRef.current = new FoldStateStore(deviceFileSystem());
   }
 
+  const peekStoreRef = useRef<FoldStateStore | null>(null);
+  if (!peekStoreRef.current) {
+    peekStoreRef.current = new FoldStateStore(deviceFileSystem(), "peeks.json");
+  }
+
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -157,6 +162,9 @@ export default function App() {
     null,
   );
   const [pageInitialFolds, setPageInitialFolds] = useState<readonly FoldKey[]>(
+    [],
+  );
+  const [pageInitialPeeks, setPageInitialPeeks] = useState<readonly FoldKey[]>(
     [],
   );
   const [loadVersion, setLoadVersion] = useState(0);
@@ -256,6 +264,12 @@ export default function App() {
   const foldDirtyRef = useRef(false);
   const foldSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const foldSavingRef = useRef<Promise<void> | null>(null);
+
+  const peekStateRef = useRef<FoldState>(emptyFoldState());
+  const peekLoadedRef = useRef(false);
+  const peekDirtyRef = useRef(false);
+  const peekSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peekSavingRef = useRef<Promise<void> | null>(null);
 
   const autosaverRef = useRef<Autosaver | null>(null);
   if (!autosaverRef.current) {
@@ -396,6 +410,63 @@ export default function App() {
     [updateFoldState],
   );
 
+  const flushPeekState = useCallback(async (): Promise<void> => {
+    if (peekSaveTimerRef.current !== null) {
+      clearTimeout(peekSaveTimerRef.current);
+      peekSaveTimerRef.current = null;
+    }
+    if (!peekLoadedRef.current) return;
+
+    while (peekSavingRef.current !== null) {
+      await peekSavingRef.current;
+    }
+
+    while (peekDirtyRef.current) {
+      const snapshot = peekStateRef.current;
+      peekDirtyRef.current = false;
+      const run = peekStoreRef
+        .current!.save(snapshot)
+        .catch(() => {
+          // Convenience data: ignore save failures silently
+        })
+        .finally(() => {
+          if (peekSavingRef.current === run) {
+            peekSavingRef.current = null;
+          }
+        });
+      peekSavingRef.current = run;
+      await run;
+    }
+  }, []);
+
+  const schedulePeekSave = useCallback(() => {
+    if (!peekLoadedRef.current) return;
+    peekDirtyRef.current = true;
+    if (peekSaveTimerRef.current !== null) {
+      clearTimeout(peekSaveTimerRef.current);
+    }
+    peekSaveTimerRef.current = setTimeout(() => {
+      peekSaveTimerRef.current = null;
+      void flushPeekState();
+    }, DEVICE_SAVE_DEBOUNCE_MS);
+  }, [flushPeekState]);
+
+  const updatePeekState = useCallback(
+    (updater: (s: FoldState) => FoldState) => {
+      if (!peekLoadedRef.current) return;
+      peekStateRef.current = updater(peekStateRef.current);
+      schedulePeekSave();
+    },
+    [schedulePeekSave],
+  );
+
+  const handleEditorPeeksChange = useCallback(
+    (path: string, keys: FoldKey[]) => {
+      updatePeekState((s) => setPageFolds(s, path, keys));
+    },
+    [updatePeekState],
+  );
+
   const captureCurrentPlace = useCallback(() => {
     const currentOpen = openPathRef.current;
     if (currentOpen === null || trashOpenRef.current) return;
@@ -528,6 +599,7 @@ export default function App() {
           setPageContent(text);
           setPageInitialPlace(place);
           setPageInitialFolds(foldsOf(foldStateRef.current, path));
+          setPageInitialPeeks(foldsOf(peekStateRef.current, path));
           setLoadVersion((v) => v + 1);
           navHistoryRef.current.visit(path);
           syncNavFlags();
@@ -610,6 +682,7 @@ export default function App() {
             setPageContent(text);
             setPageInitialPlace(place);
             setPageInitialFolds(foldsOf(foldStateRef.current, target));
+            setPageInitialPeeks(foldsOf(peekStateRef.current, target));
             setLoadVersion((v) => v + 1);
             updateDeviceState((s) =>
               rememberPlace(
@@ -968,6 +1041,7 @@ export default function App() {
         syncNavFlags();
         updateDeviceState((s) => remapInside(s, moving, newPath));
         updateFoldState((s) => remapFolds(s, moving, newPath));
+        updatePeekState((s) => remapFolds(s, moving, newPath));
         setMovePath(null);
         setMoveError(null);
       } catch (err: unknown) {
@@ -982,6 +1056,7 @@ export default function App() {
       syncNavFlags,
       updateDeviceState,
       updateFoldState,
+      updatePeekState,
     ],
   );
 
@@ -1014,6 +1089,7 @@ export default function App() {
       syncNavFlags();
       updateDeviceState((s) => forgetInside(s, path));
       updateFoldState((s) => forgetFolds(s, path));
+      updatePeekState((s) => forgetFolds(s, path));
 
       if (
         openPathRef.current !== null &&
@@ -1037,7 +1113,7 @@ export default function App() {
 
       return true;
     },
-    [flushBeforeAction, syncNavFlags, updateDeviceState, updateFoldState],
+    [flushBeforeAction, syncNavFlags, updateDeviceState, updateFoldState, updatePeekState],
   );
 
   const startDelete = useCallback(
@@ -1150,6 +1226,7 @@ export default function App() {
           syncNavFlags();
           updateDeviceState((s) => remapInside(s, edit.path, newPath));
           updateFoldState((s) => remapFolds(s, edit.path, newPath));
+          updatePeekState((s) => remapFolds(s, edit.path, newPath));
           setNameEdit(null);
           setNameError(null);
         }
@@ -1166,6 +1243,7 @@ export default function App() {
       syncNavFlags,
       updateDeviceState,
       updateFoldState,
+      updatePeekState,
     ],
   );
 
@@ -1479,6 +1557,7 @@ export default function App() {
         void autosaverRef.current!.flush();
         void flushDeviceState();
         void flushFoldState();
+        void flushPeekState();
       }
     };
 
@@ -1490,7 +1569,11 @@ export default function App() {
     void onAppClosing(async () => {
       captureCurrentPlace();
       await autosaverRef.current!.flush();
-      await Promise.all([flushDeviceState(), flushFoldState()]);
+      await Promise.all([
+        flushDeviceState(),
+        flushFoldState(),
+        flushPeekState(),
+      ]);
     }).then((fn) => {
       if (disposed) {
         fn();
@@ -1512,20 +1595,26 @@ export default function App() {
         clearTimeout(foldSaveTimerRef.current);
         foldSaveTimerRef.current = null;
       }
+      if (peekSaveTimerRef.current !== null) {
+        clearTimeout(peekSaveTimerRef.current);
+        peekSaveTimerRef.current = null;
+      }
     };
-  }, [captureCurrentPlace, flushDeviceState, flushFoldState]);
+  }, [captureCurrentPlace, flushDeviceState, flushFoldState, flushPeekState]);
 
-  // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device & fold state
+  // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device, fold & peek state
   useEffect(() => {
     let cancelled = false;
     const store = storeRef.current!;
     const trash = trashRef.current!;
     const deviceStore = deviceStoreRef.current!;
     const foldStore = foldStoreRef.current!;
+    const peekStore = peekStoreRef.current!;
 
     (async () => {
       const loadedStatePromise = deviceStore.load();
       const loadedFoldsPromise = foldStore.load();
+      const loadedPeeksPromise = peekStore.load();
 
       let nextTree: TreeNode[] = [];
       let treeLoaded = false;
@@ -1558,9 +1647,10 @@ export default function App() {
         // Non-fatal on startup
       }
 
-      const [loadedState, loadedFolds] = await Promise.all([
+      const [loadedState, loadedFolds, loadedPeeks] = await Promise.all([
         loadedStatePromise,
         loadedFoldsPromise,
+        loadedPeeksPromise,
       ]);
       if (cancelled) return;
 
@@ -1576,6 +1666,12 @@ export default function App() {
       foldStateRef.current = prunedFolds;
       foldLoadedRef.current = true;
 
+      const prunedPeeks = treeLoaded
+        ? pruneFolds(loadedPeeks, nextTree)
+        : loadedPeeks;
+      peekStateRef.current = prunedPeeks;
+      peekLoadedRef.current = true;
+
       if (treeLoaded) {
         setExpanded(new Set(pruned.expanded));
         if (pruned.lastPage !== null) {
@@ -1590,13 +1686,16 @@ export default function App() {
         if (serializeFoldState(prunedFolds) !== serializeFoldState(loadedFolds)) {
           scheduleFoldSave();
         }
+        if (serializeFoldState(prunedPeeks) !== serializeFoldState(loadedPeeks)) {
+          schedulePeekSave();
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [openPage, scheduleDeviceSave, scheduleFoldSave]);
+  }, [openPage, scheduleDeviceSave, scheduleFoldSave, schedulePeekSave]);
 
   // Reload tree, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
@@ -1826,6 +1925,7 @@ export default function App() {
           content={pageContent}
           initialPlace={pageInitialPlace}
           initialFolds={pageInitialFolds}
+          initialPeeks={pageInitialPeeks}
           loadVersion={loadVersion}
           error={pageError}
           saveError={saveError}
@@ -1844,6 +1944,7 @@ export default function App() {
           onChange={handleEditorChange}
           onPlaceChange={handleEditorPlaceChange}
           onFoldsChange={handleEditorFoldsChange}
+          onPeeksChange={handleEditorPeeksChange}
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}

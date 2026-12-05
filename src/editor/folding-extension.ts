@@ -23,8 +23,10 @@ import {
 } from "@codemirror/language";
 import type { FoldKey } from "../core/fold-state";
 import { foldRangeAt, makeFoldKeys, resolveFoldKeys } from "./folding";
+import { findToggles } from "./toggles";
 
 const docTextCache = new WeakMap<Text, string>();
+const toggleLinesCache = new WeakMap<Text, Set<number>>();
 
 function docText(doc: Text): string {
   let text = docTextCache.get(doc);
@@ -33,6 +35,21 @@ function docText(doc: Text): string {
     docTextCache.set(doc, text);
   }
   return text;
+}
+
+function toggleStructureLines(doc: Text): Set<number> {
+  let set = toggleLinesCache.get(doc);
+  if (set === undefined) {
+    set = new Set<number>();
+    for (const t of findToggles(docText(doc))) {
+      for (let ln = t.detailsLine; ln <= t.summaryLine; ln++) {
+        set.add(ln);
+      }
+      set.add(t.closeLine);
+    }
+    toggleLinesCache.set(doc, set);
+  }
+  return set;
 }
 
 function foldedRangeStartingOnLine(
@@ -195,6 +212,7 @@ export function foldingExtension(): Extension {
   const service = Prec.high(
     foldService.of((state, lineStart) => {
       const lineNumber = state.doc.lineAt(lineStart).number;
+      if (toggleStructureLines(state.doc).has(lineNumber)) return null;
       return foldRangeAt(docText(state.doc), lineNumber);
     }),
   );
@@ -206,6 +224,9 @@ export function foldingExtension(): Extension {
     class: "cm-foldGutter",
     lineMarker(view, line) {
       const docLine = view.state.doc.lineAt(line.from);
+      if (toggleStructureLines(view.state.doc).has(docLine.number)) {
+        return null;
+      }
       const isFolded =
         foldedRangeStartingOnLine(view.state, docLine.from, docLine.to) !==
         null;

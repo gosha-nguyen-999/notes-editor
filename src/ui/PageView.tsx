@@ -14,6 +14,7 @@ interface PageViewProps {
   content: string | null;
   initialPlace: PagePlace | null;
   initialFolds: readonly FoldKey[];
+  initialPeeks: readonly FoldKey[];
   loadVersion: number;
   error: string | null;
   saveError: string | null;
@@ -30,6 +31,7 @@ interface PageViewProps {
   onChange: (path: string, text: string) => void;
   onPlaceChange: (path: string, place: PagePlace) => void;
   onFoldsChange: (path: string, keys: FoldKey[]) => void;
+  onPeeksChange: (path: string, keys: FoldKey[]) => void;
   onOpenPage: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
@@ -40,6 +42,7 @@ export function PageView({
   content,
   initialPlace,
   initialFolds,
+  initialPeeks,
   loadVersion,
   error,
   saveError,
@@ -56,6 +59,7 @@ export function PageView({
   onChange,
   onPlaceChange,
   onFoldsChange,
+  onPeeksChange,
   onOpenPage,
   onBack,
   onOpenPageMenu,
@@ -168,11 +172,13 @@ export function PageView({
           initialText={content}
           initialPlace={initialPlace}
           initialFolds={initialFolds}
+          initialPeeks={initialPeeks}
           loadVersion={loadVersion}
           matchHighlight={matchHighlight}
           onChange={onChange}
           onPlaceChange={onPlaceChange}
           onFoldsChange={onFoldsChange}
+          onPeeksChange={onPeeksChange}
         />
       ) : (
         <div className="page-body" />

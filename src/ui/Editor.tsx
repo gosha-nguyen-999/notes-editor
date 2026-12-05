@@ -25,6 +25,13 @@ import {
   getFoldKeys,
   unfoldEffectsForRange,
 } from "../editor/folding-extension";
+import {
+  buildPeekEffect,
+  getPeekKeys,
+  openToggleEffectsForRange,
+  toggleBlocksExtension,
+  toggleField,
+} from "../editor/toggles-extension";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
 import type { Range } from "../core/search";
@@ -89,6 +96,8 @@ interface EditorProps {
   initialPlace?: PagePlace | null;
   /** Saved fold keys to restore when this page loads (before cursor/scroll). */
   initialFolds?: readonly FoldKey[];
+  /** Saved toggle peek keys to restore when this page loads (before cursor/scroll). */
+  initialPeeks?: readonly FoldKey[];
   /** Monotonic load token so opening or reloading a page resets EditorState. */
   loadVersion: number;
   /** Active search matches on this page, if opened from search. */
@@ -99,6 +108,8 @@ interface EditorProps {
   onPlaceChange?: (path: string, place: PagePlace) => void;
   /** Called when folded ranges change. */
   onFoldsChange?: (path: string, keys: FoldKey[]) => void;
+  /** Called when toggle peeks change. */
+  onPeeksChange?: (path: string, keys: FoldKey[]) => void;
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
@@ -107,11 +118,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     initialText,
     initialPlace,
     initialFolds,
+    initialPeeks,
     loadVersion,
     matchHighlight,
     onChange,
     onPlaceChange,
     onFoldsChange,
+    onPeeksChange,
   },
   ref,
 ) {
@@ -121,6 +134,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const onChangeRef = useRef(onChange);
   const onPlaceChangeRef = useRef(onPlaceChange);
   const onFoldsChangeRef = useRef(onFoldsChange);
+  const onPeeksChangeRef = useRef(onPeeksChange);
   const restoringRef = useRef(false);
   const restoreSeqRef = useRef(0);
   const lastJumpSeqRef = useRef<number>(-1);
@@ -129,6 +143,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   onChangeRef.current = onChange;
   onPlaceChangeRef.current = onPlaceChange;
   onFoldsChangeRef.current = onFoldsChange;
+  onPeeksChangeRef.current = onPeeksChange;
 
   const createState = (doc: string, place: PagePlace | null | undefined) => {
     const anchor = Math.min(
@@ -147,6 +162,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         markdownExtension(),
         markdownStylePlugin(),
         checkboxExtension(),
+        toggleBlocksExtension(),
         foldingExtension(),
         EditorView.lineWrapping,
         matchHighlightField,
@@ -181,6 +197,20 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             onFoldsChangeRef.current?.(
               pagePathRef.current,
               getFoldKeys(update.state),
+            );
+          }
+          const prevPeeks = update.startState.field(
+            toggleField,
+            false,
+          )?.peekedSummaryLines;
+          const nextPeeks = update.state.field(
+            toggleField,
+            false,
+          )?.peekedSummaryLines;
+          if (!isExternal && !restoringRef.current && prevPeeks !== nextPeeks) {
+            onPeeksChangeRef.current?.(
+              pagePathRef.current,
+              getPeekKeys(update.state),
             );
           }
         }),
@@ -218,9 +248,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         active.from,
         active.to,
       );
+      const toggleOpenEffects = openToggleEffectsForRange(
+        view.state,
+        active.from,
+        active.to,
+      );
       view.dispatch({
         selection: EditorSelection.range(active.from, active.to),
         effects: [
+          ...toggleOpenEffects,
           ...unfoldEffects,
           setMatchHighlights.of({ matches, activeIndex }),
           EditorView.scrollIntoView(
@@ -230,6 +266,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         ],
         annotations: externalSync.of(true),
       });
+      if (toggleOpenEffects.length > 0) {
+        onPeeksChangeRef.current?.(
+          pagePathRef.current,
+          getPeekKeys(view.state),
+        );
+      }
       // Re-scroll after layout finishes on freshly loaded pages
       requestAnimationFrame(() => {
         if (viewRef.current !== view) return;
@@ -252,13 +294,20 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     }
   };
 
-  const applyInitialFolds = (
+  const applyInitialFoldsAndPeeks = (
     view: EditorView,
     doc: string,
     folds: readonly FoldKey[] | undefined,
+    peeks: readonly FoldKey[] | undefined,
   ) => {
-    if (!folds || folds.length === 0) return;
-    const effects = buildFoldEffects(doc, folds);
+    const effects: StateEffect<unknown>[] = [];
+    if (peeks && peeks.length > 0) {
+      const peekEff = buildPeekEffect(doc, peeks);
+      if (peekEff) effects.push(peekEff);
+    }
+    if (folds && folds.length > 0) {
+      effects.push(...buildFoldEffects(doc, folds));
+    }
     if (effects.length === 0) return;
     view.dispatch({
       effects,
@@ -270,6 +319,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     view: EditorView,
     doc: string,
     folds: readonly FoldKey[] | undefined,
+    peeks: readonly FoldKey[] | undefined,
     place: PagePlace | null | undefined,
     hl: EditorMatchHighlight | null | undefined,
   ) => {
@@ -285,7 +335,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     restoringRef.current = true;
 
     const applyAndRestore = () => {
-      applyInitialFolds(view, doc, folds);
+      applyInitialFoldsAndPeeks(view, doc, folds, peeks);
       if (hl && hl.matches.length > 0 && hl.activeIndex >= 0) {
         restoringRef.current = false;
         applyMatchHighlight(view, hl, true);
@@ -328,6 +378,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         const current = view.state.doc.toString();
         if (current === nextText) return;
         const prevFoldKeys = getFoldKeys(view.state);
+        const prevPeekKeys = getPeekKeys(view.state);
         const prevPos = view.state.selection.main.head;
         const nextPos = Math.min(prevPos, nextText.length);
         view.dispatch({
@@ -335,21 +386,36 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           selection: { anchor: nextPos },
           annotations: externalSync.of(true),
         });
-        if (prevFoldKeys.length > 0) {
+        if (prevFoldKeys.length > 0 || prevPeekKeys.length > 0) {
           requestAnimationFrame(() => {
             if (viewRef.current !== view) return;
             const currentDoc = view.state.doc.toString();
-            const effects = buildFoldEffects(currentDoc, prevFoldKeys);
+            const effects: StateEffect<unknown>[] = [];
+            if (prevPeekKeys.length > 0) {
+              const peekEff = buildPeekEffect(currentDoc, prevPeekKeys);
+              if (peekEff) effects.push(peekEff);
+            }
+            if (prevFoldKeys.length > 0) {
+              effects.push(...buildFoldEffects(currentDoc, prevFoldKeys));
+            }
             if (effects.length > 0) {
               view.dispatch({
                 effects,
                 annotations: externalSync.of(true),
               });
             }
-            onFoldsChangeRef.current?.(
-              pagePathRef.current,
-              getFoldKeys(view.state),
-            );
+            if (prevFoldKeys.length > 0) {
+              onFoldsChangeRef.current?.(
+                pagePathRef.current,
+                getFoldKeys(view.state),
+              );
+            }
+            if (prevPeekKeys.length > 0) {
+              onPeeksChangeRef.current?.(
+                pagePathRef.current,
+                getPeekKeys(view.state),
+              );
+            }
           });
         }
       },
@@ -381,6 +447,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       view,
       initialText,
       initialFolds,
+      initialPeeks,
       initialPlace,
       matchHighlight,
     );
@@ -408,6 +475,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       view,
       initialText,
       initialFolds,
+      initialPeeks,
       initialPlace,
       matchHighlight,
     );
