@@ -32,4 +32,4 @@ Claude keeps this list. One task at a time; each task file is written after the 
 
 ## Release
 - 037 Template repo (`notes-template`) and README
-- 038 Polish (Android status bar colour, match bar arrow colour, code font weight, wider nested list indent on screen, etc.), performance check at full scale (incl. list Enter/Backspace on long pages), Windows installer and release APK
+- 038 Polish (Android status bar colour, match bar arrow colour, code font weight, wider nested list indent on screen, fold arrow alignment on headings, etc.), performance check at full scale (incl. list Enter/Backspace on long pages), Windows installer and release APK
