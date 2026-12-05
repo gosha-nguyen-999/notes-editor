@@ -1,0 +1,104 @@
+import type { FileSystem } from "./fs";
+import {
+  isSyncedPath,
+  parseSyncState,
+  serializeSyncState,
+  type SyncState,
+} from "./sync-plan";
+
+const SYNC_STATE_PATH = "sync-state.json";
+const SYNC_BASE_DIR = "sync-base";
+
+function baseFilePath(relPath: string): string {
+  if (!isSyncedPath(relPath)) {
+    throw new Error(`Invalid synced path: ${relPath}`);
+  }
+  return `${SYNC_BASE_DIR}/${relPath}`;
+}
+
+async function tidyEmptyBaseDirs(
+  deviceFs: FileSystem,
+  fullBasePath: string,
+): Promise<void> {
+  let dir = fullBasePath;
+  while (true) {
+    const idx = dir.lastIndexOf("/");
+    if (idx === -1) break;
+    dir = dir.slice(0, idx);
+    if (dir === "" || dir === SYNC_BASE_DIR) {
+      if (dir === SYNC_BASE_DIR) {
+        if ((await deviceFs.exists(dir)) === "dir") {
+          const entries = await deviceFs.list(dir);
+          if (entries.length === 0) {
+            await deviceFs.remove(dir);
+          }
+        }
+      }
+      break;
+    }
+    if ((await deviceFs.exists(dir)) !== "dir") break;
+    const entries = await deviceFs.list(dir);
+    if (entries.length === 0) {
+      await deviceFs.remove(dir);
+    } else {
+      break;
+    }
+  }
+}
+
+export class SyncStore {
+  private readonly deviceFs: FileSystem;
+
+  constructor(deviceFs: FileSystem) {
+    this.deviceFs = deviceFs;
+  }
+
+  async load(branch: string): Promise<SyncState | null> {
+    const kind = await this.deviceFs.exists(SYNC_STATE_PATH);
+    if (kind === null) {
+      return parseSyncState(null, branch);
+    }
+    if (kind !== "file") {
+      return null;
+    }
+    try {
+      const text = await this.deviceFs.readText(SYNC_STATE_PATH);
+      return parseSyncState(text, branch);
+    } catch {
+      return null;
+    }
+  }
+
+  async readBase(path: string): Promise<string | null> {
+    if (!isSyncedPath(path)) return null;
+    const full = `${SYNC_BASE_DIR}/${path}`;
+    if ((await this.deviceFs.exists(full)) !== "file") {
+      return null;
+    }
+    return this.deviceFs.readText(full);
+  }
+
+  /**
+   * Writes base copies first and `sync-state.json` last, so a crash in between
+   * leaves the old state intact and the next sync safely redoes the work.
+   * Passing `null` deletes a base copy.
+   */
+  async commit(
+    newState: SyncState,
+    changedBases: Record<string, string | null>,
+  ): Promise<void> {
+    for (const [rel, text] of Object.entries(changedBases)) {
+      const full = baseFilePath(rel);
+      if (text === null) {
+        if ((await this.deviceFs.exists(full)) === "file") {
+          await this.deviceFs.remove(full);
+          await tidyEmptyBaseDirs(this.deviceFs, full);
+        }
+      } else {
+        await this.deviceFs.writeText(full, text);
+      }
+    }
+
+    await this.deviceFs.writeText(SYNC_STATE_PATH, serializeSyncState(newState));
+  }
+}

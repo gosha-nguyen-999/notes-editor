@@ -1,5 +1,5 @@
 import type { FileSystem } from "./fs";
-import { findClash } from "./names";
+import { cleanPageName, findClash } from "./names";
 import { countSubPages } from "./page-paths";
 import {
   joinPath,
@@ -207,6 +207,16 @@ export class Trash {
   }
 
   private async readValidItem(id: string): Promise<TrashItem | null> {
+    if (
+      !id ||
+      id.startsWith(".") ||
+      id.includes("/") ||
+      id.includes("\\") ||
+      id === ".."
+    ) {
+      return null;
+    }
+
     const itemDir = `${TRASH_DIR}/${id}`;
     if ((await this.fs.exists(itemDir)) !== "dir") {
       return null;
@@ -245,6 +255,22 @@ export class Trash {
       subPageCount < 0
     ) {
       return null;
+    }
+
+    const cleanedTitle = cleanPageName(title);
+    if (!cleanedTitle.ok || cleanedTitle.name !== title) {
+      return null;
+    }
+
+    const segments = originalPath.split("/");
+    if (segments.length === 0 || segments[segments.length - 1] !== title) {
+      return null;
+    }
+    for (const seg of segments) {
+      const cleanedSeg = cleanPageName(seg);
+      if (!cleanedSeg.ok || cleanedSeg.name !== seg) {
+        return null;
+      }
     }
 
     const hasFile = (await this.fs.exists(`${itemDir}/${title}.md`)) === "file";
