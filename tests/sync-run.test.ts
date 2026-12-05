@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryFileSystem } from "../src/core/memory-fs";
 import { emptySyncState, gitBlobSha, type ShaMap, type SyncState } from "../src/core/sync-plan";
 import {
+  MASS_DELETE_MIN,
   MAX_ATTEMPTS,
   RemoteError,
   runSync,
@@ -394,6 +395,37 @@ describe("runSync: safety", () => {
     expect(await pc.sync()).toMatchObject({ ok: false, error: "offline" });
     expect(pc.store.state).toEqual(before);
     expect(await pc.fs.readText("a.md")).toBe("mine");
+  });
+
+  it("stops before deleting most of the pages on GitHub, unless the user confirmed it", async () => {
+    expect(MASS_DELETE_MIN).toBe(10);
+    const remote = new FakeRemote();
+    const files = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`p${i}.md`, `page ${i}`]));
+    const fs = new MemoryFileSystem(files);
+    const store = new MemoryStore();
+    await runSync({ fs, store, remote, branch: "main", merge: lineMerge });
+    // The notes folder is suddenly almost empty (a wrong folder, a failed copy…).
+    for (let i = 0; i < 15; i++) await fs.remove(`p${i}.md`);
+    const r = await runSync({ fs, store, remote, branch: "main", merge: lineMerge });
+    expect(r).toMatchObject({ ok: false, error: "mass-delete" });
+    if (!r.ok) expect(r.message).toContain("15 of 20");
+    expect(Object.keys(remote.files())).toHaveLength(20);
+    // After the user confirms, it goes through.
+    await fs.writeText("p0.md", "page 0");
+    const many = await runSync({ fs, store, remote, branch: "main", merge: lineMerge, allowMassDelete: true });
+    expect(many.ok).toBe(true);
+    expect(Object.keys(remote.files())).toHaveLength(6);
+  });
+
+  it("lets a normal clean-up of a few pages through", async () => {
+    const remote = new FakeRemote();
+    const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}.md`, `page ${i}`]));
+    const fs = new MemoryFileSystem(files);
+    const store = new MemoryStore();
+    await runSync({ fs, store, remote, branch: "main", merge: lineMerge });
+    for (let i = 0; i < 6; i++) await fs.remove(`p${i}.md`); // exactly half
+    expect(await runSync({ fs, store, remote, branch: "main", merge: lineMerge })).toMatchObject({ ok: true });
+    expect(Object.keys(remote.files())).toHaveLength(6);
   });
 
   it("skips GitHub files whose names differ only in capitals, deleting neither", async () => {

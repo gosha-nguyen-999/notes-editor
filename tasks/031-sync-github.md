@@ -36,9 +36,10 @@ export interface SyncConflict { path: string; kind: "merge" | "add-add"; remoteS
 export type SyncResult =
   | { ok: true; commit: string | null; message: string | null; uploaded: string[]; downloaded: string[];
       deletedLocal: string[]; merged: string[]; conflicts: SyncConflict[]; skipped: string[]; caseClashes: string[][] }
-  | { ok: false; error: "damaged-state" | "offline" | "auth" | "rate-limited" | "not-found" | "busy" | "other"; message: string };
+  | { ok: false; error: "damaged-state" | "mass-delete" | "offline" | "auth" | "rate-limited" | "not-found" | "busy" | "other"; message: string };
 export const MAX_ATTEMPTS = 3;
-export function runSync(o: { fs: FileSystem; store: SyncStoreLike; remote: Remote; branch: string; merge: MergeFn }): Promise<SyncResult>;
+export const MASS_DELETE_MIN = 10;
+export function runSync(o: { fs: FileSystem; store: SyncStoreLike; remote: Remote; branch: string; merge: MergeFn; allowMassDelete?: boolean }): Promise<SyncResult>;
 ```
 
 ### How one sync works (follow this order; the tests check the safety rules)
@@ -50,7 +51,7 @@ export function runSync(o: { fs: FileSystem; store: SyncStoreLike; remote: Remot
    - if `state.commit === head.commit`, use `state.files` and skip reading the tree;
    - otherwise `getFiles(head.tree)`, keeping only synced paths.
 4. Remove paths in `caseClashes(remote paths)` from all three views, so they are neither downloaded nor deleted. Report them.
-5. `planSync`, then prepare everything **without changing local files yet**:
+5. `planSync`. **Mass-delete guard**: if the plan deletes at least `MASS_DELETE_MIN` pages on GitHub and more than half of the remote pages, return `mass-delete` ("This sync would delete 15 of 20 pages on GitHub, …") before writing anything, unless `allowMassDelete` is set. This catches a wrong or emptied notes folder. Then prepare everything **without changing local files yet**:
    - upload or `keep-local`: read the file now and upload a blob. The base becomes what was read.
    - `delete-remote`: a tree change with `sha: null`.
    - download or `keep-remote`: fetch the blob into memory.
@@ -89,6 +90,14 @@ export function runSync(o: { fs: FileSystem; store: SyncStoreLike; remote: Remot
   3. run `runSync` with `GitHubRemote`, the 030 `SyncStore` on the device folder, and a merge that always returns `null` (task 032 replaces it);
   4. afterwards reload the tree, and reload the open page if its file changed (the outside-edit path, keeping the cursor).
 - Only one sync at a time. A second Ctrl+S while syncing does nothing.
+- **Notes folder guard**:
+  - On the first successful sync, write the current notes root's display path to `sync-root.txt` in the device folder.
+  - Before every sync, compare it with the current root. If they differ (the user picked another folder in task 027), don't sync. Show: "The notes folder changed since the last sync. Sync is paused so nothing on GitHub gets deleted." Task 036 adds the way forward.
+  - On Android the root never changes, so this never fires.
+- **`mass-delete`**:
+  - show a confirm dialog: "This sync would delete 15 of 20 pages on GitHub. Delete them?";
+  - **Delete them** reruns with `allowMassDelete: true`;
+  - **Cancel** leaves everything as it is.
 - Show the result as a toast for now (task 034 adds the real status):
   - "Synced: 2 sent, 1 received";
   - "Nothing to sync";
