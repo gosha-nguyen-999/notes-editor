@@ -20,7 +20,6 @@ import {
   applyLink,
   findLinks,
   linkAt,
-  pasteUrl,
   shortenUrl,
   type LinkInfo,
 } from "./links";
@@ -383,24 +382,6 @@ export function linksExtension(): Extension {
         handlers.onOpenPopup({
           link: hit.link,
           anchor: anchorBelowLink(view, hit.link, hit.rect),
-        });
-        return true;
-      },
-      paste(event, view) {
-        const text = event.clipboardData?.getData("text/plain");
-        if (!text) return false;
-        const { state } = currentTextState(view);
-        const next = pasteUrl(state, text);
-        if (!next) return false;
-
-        event.preventDefault();
-        const change = minimalChange(state.doc, next.doc);
-        view.dispatch({
-          changes: change ?? undefined,
-          selection: { anchor: next.from, head: next.to },
-          scrollIntoView: true,
-          userEvent: "input.paste",
-          annotations: isolateHistory.of("full"),
         });
         return true;
       },

@@ -67,3 +67,12 @@ export async function copyText(text: string): Promise<void> {
     document.body.removeChild(ta);
   }
 }
+
+/** Reads plain text from the system clipboard via the native layer, or null if unavailable. */
+export async function readClipboardText(): Promise<string | null> {
+  try {
+    return await invoke<string>("read_clipboard_text");
+  } catch {
+    return null;
+  }
+}

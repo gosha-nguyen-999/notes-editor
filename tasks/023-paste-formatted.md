@@ -1,6 +1,6 @@
 # Task 023: Paste formatted text as markdown
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -48,7 +48,7 @@ export function htmlToMarkdown(nodes: HtmlNode[]): string;
 - Images in pasted content (V2), keeping colours or fonts, real markdown tables.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/023/` and the checks described in the pull request.
-- [ ] No new dependencies except `tauri-plugin-clipboard-manager` if needed.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/023/` and the checks described in the pull request.
+- [x] No new dependencies except `tauri-plugin-clipboard-manager` if needed.
+- [x] Pull request opened with the description from `AGENTS.md`.

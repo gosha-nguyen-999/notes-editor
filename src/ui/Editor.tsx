@@ -49,6 +49,7 @@ import {
   type LinkFormRequest,
   type LinkPopupRequest,
 } from "../editor/links-extension";
+import { pasteExtension } from "../editor/paste-extension";
 import { isBlockedLink } from "../editor/links";
 import {
   BLOCKED_LINK_MESSAGE,
@@ -229,6 +230,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownExtension(),
         markdownStylePlugin(),
+        pasteExtension(),
         linksExtension(),
         checkboxExtension(),
         toggleBlocksExtension(),
