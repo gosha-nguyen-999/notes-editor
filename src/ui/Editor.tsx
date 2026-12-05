@@ -42,6 +42,21 @@ import {
   toggleField,
   type ToggleMenuAnchor,
 } from "../editor/toggles-extension";
+import {
+  linksExtension,
+  registerLinkUiHandlers,
+  runApplyLink,
+  type LinkFormRequest,
+  type LinkPopupRequest,
+} from "../editor/links-extension";
+import { isBlockedLink } from "../editor/links";
+import {
+  BLOCKED_LINK_MESSAGE,
+  copyText,
+  openExternal,
+} from "../platform/index";
+import { LinkForm } from "./LinkForm";
+import { LinkPopup } from "./LinkPopup";
 import { ToggleMenu } from "./ToggleMenu";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
@@ -153,6 +168,44 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const restoreSeqRef = useRef(0);
   const lastJumpSeqRef = useRef<number>(-1);
   const [toggleMenu, setToggleMenu] = useState<ToggleMenuAnchor | null>(null);
+  const [linkPopup, setLinkPopup] = useState<LinkPopupRequest | null>(null);
+  const [linkForm, setLinkForm] = useState<LinkFormRequest | null>(null);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const showLinkNotice = (msg: string) => {
+    setLinkNotice(msg);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      noticeTimerRef.current = null;
+      setLinkNotice(null);
+    }, 4000);
+  };
+
+  const handleOpenExternalLink = async (href: string) => {
+    if (isBlockedLink(href)) {
+      showLinkNotice(BLOCKED_LINK_MESSAGE);
+      return;
+    }
+    setLinkNotice(null);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    try {
+      await openExternal(href);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : typeof err === "string" && err
+            ? err
+            : BLOCKED_LINK_MESSAGE;
+      showLinkNotice(msg);
+    }
+  };
 
   pagePathRef.current = pagePath;
   onChangeRef.current = onChange;
@@ -176,6 +229,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownExtension(),
         markdownStylePlugin(),
+        linksExtension(),
         checkboxExtension(),
         toggleBlocksExtension(),
         foldingExtension(),
@@ -185,6 +239,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           const isExternal = update.transactions.some((tr) =>
             tr.annotation(externalSync),
           );
+          if (update.docChanged) {
+            setLinkPopup(null);
+          }
           if (update.docChanged && !isExternal) {
             onChangeRef.current(
               pagePathRef.current,
@@ -449,8 +506,23 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
     viewRef.current = view;
     registerToggleMenuHandler(view, (info) => setToggleMenu(info));
+    registerLinkUiHandlers(view, {
+      onOpenPopup: (req) => {
+        setLinkForm(null);
+        setLinkPopup(req);
+      },
+      onClosePopup: () => setLinkPopup(null),
+      onOpenForm: (req) => {
+        setLinkPopup(null);
+        setLinkForm(req);
+      },
+      onOpenLink: (href) => {
+        void handleOpenExternalLink(href);
+      },
+    });
 
     const onScroll = () => {
+      setLinkPopup(null);
       if (restoringRef.current) return;
       onPlaceChangeRef.current?.(pagePathRef.current, {
         cursor: view.state.selection.main.head,
@@ -470,7 +542,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
     return () => {
       restoreSeqRef.current++;
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
       registerToggleMenuHandler(view, null);
+      registerLinkUiHandlers(view, null);
       view.scrollDOM.removeEventListener("scroll", onScroll);
       view.destroy();
       viewRef.current = null;
@@ -488,6 +565,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     const view = viewRef.current;
     if (!view) return;
     setToggleMenu(null);
+    setLinkPopup(null);
+    setLinkForm(null);
     view.setState(createState(initialText, initialPlace));
     focusAndRestoreScroll(
       view,
@@ -532,6 +611,57 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           }}
           onClose={() => setToggleMenu(null)}
         />
+      )}
+      {linkPopup && (
+        <LinkPopup
+          link={linkPopup.link}
+          anchor={linkPopup.anchor}
+          onOpen={() => {
+            const href = linkPopup.link.href;
+            setLinkPopup(null);
+            void handleOpenExternalLink(href);
+          }}
+          onEdit={() => {
+            const current = linkPopup;
+            setLinkPopup(null);
+            setLinkForm({
+              existing: current.link,
+              initialText: current.link.text,
+              initialUrl: current.link.url,
+              anchor: current.anchor,
+            });
+          }}
+          onCopy={() => {
+            const href = linkPopup.link.href;
+            setLinkPopup(null);
+            void copyText(href);
+          }}
+          onClose={() => setLinkPopup(null)}
+        />
+      )}
+      {linkForm && (
+        <LinkForm
+          initialText={linkForm.initialText}
+          initialUrl={linkForm.initialUrl}
+          anchor={linkForm.anchor}
+          onSubmit={(text, url) => {
+            const view = viewRef.current;
+            if (view) {
+              runApplyLink(view, linkForm.existing, text, url);
+              view.focus();
+            }
+            setLinkForm(null);
+          }}
+          onCancel={() => {
+            setLinkForm(null);
+            viewRef.current?.focus();
+          }}
+        />
+      )}
+      {linkNotice && (
+        <div className="link-notice" role="status" aria-live="polite">
+          {linkNotice}
+        </div>
       )}
     </>
   );
