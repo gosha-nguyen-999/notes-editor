@@ -16,6 +16,7 @@ import {
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdownExtension, markdownStylePlugin } from "../editor/md-style";
 import { listEditingExtension } from "../editor/list-keymap";
+import { checkboxExtension } from "../editor/checkboxes";
 import type { PagePlace } from "../core/device-state";
 import type { Range } from "../core/search";
 
@@ -127,6 +128,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownExtension(),
         markdownStylePlugin(),
+        checkboxExtension(),
         EditorView.lineWrapping,
         matchHighlightField,
         EditorView.updateListener.of((update) => {

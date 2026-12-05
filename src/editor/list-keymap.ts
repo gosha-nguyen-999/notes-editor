@@ -11,7 +11,7 @@ import {
 
 const DEFAULT_UNIT = "  ";
 
-function minimalChange(
+export function minimalChange(
   oldDoc: string,
   newDoc: string,
 ): { from: number; to: number; insert: string } | null {
