@@ -3,13 +3,12 @@
 Claude keeps this list. One task at a time; each task file is written after the previous one is merged. Order can change. Look and feel can be adjusted later.
 
 ## Done
-001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete
+001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash
 
 ## In progress
-009 Trash
+010 Move to…
 
 ## Pages and navigation
-- 010 Move to… (page picker), blocked into itself, clash error
 - 011 Device state: reopen the last page at the same place, remember expanded pages (app data folder, not the repo)
 - 012 Quick switcher (Ctrl+P) and recent pages
 - 013 Search all pages (Ctrl+Shift+F, accent-insensitive), opens at the match with next / previous
@@ -35,7 +34,7 @@ Claude keeps this list. One task at a time; each task file is written after the 
 
 ## Sync (GitHub)
 - 029 Welcome screen (this device only / GitHub), token setup guide, secure token storage
-- 030 Sync engine, part 1: sync state and change detection (tested against a fake GitHub)
+- 030 Sync engine, part 1: sync state and change detection (tested against a fake GitHub) ; also: check `title` in `.trash/*/.item.json` is a valid page name before restore (synced files can be edited)
 - 031 Sync engine, part 2: GitHub client, one commit per sync with retry, first download
 - 032 Three-way automatic merge and conflict detection
 - 033 Conflict screen: keep mine / take theirs / keep both; structural conflicts

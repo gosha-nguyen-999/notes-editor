@@ -1,6 +1,6 @@
 # Task 009: Trash
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
