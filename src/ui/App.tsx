@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ACCOUNT_PATH,
+  accountKey,
+  defaultDeviceName,
+  parseAccount,
+  serializeAccount,
+  type Account,
+} from "../core/account";
 import { Autosaver } from "../core/autosave";
 import {
   type DeviceState,
@@ -69,7 +77,9 @@ import {
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import {
+  clearToken,
   deviceFileSystem,
+  getDeviceHostname,
   getLegacyNotesRoot,
   getNotesRoot,
   notesFileSystem,
@@ -81,6 +91,7 @@ import {
 } from "../platform";
 import { ChooseFolderScreen } from "./ChooseFolderScreen";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ConnectGitHubScreen } from "./ConnectGitHubScreen";
 import type { EditorHandle, EditorMatchHighlight } from "./Editor";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
@@ -93,6 +104,7 @@ import { SearchPanel } from "./SearchPanel";
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { Toast } from "./Toast";
 import { TrashView } from "./TrashView";
+import { WelcomeScreen } from "./WelcomeScreen";
 import "./App.css";
 
 const NARROW_MEDIA = "(max-width: 699px)";
@@ -174,7 +186,15 @@ interface MenuState {
 type ConfirmState =
   | { kind: "trash"; path: string; name: string; subPageCount: number }
   | { kind: "delete-forever"; item: TrashItem }
-  | { kind: "empty-trash"; count: number };
+  | { kind: "empty-trash"; count: number }
+  | { kind: "sign-out"; owner: string; repo: string; deviceName: string };
+
+type SetupStep =
+  | "none"
+  | "welcome"
+  | "connect-github"
+  | "choose-folder"
+  | "update-token";
 
 interface ToastState {
   key: number;
@@ -301,6 +321,12 @@ export default function App() {
   const [canNavForward, setCanNavForward] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const platform: Platform = isAndroidPlatform();
+  const devicePlatform: "windows" | "android" =
+    platform === "android" ? "android" : "windows";
+  const [account, setAccount] = useState<Account | null>(null);
+  const [deviceHostname, setDeviceHostname] = useState<string | null>(null);
+  const [setupStep, setSetupStep] = useState<SetupStep>("none");
+  const [pendingDeviceMode, setPendingDeviceMode] = useState(false);
   const [notesRoot, setNotesRootState] = useState<string | null>(null);
   const [rootReady, setRootReady] = useState(false);
   const [legacyNotesRoot, setLegacyNotesRoot] = useState<string | null>(null);
@@ -310,6 +336,8 @@ export default function App() {
   const [folderError, setFolderError] = useState<string | null>(null);
   const notesRootRef = useRef<string | null>(notesRoot);
   notesRootRef.current = notesRoot;
+  const setupStepRef = useRef<SetupStep>(setupStep);
+  setupStepRef.current = setupStep;
   const folderDialogOpenRef = useRef(folderDialogOpen);
   folderDialogOpenRef.current = folderDialogOpen;
   const [settings, setSettings] = useState<Settings>(() => defaultSettings());
@@ -1046,6 +1074,56 @@ export default function App() {
     [platform, showNoticeToast],
   );
 
+  const saveAccountToDisk = useCallback(async (next: Account) => {
+    await deviceFileSystem().writeText(ACCOUNT_PATH, serializeAccount(next));
+    setAccount(next);
+  }, []);
+
+  const handleChooseDeviceOnly = useCallback(async () => {
+    const devAccount: Account = {
+      version: 1,
+      mode: "device",
+      deviceName: defaultDeviceName(devicePlatform, deviceHostname),
+    };
+    if (notesRootRef.current === null && platform === "desktop") {
+      setPendingDeviceMode(true);
+      setFolderError(null);
+      setSetupStep("choose-folder");
+      return;
+    }
+    try {
+      await saveAccountToDisk(devAccount);
+      setPendingDeviceMode(false);
+      setSetupStep("none");
+    } catch (err: unknown) {
+      showNoticeToast(errorText(err, "Couldn't save account settings."));
+    }
+  }, [
+    deviceHostname,
+    devicePlatform,
+    platform,
+    saveAccountToDisk,
+    showNoticeToast,
+  ]);
+
+  const handleGitHubConnected = useCallback(
+    async (nextAccount: Extract<Account, { mode: "github" }>) => {
+      const wasUpdate = setupStepRef.current === "update-token";
+      await saveAccountToDisk(nextAccount);
+      setPendingDeviceMode(false);
+      if (notesRootRef.current === null && platform === "desktop") {
+        setFolderError(null);
+        setSetupStep("choose-folder");
+      } else {
+        setSetupStep("none");
+        if (wasUpdate) {
+          showNoticeToast("GitHub token updated.");
+        }
+      }
+    },
+    [platform, saveAccountToDisk, showNoticeToast],
+  );
+
   const handleChooseNotesFolder = useCallback(
     async (initialDir?: string | null) => {
       if (folderBusy) return;
@@ -1066,6 +1144,15 @@ export default function App() {
         }
 
         const chosen = await setNotesRoot(picked);
+
+        if (pendingDeviceMode && account === null) {
+          await saveAccountToDisk({
+            version: 1,
+            mode: "device",
+            deviceName: defaultDeviceName(devicePlatform, deviceHostname),
+          });
+          setPendingDeviceMode(false);
+        }
 
         // Reset view state cleanly so the startup loader reloads everything from the new folder
         readSeqRef.current++;
@@ -1111,6 +1198,7 @@ export default function App() {
         setLegacyNotesRoot(null);
         setFolderDialogOpen(false);
         setFolderError(null);
+        setSetupStep("none");
         setRootGeneration((g) => g + 1);
       } catch (err: unknown) {
         setFolderError(errorText(err, "Couldn't use that folder."));
@@ -1119,11 +1207,16 @@ export default function App() {
       }
     },
     [
+      account,
       captureCurrentPlace,
+      deviceHostname,
+      devicePlatform,
       flushDeviceState,
       flushFoldState,
       flushPeekState,
       folderBusy,
+      pendingDeviceMode,
+      saveAccountToDisk,
       syncNavFlags,
     ],
   );
@@ -1733,6 +1826,16 @@ export default function App() {
         setTrashError(null);
         setConfirmState(null);
         setConfirmError(null);
+      } else if (dialog.kind === "sign-out") {
+        await clearToken(accountKey(dialog.owner, dialog.repo));
+        await saveAccountToDisk({
+          version: 1,
+          mode: "device",
+          deviceName: dialog.deviceName,
+        });
+        setConfirmState(null);
+        setConfirmError(null);
+        showNoticeToast("Signed out of GitHub.");
       } else {
         const flushed = await flushBeforeAction();
         if (!flushed) {
@@ -1764,7 +1867,7 @@ export default function App() {
     } finally {
       setConfirmBusy(false);
     }
-  }, [flushBeforeAction, movePathToTrash]);
+  }, [flushBeforeAction, movePathToTrash, saveAccountToDisk, showNoticeToast]);
 
   const handleCancelConfirm = useCallback(() => {
     setConfirmState(null);
@@ -1791,6 +1894,7 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
+        setupStepRef.current !== "none" ||
         notesRootRef.current === null ||
         folderDialogOpenRef.current ||
         confirmStateRef.current !== null ||
@@ -2104,13 +2208,28 @@ export default function App() {
     };
   }, [captureCurrentPlace, flushDeviceState, flushFoldState, flushPeekState]);
 
-  // Check configured notes folder at startup
+  // Check account and configured notes folder at startup
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const root = await getNotesRoot();
+        const deviceFs = deviceFileSystem();
+        const [root, hostname, rawAccount] = await Promise.all([
+          getNotesRoot(),
+          getDeviceHostname(),
+          deviceFs
+            .exists(ACCOUNT_PATH)
+            .then((kind) =>
+              kind === "file" ? deviceFs.readText(ACCOUNT_PATH) : null,
+            )
+            .catch(() => null),
+        ]);
         if (cancelled) return;
+
+        const parsedAccount = parseAccount(rawAccount);
+        setDeviceHostname(hostname);
+        setAccount(parsedAccount);
+
         if (root !== null) {
           setNotesRootState(root);
           setLegacyNotesRoot(null);
@@ -2121,8 +2240,16 @@ export default function App() {
           setNotesRootState(null);
           setLegacyNotesRoot(legacy);
         }
+
+        if (parsedAccount === null) {
+          setSetupStep("welcome");
+        } else if (root === null) {
+          setSetupStep("choose-folder");
+        } else {
+          setSetupStep("none");
+        }
       } catch (err: unknown) {
-        console.error("Failed to check notes folder:", err);
+        console.error("Failed to check startup state:", err);
       } finally {
         if (!cancelled) {
           setRootReady(true);
@@ -2136,7 +2263,7 @@ export default function App() {
 
   // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device, fold & peek state
   useEffect(() => {
-    if (!rootReady || notesRoot === null) return;
+    if (!rootReady || notesRoot === null || account === null) return;
 
     let cancelled = false;
     const store = storeRef.current!;
@@ -2251,6 +2378,7 @@ export default function App() {
       cancelled = true;
     };
   }, [
+    account,
     loadSettingsFromDisk,
     notesRoot,
     openPage,
@@ -2482,6 +2610,13 @@ export default function App() {
         muted: "This can't be undone.",
         confirmLabel: "Delete forever",
       };
+    } else if (confirmState.kind === "sign-out") {
+      confirmProps = {
+        title: "Sign out of GitHub?",
+        body: "Your token will be removed from this device and the app will switch to device-only mode. Local notes stay untouched.",
+        muted: null,
+        confirmLabel: "Sign out",
+      };
     } else {
       const n = confirmState.count;
       confirmProps = {
@@ -2497,7 +2632,38 @@ export default function App() {
     return <div className="app-layout" />;
   }
 
-  if (notesRoot === null) {
+  const defaultName = defaultDeviceName(devicePlatform, deviceHostname);
+
+  if (setupStep === "welcome") {
+    return (
+      <div className="app-layout">
+        <WelcomeScreen
+          onChooseDeviceOnly={() => void handleChooseDeviceOnly()}
+          onChooseGitHub={() => setSetupStep("connect-github")}
+        />
+      </div>
+    );
+  }
+
+  if (setupStep === "connect-github" || setupStep === "update-token") {
+    const githubAccount = account?.mode === "github" ? account : null;
+    return (
+      <div className="app-layout">
+        <ConnectGitHubScreen
+          mode={setupStep === "update-token" ? "update-token" : "connect"}
+          defaultDeviceNameValue={defaultName}
+          initialAccount={
+            setupStep === "update-token" ? githubAccount : null
+          }
+          backLabel={account === null ? "Back" : "Cancel"}
+          onConnected={handleGitHubConnected}
+          onBack={() => setSetupStep(account === null ? "welcome" : "none")}
+        />
+      </div>
+    );
+  }
+
+  if (setupStep === "choose-folder" || notesRoot === null) {
     return (
       <div className="app-layout">
         <ChooseFolderScreen
@@ -2508,6 +2674,15 @@ export default function App() {
           onUseLegacyFolder={
             legacyNotesRoot
               ? () => void handleChooseNotesFolder(legacyNotesRoot)
+              : undefined
+          }
+          onBack={
+            account === null
+              ? () => {
+                  setPendingDeviceMode(false);
+                  setFolderError(null);
+                  setSetupStep("welcome");
+                }
               : undefined
           }
         />
@@ -2543,6 +2718,19 @@ export default function App() {
           onCancelInlineEdit={handleCancelNameEdit}
           onClearInlineError={() => setNameError(null)}
           onOpenTrash={openTrash}
+          account={account}
+          onConnectGitHub={() => setSetupStep("connect-github")}
+          onUpdateToken={() => setSetupStep("update-token")}
+          onSignOut={() => {
+            if (account?.mode !== "github") return;
+            setConfirmError(null);
+            setConfirmState({
+              kind: "sign-out",
+              owner: account.owner,
+              repo: account.repo,
+              deviceName: account.deviceName,
+            });
+          }}
           onOpenNotesFolder={
             platform === "desktop"
               ? () => {

@@ -1,0 +1,68 @@
+import { useEffect, useState } from "react";
+import { APP_NAME } from "../core/app";
+
+export interface WelcomeScreenProps {
+  onChooseDeviceOnly: () => void;
+  onChooseGitHub: () => void;
+}
+
+export function WelcomeScreen({
+  onChooseDeviceOnly,
+  onChooseGitHub,
+}: WelcomeScreenProps) {
+  const [online, setOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  return (
+    <div className="setup-screen">
+      <div className="setup-column">
+        <div className="setup-header">
+          <h1 className="setup-title">{APP_NAME}</h1>
+          <p className="setup-subtitle">
+            Plain markdown notes, synced to your own GitHub.
+          </p>
+        </div>
+
+        <div className="welcome-options">
+          <button
+            type="button"
+            className="welcome-option"
+            onClick={onChooseDeviceOnly}
+          >
+            <span className="welcome-option-title">This device only</span>
+            <span className="welcome-option-desc">
+              Notes stay on this device. You can connect GitHub later.
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`welcome-option${!online ? " is-disabled" : ""}`}
+            disabled={!online}
+            aria-disabled={!online}
+            onClick={onChooseGitHub}
+          >
+            <span className="welcome-option-title">Sync with GitHub</span>
+            <span className="welcome-option-desc">
+              {online
+                ? "Your notes repo keeps every device in step."
+                : "Needs an internet connection"}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

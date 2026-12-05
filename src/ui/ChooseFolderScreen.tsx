@@ -6,6 +6,7 @@ export interface ChooseFolderScreenProps {
   error?: string | null;
   onChooseFolder: () => void;
   onUseLegacyFolder?: () => void;
+  onBack?: () => void;
 }
 
 export function ChooseFolderScreen({
@@ -14,6 +15,7 @@ export function ChooseFolderScreen({
   error = null,
   onChooseFolder,
   onUseLegacyFolder,
+  onBack,
 }: ChooseFolderScreenProps) {
   return (
     <div className="choose-folder-screen">
@@ -29,14 +31,26 @@ export function ChooseFolderScreen({
           </div>
         )}
         <div className="choose-folder-actions">
-          <button
-            type="button"
-            className="dialog-btn dialog-btn-primary"
-            disabled={busy}
-            onClick={onChooseFolder}
-          >
-            Choose folder…
-          </button>
+          <div className="choose-folder-primary-row">
+            {onBack && (
+              <button
+                type="button"
+                className="dialog-btn"
+                disabled={busy}
+                onClick={onBack}
+              >
+                Back
+              </button>
+            )}
+            <button
+              type="button"
+              className="dialog-btn dialog-btn-primary"
+              disabled={busy}
+              onClick={onChooseFolder}
+            >
+              Choose folder…
+            </button>
+          </div>
           {legacyRoot && onUseLegacyFolder && (
             <div className="choose-folder-legacy">
               <button

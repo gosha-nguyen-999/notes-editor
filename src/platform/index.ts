@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import {
+  interpretRepoResponse,
+  type AccessResult,
+  type RepoRef,
+} from "../core/account";
 import type { FileSystem } from "../core/fs";
 import { isBlockedLink } from "../editor/links";
 import { TauriFileSystem } from "./tauri-fs";
@@ -178,4 +183,75 @@ export async function onInboxCaptured(
   } catch {
     return () => {};
   }
+}
+
+/** Stores a GitHub token in the OS secure store (Windows Credential Manager / Android Keystore). */
+export async function saveToken(
+  accountKey: string,
+  token: string,
+): Promise<void> {
+  await invoke("token_save", { accountKey, token });
+}
+
+/** Loads a stored GitHub token, or null if absent / unreadable after restore. */
+export async function loadToken(accountKey: string): Promise<string | null> {
+  return invoke<string | null>("token_load", { accountKey });
+}
+
+/** Removes a stored GitHub token from the OS secure store. */
+export async function clearToken(accountKey: string): Promise<void> {
+  await invoke("token_clear", { accountKey });
+}
+
+/** Returns the OS computer hostname on Windows, or null elsewhere. */
+export async function getDeviceHostname(): Promise<string | null> {
+  try {
+    return await invoke<string | null>("get_device_hostname");
+  } catch {
+    return null;
+  }
+}
+
+/** Checks GitHub repo access using GET /repos/{owner}/{repo} with the given token. */
+export async function checkGitHubRepoAccess(
+  ref: RepoRef,
+  token: string,
+): Promise<AccessResult> {
+  const url = `https://api.github.com/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token.trim()}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+  } catch {
+    return interpretRepoResponse(null);
+  }
+
+  let body: {
+    default_branch?: unknown;
+    permissions?: { push?: unknown } | null;
+    size?: unknown;
+  } | null = null;
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    body = null;
+  }
+
+  const remainingHeader = response.headers.get("x-ratelimit-remaining");
+  const rateLimitRemaining =
+    remainingHeader !== null && /^\d+$/.test(remainingHeader.trim())
+      ? Number(remainingHeader.trim())
+      : null;
+
+  return interpretRepoResponse({
+    status: response.status,
+    body,
+    rateLimitRemaining,
+  });
 }
