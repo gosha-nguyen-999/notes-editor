@@ -230,6 +230,8 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Open
 | Question | Options | Recommendation |
 |---|---|---|
+| **Welcome and sign-in screen** (first launch) | The app needs a first screen where the user chooses how to use it: **This device only** (no account, no sync; can turn on sync later), **Sync with GitHub** (guided token setup in v1), and later **Continue with Google** (V2, Drive). Questions to design: what each choice leads to, how to switch later (device only → GitHub, GitHub ↔ Google Drive), what's shown for Google before V2 (hidden or "coming later"), offline first launch, and how a second device joins. | Design it as its own discussion before the setup-screen task. |
+| **Notion migration** | How my own Notion export gets into the notes repo, and what the importer looks like. Import scripts stay local, not committed to GitHub for now; only small test files go into the test repo. Findings so far: Notion's 32-character ID on every name, 59 links between pages to rewrite, 24 callouts, 12 databases as CSV, 92 images, and toggles lost in the Markdown export (HTML export may be needed). | Discuss separately. |
 
 ## 4. Stages
 0. **Gate test (PASSED 5 Dec 2026, Tauri confirmed):** a throwaway one-screen Tauri app with CodeMirror, run on my phone and PC, before any real work. Needs the Windows **and** Android tools installed first (Node.js, Rust, VS Build Tools, Android Studio with SDK and NDK). We continue with Tauri only if it passes:
@@ -267,6 +269,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (open items): added the welcome and sign-in screen (device only / GitHub / Google later) as a design item, and Notion migration as a separate discussion; import scripts stay local for now.
 - 5 Dec 2026 (provider): v1 uses GitHub (token + guided setup); the sync engine is provider-agnostic. Google sign-in, the second-device trigger and Google Drive as a second provider go to V2 after research on Drive limits. Real Notion export scanned: 201 pages, 6 levels, 13.9 MB (97% images), 2,011 checkboxes, toggles lost in the Markdown export.
 - 5 Dec 2026 (small items): agreed local builds, unsigned installer + APK, web limits in the README, tree keyboard navigation, Ctrl+/ cheat sheet, no date format setting, no tracking, English-only interface, encryption out of scope. Sign-in and storage provider (GitHub token vs GitHub sign-in vs Google Drive) still open.
 - 5 Dec 2026 (stage 0, phone): checks 1, 3, 4, 5, 6, 7, 9 and 10 passed on Android (Gboard Vietnamese, no lag on 500 lines, toolbar above the keyboard, token survives restart, GitHub write finishes after leaving the app, reminder notification). With the Windows results, the gate passes: Tauri 2 + CodeMirror 6 confirmed. Task 001 done.
