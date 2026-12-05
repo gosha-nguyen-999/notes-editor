@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">"Notes Editor"</string>
+    <string name="main_activity_title">"Notes Editor"</string>
+</resources>

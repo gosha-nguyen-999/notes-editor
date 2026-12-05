@@ -1,6 +1,6 @@
 # Task 002: Project skeleton
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -48,10 +48,10 @@ tests/        written by Claude; don't edit
 - Any feature: editor, page tree, storage, sync, settings, styling beyond the one centred line.
 
 ## Done when
-- [ ] `npm test` runs only `tests/`, not `spike/`. `smoke.test.ts` passes. `names.test.ts` is expected to fail until task 003; say so in the pull request.
-- [ ] `npm run typecheck` passes.
-- [ ] `npm run dev` opens the window on Windows (screenshot in `tasks/screenshots/002/`).
-- [ ] An aarch64 debug APK builds. Give its path in the pull request; don't commit it.
-- [ ] Only the allowed dependencies.
-- [ ] The `AGENTS.md` Environment section is filled in.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test` runs only `tests/`, not `spike/`. `smoke.test.ts` passes. `names.test.ts` is expected to fail until task 003; say so in the pull request.
+- [x] `npm run typecheck` passes.
+- [x] `npm run dev` opens the window on Windows (screenshot in `tasks/screenshots/002/`).
+- [x] An aarch64 debug APK builds. Give its path in the pull request; don't commit it.
+- [x] Only the allowed dependencies.
+- [x] The `AGENTS.md` Environment section is filled in.
+- [x] Pull request opened with the description from `AGENTS.md`.
