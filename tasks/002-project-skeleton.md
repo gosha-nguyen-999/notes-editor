@@ -1,6 +1,6 @@
 # Task 002: Project skeleton
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
