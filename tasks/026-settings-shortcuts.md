@@ -1,6 +1,6 @@
 # Task 026: Settings file, custom shortcuts and the cheat sheet
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
