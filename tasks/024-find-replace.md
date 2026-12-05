@@ -1,6 +1,6 @@
 # Task 024: Find and replace in a page
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
