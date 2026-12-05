@@ -1,6 +1,6 @@
 # Task 011: Remember where you left off (device state)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
