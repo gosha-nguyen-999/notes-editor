@@ -77,6 +77,8 @@ export class PageStore {
   /** Returns the page's new path. `newParent` is "" for the top level. */
   move(path: string, newParent: string): Promise<string>;
   deletePage(path: string): Promise<void>;
+  /** Creates the missing X.md for folder-only pages. Returns the paths of the pages it created. */
+  fixMissingPages(): Promise<string[]>;
 }
 ```
 
@@ -111,6 +113,11 @@ export class PageStore {
 **deletePage**
 - Remove `X.md` and every `.md` file under `X/`. Then remove folders under `X/` that are now empty, and `X/` itself if empty. Any other file (pictures etc.) is left where it is, with its folders.
 - Trash comes in a later task: here, deleting is permanent.
+
+**fixMissingPages**
+- For every folder that `listTree` would show as folder-only (no `X.md`, but at least one page somewhere inside), write an empty `X.md`. Nested ones too: `A/B/C/D.md` alone creates `A.md`, `A/B.md` and `A/B/C.md`.
+- Folders with no pages inside, and dot folders, are left alone.
+- Returns the created page paths, parents before children. The app will call this on start and after each sync (later tasks); `listTree` itself never writes.
 
 **Tidying the old parent (after move and deletePage)**
 - If the old parent page has an `.md` file and its folder is now empty, remove the folder ("a folder appears with the first child and is removed with the last").

@@ -56,7 +56,7 @@ Where Obsidian stays ahead: maturity, plugins, Live Preview, iOS and Mac. We don
   - **Android:** the app's private storage. Only the app sees the files; GitHub holds the real copy. Uninstalling deletes the local copy, so unsynced changes would be lost.
 - A page can have child pages, with **no depth limit**. The children of `X.md` live in a folder `X/` beside it. Only pages are visible; folders are just how they're stored. A folder appears with the first child and is removed with the last.
 - **Long paths:** the app supports Windows paths longer than 260 characters. Past 260, it warns that other Windows programs may not open the file.
-- Files other than .md in the repo are ignored and left untouched. A folder with no matching .md file is still shown, with its child pages, and is never deleted by the app.
+- Files other than .md in the repo are ignored and left untouched. A folder with no matching .md file but with pages inside it (at any depth) gets an empty .md file created by the app, on start and after each sync, so it becomes a normal page (listed in the sync log). A folder with no pages inside is ignored and left untouched. The app never deletes a folder that has no matching .md file.
 - Sidebar page tree, with a breadcrumb above the open page. On Android the tree is a full screen; back or the breadcrumb goes up. Long breadcrumbs on Android are shortened with an expandable "…".
 - Create, rename, move ("Move to…") and delete pages.
   - Moving a page into itself or one of its children is blocked. A name clash at the target gives an error.
@@ -280,6 +280,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (folders): a folder with pages inside but no matching .md gets an empty one created automatically, so the tree only ever shows notes. Folders with no pages inside are ignored. Wrote task 004 (page store).
 - 5 Dec 2026 (stage 1 starts): existing-notes detection agreed. Control characters added to forbidden name characters. Wrote task 002 (project skeleton) and task 003 (page name rules) with their tests.
 - 5 Dec 2026 (welcome screen): agreed device-only / GitHub / Google hidden, switching as a new account with import, greyed-out offline options with reasons, second-device trigger on connecting to an account with notes. Proposed: detection by a `.notes-editor/settings.json` marker in the repo, plus per-device entries.
 - 5 Dec 2026 (open items): added the welcome and sign-in screen (device only / GitHub / Google later) as a design item, and Notion migration as a separate discussion; import scripts stay local for now.

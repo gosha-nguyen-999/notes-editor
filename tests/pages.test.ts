@@ -356,3 +356,48 @@ describe("deletePage", () => {
     await expect(sample().store.deletePage("Nope")).rejects.toMatchObject({ code: "not-found" });
   });
 });
+
+describe("fixMissingPages", () => {
+  it("creates an empty file for each folder-only page, parents first", async () => {
+    const { fs, store } = make({ "A/B/C/D.md": "d", "Work.md": "w", "Work/X/Y.md": "y" });
+    expect(await store.fixMissingPages()).toEqual(["A", "A/B", "A/B/C", "Work/X"]);
+    expect(fs.snapshot()).toEqual({
+      "A.md": "",
+      "A/B.md": "",
+      "A/B/C.md": "",
+      "A/B/C/D.md": "d",
+      "Work.md": "w",
+      "Work/X.md": "",
+      "Work/X/Y.md": "y",
+    });
+    expect(shape(await store.listTree())).toEqual([
+      ["A", [["B", [["C", ["D"]]]]]],
+      ["Work", [["X", ["Y"]]]],
+    ]);
+  });
+
+  it("leaves folders without pages, and dot folders, alone", async () => {
+    const files = {
+      "Note.md": "",
+      "images/a.png": "x",
+      "Empty/": "",
+      ".trash/Gone/Old.md": "",
+      ".notes-editor/settings.json": "{}",
+    };
+    const { fs, store } = make(files);
+    expect(await store.fixMissingPages()).toEqual([]);
+    expect(fs.snapshot()).toEqual(files);
+  });
+
+  it("does nothing when every page has its file", async () => {
+    const { fs, store } = make({ "Work.md": "w", "Work/Week 2.md": "w2" });
+    expect(await store.fixMissingPages()).toEqual([]);
+    expect(fs.snapshot()).toEqual({ "Work.md": "w", "Work/Week 2.md": "w2" });
+  });
+
+  it("listTree alone never writes", async () => {
+    const { fs, store } = make({ "A/B.md": "" });
+    await store.listTree();
+    expect(fs.snapshot()).toEqual({ "A/B.md": "" });
+  });
+});
