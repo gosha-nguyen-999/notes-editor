@@ -1,6 +1,6 @@
 # Task 014: Back and forward
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -60,7 +60,7 @@ No change: Android's Back button keeps moving between screens as now.
 - Back / forward on the phone, a history list or menu, keeping history between runs.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshot in `tasks/screenshots/014/` and the check described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshot in `tasks/screenshots/014/` and the check described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
