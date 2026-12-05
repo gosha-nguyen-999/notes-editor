@@ -1,6 +1,6 @@
 # Task 013: Search all pages
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -77,7 +77,7 @@ Sample tree from task 006; add the word "hòa" in two pages first.
 - Find and replace inside one page (task 024), search history, regular expressions, whole-word or match-case options, a persistent index.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/013/` and the timing in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/013/` and the timing in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.

@@ -1,6 +1,18 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { Annotation, EditorState } from "@codemirror/state";
-import { drawSelection, EditorView, keymap } from "@codemirror/view";
+import {
+  Annotation,
+  EditorSelection,
+  EditorState,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
+  drawSelection,
+  EditorView,
+  keymap,
+} from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import {
   defaultHighlightStyle,
@@ -8,8 +20,45 @@ import {
 } from "@codemirror/language";
 import { markdown } from "@codemirror/lang-markdown";
 import type { PagePlace } from "../core/device-state";
+import type { Range } from "../core/search";
 
 const externalSync = Annotation.define<boolean>();
+
+export interface EditorMatchHighlight {
+  matches: Range[];
+  activeIndex: number;
+  jumpSeq: number;
+}
+
+const setMatchHighlights = StateEffect.define<{
+  matches: Range[];
+  activeIndex: number;
+}>();
+
+const matchHighlightField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const eff of tr.effects) {
+      if (eff.is(setMatchHighlights)) {
+        const { matches, activeIndex } = eff.value;
+        const docLen = tr.state.doc.length;
+        const marks = matches
+          .filter((m) => m.from >= 0 && m.to > m.from && m.to <= docLen)
+          .map((m, idx) =>
+            Decoration.mark({
+              class:
+                idx === activeIndex
+                  ? "cm-search-match cm-search-match-current"
+                  : "cm-search-match",
+            }).range(m.from, m.to),
+          );
+        return Decoration.set(marks, true);
+      }
+    }
+    return tr.docChanged ? deco.map(tr.changes) : deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
 
 function isAndroid(): boolean {
   return typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
@@ -33,6 +82,8 @@ interface EditorProps {
   initialPlace?: PagePlace | null;
   /** Monotonic load token so opening or reloading a page resets EditorState. */
   loadVersion: number;
+  /** Active search matches on this page, if opened from search. */
+  matchHighlight?: EditorMatchHighlight | null;
   /** Called whenever the user edits the document. */
   onChange: (path: string, text: string) => void;
   /** Called when the user moves the cursor or scrolls. */
@@ -40,7 +91,15 @@ interface EditorProps {
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
-  { pagePath, initialText, initialPlace, loadVersion, onChange, onPlaceChange },
+  {
+    pagePath,
+    initialText,
+    initialPlace,
+    loadVersion,
+    matchHighlight,
+    onChange,
+    onPlaceChange,
+  },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -50,6 +109,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const onPlaceChangeRef = useRef(onPlaceChange);
   const restoringRef = useRef(false);
   const restoreSeqRef = useRef(0);
+  const lastJumpSeqRef = useRef<number>(-1);
 
   pagePathRef.current = pagePath;
   onChangeRef.current = onChange;
@@ -70,6 +130,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         markdown(),
         syntaxHighlighting(defaultHighlightStyle),
         EditorView.lineWrapping,
+        matchHighlightField,
         EditorView.updateListener.of((update) => {
           const isExternal = update.transactions.some((tr) =>
             tr.annotation(externalSync),
@@ -95,20 +156,84 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
   };
 
+  const applyMatchHighlight = (
+    view: EditorView,
+    hl: EditorMatchHighlight | null | undefined,
+    forceJump: boolean,
+  ) => {
+    const matches = hl?.matches ?? [];
+    const activeIndex = hl?.activeIndex ?? -1;
+    const shouldJump =
+      hl !== null &&
+      hl !== undefined &&
+      (forceJump || hl.jumpSeq !== lastJumpSeqRef.current);
+
+    if (hl) {
+      lastJumpSeqRef.current = hl.jumpSeq;
+    } else {
+      lastJumpSeqRef.current = -1;
+    }
+
+    const active =
+      activeIndex >= 0 && activeIndex < matches.length
+        ? matches[activeIndex]
+        : null;
+    const docLen = view.state.doc.length;
+
+    if (shouldJump && active && active.from >= 0 && active.to <= docLen) {
+      view.dispatch({
+        selection: EditorSelection.range(active.from, active.to),
+        effects: [
+          setMatchHighlights.of({ matches, activeIndex }),
+          EditorView.scrollIntoView(
+            EditorSelection.range(active.from, active.to),
+            { y: "center" },
+          ),
+        ],
+        annotations: externalSync.of(true),
+      });
+      // Re-scroll after layout finishes on freshly loaded pages
+      requestAnimationFrame(() => {
+        if (viewRef.current !== view) return;
+        const curLen = view.state.doc.length;
+        if (active.from >= 0 && active.to <= curLen) {
+          view.dispatch({
+            effects: EditorView.scrollIntoView(
+              EditorSelection.range(active.from, active.to),
+              { y: "center" },
+            ),
+            annotations: externalSync.of(true),
+          });
+        }
+      });
+    } else {
+      view.dispatch({
+        effects: setMatchHighlights.of({ matches, activeIndex }),
+        annotations: externalSync.of(true),
+      });
+    }
+  };
+
   const focusAndRestoreScroll = (
     view: EditorView,
     place: PagePlace | null | undefined,
+    hl: EditorMatchHighlight | null | undefined,
   ) => {
+    if (!isAndroid()) {
+      view.focus();
+    }
+
+    if (hl && hl.matches.length > 0 && hl.activeIndex >= 0) {
+      applyMatchHighlight(view, hl, true);
+      return;
+    }
+
     const targetScroll =
       place && Number.isFinite(place.scrollTop) && place.scrollTop > 0
         ? place.scrollTop
         : 0;
     const seq = ++restoreSeqRef.current;
     restoringRef.current = true;
-
-    if (!isAndroid()) {
-      view.focus();
-    }
 
     view.scrollDOM.scrollTop = targetScroll;
     requestAnimationFrame(() => {
@@ -173,7 +298,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     };
     view.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
 
-    focusAndRestoreScroll(view, initialPlace);
+    focusAndRestoreScroll(view, initialPlace, matchHighlight);
 
     return () => {
       restoreSeqRef.current++;
@@ -186,8 +311,6 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   }, []);
 
   // Replace EditorState whenever a fresh page open/load happens (loadVersion increments).
-  // Renaming or moving the open page updates `pagePath` without changing `loadVersion`,
-  // preserving the editor state, cursor, and undo history while saving to the new path.
   const mountedVersionRef = useRef<number>(loadVersion);
   useEffect(() => {
     if (loadVersion === mountedVersionRef.current) return;
@@ -196,9 +319,17 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     const view = viewRef.current;
     if (!view) return;
     view.setState(createState(initialText, initialPlace));
-    focusAndRestoreScroll(view, initialPlace);
+    focusAndRestoreScroll(view, initialPlace, matchHighlight);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadVersion]);
+
+  // Update search match decorations / jump when matchHighlight changes on the already-open page
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    applyMatchHighlight(view, matchHighlight, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchHighlight]);
 
   return <div className="editor-host" ref={hostRef} />;
 });

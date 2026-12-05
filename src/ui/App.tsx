@@ -24,17 +24,24 @@ import {
   remapPaths,
 } from "../core/page-paths";
 import { PageError, PageStore, type TreeNode } from "../core/pages";
+import {
+  findMatches,
+  type PageText,
+  searchPages,
+  type SearchResult,
+} from "../core/search";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import { deviceFileSystem, notesFileSystem, onAppClosing } from "../platform";
 import { ConfirmDialog } from "./ConfirmDialog";
-import type { EditorHandle } from "./Editor";
+import type { EditorHandle, EditorMatchHighlight } from "./Editor";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { RowMenu } from "./RowMenu";
+import { SearchPanel } from "./SearchPanel";
 import { Toast } from "./Toast";
 import { TrashView } from "./TrashView";
 import "./App.css";
@@ -42,8 +49,20 @@ import "./App.css";
 const NARROW_MEDIA = "(max-width: 699px)";
 const TOAST_DURATION_MS = 6000;
 const DEVICE_SAVE_DEBOUNCE_MS = 1000;
+const SEARCH_DEBOUNCE_MS = 150;
+const MAX_SEARCH_PAGES = 100;
 const SAVE_ERROR_MESSAGE =
   "Couldn't save this page. Your text is kept and will be saved again.";
+
+function flattenTreePaths(nodes: TreeNode[], out: string[] = []): string[] {
+  for (const node of nodes) {
+    out.push(node.path);
+    if (node.children.length > 0) {
+      flattenTreePaths(node.children, out);
+    }
+  }
+  return out;
+}
 
 function setsMatchArray(set: ReadonlySet<string>, arr: readonly string[]): boolean {
   if (set.size !== arr.length) return false;
@@ -82,6 +101,11 @@ interface ToastState {
   key: number;
   message: string;
   itemId: string;
+}
+
+interface PageMatchesState extends EditorMatchHighlight {
+  path: string;
+  query: string;
 }
 
 export default function App() {
@@ -139,6 +163,13 @@ export default function App() {
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveBusy, setMoveBusy] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchViewingPage, setSearchViewingPage] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchFocusTrigger, setSearchFocusTrigger] = useState(0);
+  const [pageMatches, setPageMatches] = useState<PageMatchesState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const editorRef = useRef<EditorHandle | null>(null);
@@ -165,6 +196,22 @@ export default function App() {
 
   const switcherOpenRef = useRef<boolean>(switcherOpen);
   switcherOpenRef.current = switcherOpen;
+
+  const searchOpenRef = useRef<boolean>(searchOpen);
+  searchOpenRef.current = searchOpen;
+
+  const searchViewingPageRef = useRef<boolean>(searchViewingPage);
+  searchViewingPageRef.current = searchViewingPage;
+
+  const searchQueryRef = useRef<string>(searchQuery);
+  searchQueryRef.current = searchQuery;
+
+  const pageMatchesRef = useRef<PageMatchesState | null>(pageMatches);
+  pageMatchesRef.current = pageMatches;
+
+  const searchCorpusRef = useRef<PageText[] | null>(null);
+  const searchLoadSeqRef = useRef(0);
+  const matchJumpSeqRef = useRef(0);
 
   const readSeqRef = useRef(0);
   const toastSeqRef = useRef(0);
@@ -274,6 +321,28 @@ export default function App() {
 
   const handleEditorChange = useCallback((path: string, text: string) => {
     autosaverRef.current!.change(path, text);
+
+    const corpus = searchCorpusRef.current;
+    if (corpus) {
+      const idx = corpus.findIndex((p) => p.path === path);
+      if (idx !== -1) {
+        corpus[idx] = { path, text };
+      }
+    }
+
+    const currentMatches = pageMatchesRef.current;
+    if (currentMatches && currentMatches.path === path) {
+      const nextMatches = findMatches(text, currentMatches.query);
+      const nextActive =
+        nextMatches.length === 0
+          ? 0
+          : Math.min(currentMatches.activeIndex, nextMatches.length - 1);
+      setPageMatches({
+        ...currentMatches,
+        matches: nextMatches,
+        activeIndex: nextActive,
+      });
+    }
   }, []);
 
   const flushBeforeAction = useCallback(async (): Promise<boolean> => {
@@ -301,6 +370,8 @@ export default function App() {
         initialPlace?: PagePlace | null;
         recordLastPage?: boolean;
         replaceHistory?: boolean;
+        fromSearch?: boolean;
+        searchMatch?: { query: string; matchIndex: number | null };
       },
     ) => {
       if (opts?.recordLastPage !== false) {
@@ -328,9 +399,35 @@ export default function App() {
           if (narrowRef.current) {
             if (opts?.replaceHistory) {
               window.history.replaceState({ pageOpen: true, path }, "");
+            } else if (opts?.fromSearch) {
+              window.history.pushState(
+                { pageOpen: true, fromSearch: true, path },
+                "",
+              );
             } else if (wasOnTree) {
               window.history.pushState({ pageOpen: true, path }, "");
             }
+          }
+
+          if (opts?.searchMatch) {
+            const matches = findMatches(text, opts.searchMatch.query);
+            if (matches.length > 0 && opts.searchMatch.matchIndex !== null) {
+              const activeIndex = Math.min(
+                Math.max(0, opts.searchMatch.matchIndex),
+                matches.length - 1,
+              );
+              setPageMatches({
+                path,
+                query: opts.searchMatch.query,
+                matches,
+                activeIndex,
+                jumpSeq: ++matchJumpSeqRef.current,
+              });
+            } else {
+              setPageMatches(null);
+            }
+          } else {
+            setPageMatches(null);
           }
 
           setTrashOpen(false);
@@ -355,6 +452,7 @@ export default function App() {
             setOpenPath(null);
             setPageContent(null);
             setPageInitialPlace(null);
+            setPageMatches(null);
             setPageError(null);
             updateDeviceState((s) => setDeviceLastPage(s, null));
             return;
@@ -363,6 +461,11 @@ export default function App() {
           if (narrowRef.current) {
             if (opts?.replaceHistory) {
               window.history.replaceState({ pageOpen: true, path }, "");
+            } else if (opts?.fromSearch) {
+              window.history.pushState(
+                { pageOpen: true, fromSearch: true, path },
+                "",
+              );
             } else if (wasOnTree) {
               window.history.pushState({ pageOpen: true, path }, "");
             }
@@ -371,12 +474,199 @@ export default function App() {
           setOpenPath(path);
           setPageContent(null);
           setPageInitialPlace(null);
+          setPageMatches(null);
           setPageError("Couldn't open this page.");
         }
       })();
     },
     [captureCurrentPlace, updateDeviceState],
   );
+
+  const openSearch = useCallback(
+    (initialQuery?: string, opts?: { replaceHistory?: boolean }) => {
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      setSwitcherOpen(false);
+
+      const nextQuery =
+        initialQuery !== undefined ? initialQuery : searchQueryRef.current;
+
+      if (narrowRef.current && !searchOpenRef.current) {
+        if (opts?.replaceHistory) {
+          window.history.replaceState({ searchOpen: true }, "");
+        } else {
+          window.history.pushState({ searchOpen: true }, "");
+        }
+      }
+
+      const wasOpen = searchOpenRef.current;
+      setSearchOpen(true);
+      setSearchViewingPage(false);
+      if (initialQuery !== undefined) {
+        setSearchQuery(initialQuery);
+      }
+      setSearchFocusTrigger((n) => n + 1);
+
+      if (wasOpen && searchCorpusRef.current) {
+        setSearchResults(
+          searchPages(searchCorpusRef.current, nextQuery).slice(
+            0,
+            MAX_SEARCH_PAGES,
+          ),
+        );
+        return;
+      }
+
+      const seq = ++searchLoadSeqRef.current;
+      setSearchLoading(true);
+      const paths = flattenTreePaths(treeRef.current);
+      const store = storeRef.current!;
+
+      (async () => {
+        const liveOpenPath = openPathRef.current;
+        const liveOpenText =
+          liveOpenPath !== null && !trashOpenRef.current
+            ? editorRef.current?.getText()
+            : null;
+
+        const loaded: PageText[] = [];
+        await Promise.all(
+          paths.map(async (path, idx) => {
+            try {
+              const text =
+                path === liveOpenPath &&
+                liveOpenText !== null &&
+                liveOpenText !== undefined
+                  ? liveOpenText
+                  : await store.read(path);
+              loaded[idx] = { path, text };
+            } catch {
+              // Skip unreadable or vanished pages
+            }
+          }),
+        );
+
+        if (searchLoadSeqRef.current !== seq || !searchOpenRef.current) return;
+        const corpus = loaded.filter(Boolean);
+        searchCorpusRef.current = corpus;
+        setSearchLoading(false);
+        setSearchResults(
+          searchPages(corpus, searchQueryRef.current).slice(
+            0,
+            MAX_SEARCH_PAGES,
+          ),
+        );
+      })();
+    },
+    [],
+  );
+
+  const closeSearch = useCallback(() => {
+    if (!searchOpenRef.current) return;
+    if (narrowRef.current && window.history.state?.searchOpen) {
+      window.history.back();
+      return;
+    }
+    searchLoadSeqRef.current++;
+    searchCorpusRef.current = null;
+    setSearchOpen(false);
+    setSearchViewingPage(false);
+    setSearchResults([]);
+    setSearchLoading(false);
+  }, []);
+
+  const handleSearchTextFromSwitcher = useCallback(
+    (query: string) => {
+      const fromNarrowSwitcher =
+        narrowRef.current && !!window.history.state?.switcherOpen;
+      openSearch(query, { replaceHistory: fromNarrowSwitcher });
+    },
+    [openSearch],
+  );
+
+  const handleOpenSearchResult = useCallback(
+    (path: string, matchIndex: number | null) => {
+      const query = searchQueryRef.current;
+      const fromNarrowSearch = narrowRef.current && searchOpenRef.current;
+
+      if (fromNarrowSearch) {
+        setSearchViewingPage(true);
+      }
+
+      // If this exact page is already open and visible, jump to match without reloading
+      if (
+        path === openPathRef.current &&
+        !trashOpenRef.current &&
+        !fromNarrowSearch
+      ) {
+        const currentText = editorRef.current?.getText() ?? "";
+        const matches = findMatches(currentText, query);
+        if (matches.length > 0 && matchIndex !== null) {
+          const activeIndex = Math.min(
+            Math.max(0, matchIndex),
+            matches.length - 1,
+          );
+          setPageMatches({
+            path,
+            query,
+            matches,
+            activeIndex,
+            jumpSeq: ++matchJumpSeqRef.current,
+          });
+        } else {
+          setPageMatches(null);
+        }
+        return;
+      }
+
+      openPage(path, {
+        fromSearch: fromNarrowSearch,
+        searchMatch: { query, matchIndex },
+      });
+    },
+    [openPage],
+  );
+
+  const handleNextMatch = useCallback(() => {
+    setPageMatches((prev) => {
+      if (!prev || prev.matches.length === 0) return prev;
+      return {
+        ...prev,
+        activeIndex: (prev.activeIndex + 1) % prev.matches.length,
+        jumpSeq: ++matchJumpSeqRef.current,
+      };
+    });
+  }, []);
+
+  const handlePrevMatch = useCallback(() => {
+    setPageMatches((prev) => {
+      if (!prev || prev.matches.length === 0) return prev;
+      return {
+        ...prev,
+        activeIndex:
+          (prev.activeIndex - 1 + prev.matches.length) % prev.matches.length,
+        jumpSeq: ++matchJumpSeqRef.current,
+      };
+    });
+  }, []);
+
+  const handleCloseMatches = useCallback(() => {
+    setPageMatches(null);
+  }, []);
+
+  // Debounced search recomputation (at most every 150ms) as user types
+  useEffect(() => {
+    if (!searchOpen) return;
+    const timer = setTimeout(() => {
+      const corpus = searchCorpusRef.current;
+      if (!corpus) return;
+      setSearchResults(
+        searchPages(corpus, searchQuery).slice(0, MAX_SEARCH_PAGES),
+      );
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchOpen, searchQuery]);
 
   const openSwitcher = useCallback(() => {
     setMenuState(null);
@@ -768,10 +1058,22 @@ export default function App() {
     }
   }, [captureCurrentPlace, updateDeviceState]);
 
-  // Global shortcuts: Ctrl+P (quick switcher), Alt+N (new top-level page), Alt+Shift+N (new sub-page)
+  // Global shortcuts: Ctrl+Shift+F (search), Ctrl+P (quick switcher), F3/Shift+F3 (matches), Alt+N / Alt+Shift+N
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (confirmStateRef.current !== null || movePathRef.current !== null) return;
+
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        (e.key.toLowerCase() === "f" || e.code === "KeyF")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        openSearch();
+        return;
+      }
 
       if (
         (e.ctrlKey || e.metaKey) &&
@@ -786,6 +1088,36 @@ export default function App() {
         } else {
           openSwitcher();
         }
+        return;
+      }
+
+      if (
+        e.key === "F3" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        pageMatchesRef.current !== null &&
+        pageMatchesRef.current.matches.length > 0
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.shiftKey) {
+          handlePrevMatch();
+        } else {
+          handleNextMatch();
+        }
+        return;
+      }
+
+      if (
+        e.key === "Escape" &&
+        pageMatchesRef.current !== null &&
+        !switcherOpenRef.current &&
+        document.activeElement?.closest(".cm-editor")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleCloseMatches();
         return;
       }
 
@@ -809,13 +1141,43 @@ export default function App() {
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [closeSwitcher, openSwitcher, startCreate]);
+  }, [
+    closeSwitcher,
+    handleCloseMatches,
+    handleNextMatch,
+    handlePrevMatch,
+    openSearch,
+    openSwitcher,
+    startCreate,
+  ]);
 
-  // Android back gesture / browser history back returns to tree on narrow layout
+  // Android back gesture / browser history back
   useEffect(() => {
     const onPopState = () => {
       if (switcherOpenRef.current) {
         setSwitcherOpen(false);
+        return;
+      }
+      if (searchOpenRef.current && searchViewingPageRef.current) {
+        captureCurrentPlace();
+        void autosaverRef.current!.flush();
+        readSeqRef.current++;
+        setSearchViewingPage(false);
+        setOpenPath(null);
+        setPageContent(null);
+        setPageInitialPlace(null);
+        setPageMatches(null);
+        setPageError(null);
+        updateDeviceState((s) => setDeviceLastPage(s, null));
+        return;
+      }
+      if (searchOpenRef.current && narrowRef.current) {
+        searchLoadSeqRef.current++;
+        searchCorpusRef.current = null;
+        setSearchOpen(false);
+        setSearchViewingPage(false);
+        setSearchResults([]);
+        setSearchLoading(false);
         return;
       }
       if (openPathRef.current !== null || trashOpenRef.current) {
@@ -826,6 +1188,7 @@ export default function App() {
         setOpenPath(null);
         setPageContent(null);
         setPageInitialPlace(null);
+        setPageMatches(null);
         setPageError(null);
         updateDeviceState((s) => setDeviceLastPage(s, null));
       }
@@ -1059,7 +1422,11 @@ export default function App() {
     setMenuState({ path, anchor: null });
   }, []);
 
-  const showTree = !narrow || (openPath === null && !trashOpen);
+  const showTree =
+    (!narrow && !searchOpen) ||
+    (narrow && openPath === null && !trashOpen && !searchOpen);
+  const showWideSearch = !narrow && searchOpen;
+  const showNarrowSearch = narrow && searchOpen && !searchViewingPage;
   const showTrash = trashOpen;
   const showPage = !trashOpen && (!narrow || openPath !== null);
 
@@ -1137,6 +1504,18 @@ export default function App() {
           onOpenTrash={openTrash}
         />
       )}
+      {showWideSearch && (
+        <SearchPanel
+          query={searchQuery}
+          results={searchResults}
+          loading={searchLoading}
+          narrow={false}
+          focusTrigger={searchFocusTrigger}
+          onQueryChange={setSearchQuery}
+          onOpenResult={handleOpenSearchResult}
+          onClose={closeSearch}
+        />
+      )}
       {showTrash && (
         <TrashView
           items={trashItems}
@@ -1166,11 +1545,29 @@ export default function App() {
           saveError={saveError}
           narrow={narrow}
           editorRef={editorRef}
+          matchHighlight={
+            pageMatches && pageMatches.path === openPath ? pageMatches : null
+          }
+          onPrevMatch={handlePrevMatch}
+          onNextMatch={handleNextMatch}
+          onCloseMatches={handleCloseMatches}
           onChange={handleEditorChange}
           onPlaceChange={handleEditorPlaceChange}
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
+        />
+      )}
+      {showNarrowSearch && (
+        <SearchPanel
+          query={searchQuery}
+          results={searchResults}
+          loading={searchLoading}
+          narrow={true}
+          focusTrigger={searchFocusTrigger}
+          onQueryChange={setSearchQuery}
+          onOpenResult={handleOpenSearchResult}
+          onClose={closeSearch}
         />
       )}
       {menuState && (
@@ -1230,6 +1627,7 @@ export default function App() {
           currentPath={trashOpen ? null : openPath}
           narrow={narrow}
           onSelect={handleSwitcherSelect}
+          onSearchText={handleSearchTextFromSwitcher}
           onClose={closeSwitcher}
         />
       )}

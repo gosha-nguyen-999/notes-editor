@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { breadcrumb } from "../core/tree-view";
 
 interface BreadcrumbProps {
@@ -7,6 +7,7 @@ interface BreadcrumbProps {
   onOpenPage: (path: string) => void;
   onBack?: () => void;
   onOpenMenu?: () => void;
+  rightSlot?: ReactNode;
 }
 
 export function Breadcrumb({
@@ -15,6 +16,7 @@ export function Breadcrumb({
   onOpenPage,
   onBack,
   onOpenMenu,
+  rightSlot,
 }: BreadcrumbProps) {
   const parts = breadcrumb(path);
   const [expanded, setExpanded] = useState(false);
@@ -81,6 +83,7 @@ export function Breadcrumb({
           })
         )}
       </nav>
+      {!narrow && rightSlot}
       {narrow && onOpenMenu && (
         <button
           type="button"
