@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Autosaver } from "../core/autosave";
+import {
+  type DeviceState,
+  DeviceStateStore,
+  emptyDeviceState,
+  forgetInside,
+  type PagePlace,
+  placeOf,
+  pruneToTree,
+  remapInside,
+  rememberPlace,
+  serializeDeviceState,
+  setExpanded as setDeviceExpanded,
+  setLastPage as setDeviceLastPage,
+} from "../core/device-state";
 import type { FileSystem } from "../core/fs";
 import {
   countSubPages,
@@ -12,7 +26,7 @@ import {
 import { PageError, PageStore, type TreeNode } from "../core/pages";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
-import { notesFileSystem, onAppClosing } from "../platform";
+import { deviceFileSystem, notesFileSystem, onAppClosing } from "../platform";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { EditorHandle } from "./Editor";
 import { MoveDialog } from "./MoveDialog";
@@ -26,8 +40,17 @@ import "./App.css";
 
 const NARROW_MEDIA = "(max-width: 699px)";
 const TOAST_DURATION_MS = 6000;
+const DEVICE_SAVE_DEBOUNCE_MS = 1000;
 const SAVE_ERROR_MESSAGE =
   "Couldn't save this page. Your text is kept and will be saved again.";
+
+function setsMatchArray(set: ReadonlySet<string>, arr: readonly string[]): boolean {
+  if (set.size !== arr.length) return false;
+  for (const item of arr) {
+    if (!set.has(item)) return false;
+  }
+  return true;
+}
 
 function pageTitleFromPath(path: string): string {
   const idx = path.lastIndexOf("/");
@@ -76,12 +99,20 @@ export default function App() {
     trashRef.current = new Trash(fsRef.current);
   }
 
+  const deviceStoreRef = useRef<DeviceStateStore | null>(null);
+  if (!deviceStoreRef.current) {
+    deviceStoreRef.current = new DeviceStateStore(deviceFileSystem());
+  }
+
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [pageContent, setPageContent] = useState<string | null>(null);
+  const [pageInitialPlace, setPageInitialPlace] = useState<PagePlace | null>(
+    null,
+  );
   const [loadVersion, setLoadVersion] = useState(0);
   const [pageError, setPageError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -133,6 +164,12 @@ export default function App() {
   const readSeqRef = useRef(0);
   const toastSeqRef = useRef(0);
 
+  const deviceStateRef = useRef<DeviceState>(emptyDeviceState());
+  const deviceLoadedRef = useRef(false);
+  const deviceDirtyRef = useRef(false);
+  const deviceSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deviceSavingRef = useRef<Promise<void> | null>(null);
+
   const autosaverRef = useRef<Autosaver | null>(null);
   if (!autosaverRef.current) {
     autosaverRef.current = new Autosaver({
@@ -165,6 +202,71 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const flushDeviceState = useCallback(async (): Promise<void> => {
+    if (deviceSaveTimerRef.current !== null) {
+      clearTimeout(deviceSaveTimerRef.current);
+      deviceSaveTimerRef.current = null;
+    }
+    if (!deviceLoadedRef.current) return;
+
+    while (deviceSavingRef.current !== null) {
+      await deviceSavingRef.current;
+    }
+
+    while (deviceDirtyRef.current) {
+      const snapshot = deviceStateRef.current;
+      deviceDirtyRef.current = false;
+      const run = deviceStoreRef
+        .current!.save(snapshot)
+        .catch(() => {
+          // Convenience data: ignore save failures silently
+        })
+        .finally(() => {
+          if (deviceSavingRef.current === run) {
+            deviceSavingRef.current = null;
+          }
+        });
+      deviceSavingRef.current = run;
+      await run;
+    }
+  }, []);
+
+  const scheduleDeviceSave = useCallback(() => {
+    if (!deviceLoadedRef.current) return;
+    deviceDirtyRef.current = true;
+    if (deviceSaveTimerRef.current !== null) {
+      clearTimeout(deviceSaveTimerRef.current);
+    }
+    deviceSaveTimerRef.current = setTimeout(() => {
+      deviceSaveTimerRef.current = null;
+      void flushDeviceState();
+    }, DEVICE_SAVE_DEBOUNCE_MS);
+  }, [flushDeviceState]);
+
+  const updateDeviceState = useCallback(
+    (updater: (s: DeviceState) => DeviceState) => {
+      if (!deviceLoadedRef.current) return;
+      deviceStateRef.current = updater(deviceStateRef.current);
+      scheduleDeviceSave();
+    },
+    [scheduleDeviceSave],
+  );
+
+  const captureCurrentPlace = useCallback(() => {
+    const currentOpen = openPathRef.current;
+    if (currentOpen === null || trashOpenRef.current) return;
+    const place = editorRef.current?.getPlace();
+    if (!place) return;
+    updateDeviceState((s) => rememberPlace(s, currentOpen, place));
+  }, [updateDeviceState]);
+
+  const handleEditorPlaceChange = useCallback(
+    (path: string, place: PagePlace) => {
+      updateDeviceState((s) => rememberPlace(s, path, place));
+    },
+    [updateDeviceState],
+  );
+
   const handleEditorChange = useCallback((path: string, text: string) => {
     autosaverRef.current!.change(path, text);
   }, []);
@@ -187,52 +289,74 @@ export default function App() {
     }
   }, []);
 
-  const openPage = useCallback((path: string) => {
-    const seq = ++readSeqRef.current;
-    const wasOnTree = openPathRef.current === null && !trashOpenRef.current;
-
-    setSelectedPath(path);
-    setExpanded((prev) => expandTo(path, prev));
-
-    (async () => {
-      await autosaverRef.current!.flush();
-      if (readSeqRef.current !== seq) return;
-
-      try {
-        const text = await storeRef.current!.read(path);
-        if (readSeqRef.current !== seq) return;
-
-        if (narrowRef.current && wasOnTree) {
-          window.history.pushState({ pageOpen: true, path }, "");
-        }
-
-        setTrashOpen(false);
-        setOpenPath(path);
-        setPageError(null);
-        setPageContent(text);
-        setLoadVersion((v) => v + 1);
-      } catch (err: unknown) {
-        if (readSeqRef.current !== seq) return;
-        if (err instanceof PageError && err.code === "not-found") {
-          setTrashOpen(false);
-          setOpenPath(null);
-          setPageContent(null);
-          setPageError(null);
-          return;
-        }
-        console.error("Failed to open page:", err);
-        if (narrowRef.current && wasOnTree) {
-          window.history.pushState({ pageOpen: true, path }, "");
-        }
-        setTrashOpen(false);
-        setOpenPath(path);
-        setPageContent(null);
-        setPageError("Couldn't open this page.");
+  const openPage = useCallback(
+    (
+      path: string,
+      opts?: { initialPlace?: PagePlace | null; recordLastPage?: boolean },
+    ) => {
+      if (opts?.recordLastPage !== false) {
+        captureCurrentPlace();
       }
-    })();
-  }, []);
+
+      const seq = ++readSeqRef.current;
+      const wasOnTree = openPathRef.current === null && !trashOpenRef.current;
+      const place =
+        opts?.initialPlace !== undefined
+          ? opts.initialPlace
+          : placeOf(deviceStateRef.current, path);
+
+      setSelectedPath(path);
+      setExpanded((prev) => expandTo(path, prev));
+
+      (async () => {
+        await autosaverRef.current!.flush();
+        if (readSeqRef.current !== seq) return;
+
+        try {
+          const text = await storeRef.current!.read(path);
+          if (readSeqRef.current !== seq) return;
+
+          if (narrowRef.current && wasOnTree) {
+            window.history.pushState({ pageOpen: true, path }, "");
+          }
+
+          setTrashOpen(false);
+          setOpenPath(path);
+          setPageError(null);
+          setPageContent(text);
+          setPageInitialPlace(place);
+          setLoadVersion((v) => v + 1);
+          if (opts?.recordLastPage !== false) {
+            updateDeviceState((s) => setDeviceLastPage(s, path));
+          }
+        } catch (err: unknown) {
+          if (readSeqRef.current !== seq) return;
+          if (err instanceof PageError && err.code === "not-found") {
+            setTrashOpen(false);
+            setOpenPath(null);
+            setPageContent(null);
+            setPageInitialPlace(null);
+            setPageError(null);
+            updateDeviceState((s) => setDeviceLastPage(s, null));
+            return;
+          }
+          console.error("Failed to open page:", err);
+          if (narrowRef.current && wasOnTree) {
+            window.history.pushState({ pageOpen: true, path }, "");
+          }
+          setTrashOpen(false);
+          setOpenPath(path);
+          setPageContent(null);
+          setPageInitialPlace(null);
+          setPageError("Couldn't open this page.");
+        }
+      })();
+    },
+    [captureCurrentPlace, updateDeviceState],
+  );
 
   const openTrash = useCallback(() => {
+    captureCurrentPlace();
     setMenuState(null);
     setNameEdit(null);
     setNameError(null);
@@ -261,7 +385,7 @@ export default function App() {
         setTrashError(pageErrorMessage(err));
       }
     })();
-  }, []);
+  }, [captureCurrentPlace]);
 
   const startCreate = useCallback((parent: string) => {
     setMenuState(null);
@@ -310,6 +434,7 @@ export default function App() {
         }
 
         const store = storeRef.current!;
+        captureCurrentPlace();
         const newPath = await store.move(moving, newParent);
         const nextTree = await store.listTree();
         setTree(nextTree);
@@ -323,6 +448,7 @@ export default function App() {
         setOpenPath((prev) =>
           prev === null ? null : remapPath(prev, moving, newPath),
         );
+        updateDeviceState((s) => remapInside(s, moving, newPath));
         setMovePath(null);
         setMoveError(null);
       } catch (err: unknown) {
@@ -331,7 +457,7 @@ export default function App() {
         setMoveBusy(false);
       }
     },
-    [flushBeforeAction],
+    [captureCurrentPlace, flushBeforeAction, updateDeviceState],
   );
 
   const handleCancelMove = useCallback(() => {
@@ -359,6 +485,7 @@ export default function App() {
       setSelectedPath((prev) =>
         prev !== null && isSameOrInside(prev, path) ? null : prev,
       );
+      updateDeviceState((s) => forgetInside(s, path));
 
       if (
         openPathRef.current !== null &&
@@ -367,6 +494,7 @@ export default function App() {
         readSeqRef.current++;
         setOpenPath(null);
         setPageContent(null);
+        setPageInitialPlace(null);
         setPageError(null);
         if (narrowRef.current && window.history.state?.pageOpen) {
           window.history.back();
@@ -381,7 +509,7 @@ export default function App() {
 
       return true;
     },
-    [flushBeforeAction],
+    [flushBeforeAction, updateDeviceState],
   );
 
   const startDelete = useCallback(
@@ -478,6 +606,7 @@ export default function App() {
           setNameError(null);
           openPage(newPath);
         } else {
+          captureCurrentPlace();
           const newPath = await store.rename(edit.path, rawValue);
           const nextTree = await store.listTree();
           setTree(nextTree);
@@ -489,6 +618,7 @@ export default function App() {
           setOpenPath((prev) =>
             prev === null ? null : remapPath(prev, edit.path, newPath),
           );
+          updateDeviceState((s) => remapInside(s, edit.path, newPath));
           setNameEdit(null);
           setNameError(null);
         }
@@ -498,7 +628,7 @@ export default function App() {
         setNameBusy(false);
       }
     },
-    [flushBeforeAction, openPage],
+    [captureCurrentPlace, flushBeforeAction, openPage, updateDeviceState],
   );
 
   const handleCancelNameEdit = useCallback(() => {
@@ -571,6 +701,7 @@ export default function App() {
   }, []);
 
   const handleBack = useCallback(() => {
+    captureCurrentPlace();
     void autosaverRef.current!.flush();
     if (window.history.state?.pageOpen) {
       window.history.back();
@@ -579,9 +710,11 @@ export default function App() {
       setTrashOpen(false);
       setOpenPath(null);
       setPageContent(null);
+      setPageInitialPlace(null);
       setPageError(null);
+      updateDeviceState((s) => setDeviceLastPage(s, null));
     }
-  }, []);
+  }, [captureCurrentPlace, updateDeviceState]);
 
   // Global shortcuts: Alt+N (new top-level page), Alt+Shift+N (new sub-page of open page)
   useEffect(() => {
@@ -611,27 +744,40 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       if (openPathRef.current !== null || trashOpenRef.current) {
+        captureCurrentPlace();
         void autosaverRef.current!.flush();
         readSeqRef.current++;
         setTrashOpen(false);
         setOpenPath(null);
         setPageContent(null);
+        setPageInitialPlace(null);
         setPageError(null);
+        updateDeviceState((s) => setDeviceLastPage(s, null));
       }
     };
 
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  }, [captureCurrentPlace, updateDeviceState]);
 
-  // Flush on window blur, page hidden (Android app switch), and desktop window close
+  // Keep device state expanded list in sync with UI expanded set
+  useEffect(() => {
+    if (!deviceLoadedRef.current) return;
+    if (setsMatchArray(expanded, deviceStateRef.current.expanded)) return;
+    updateDeviceState((s) => setDeviceExpanded(s, expanded));
+  }, [expanded, updateDeviceState]);
+
+  // Flush autosave and device state on blur, page hidden (Android app switch), and desktop window close
   useEffect(() => {
     const onBlur = () => {
+      captureCurrentPlace();
       void autosaverRef.current!.flush();
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
+        captureCurrentPlace();
         void autosaverRef.current!.flush();
+        void flushDeviceState();
       }
     };
 
@@ -641,7 +787,9 @@ export default function App() {
     let disposed = false;
     let unlistenClose: (() => void) | null = null;
     void onAppClosing(async () => {
+      captureCurrentPlace();
       await autosaverRef.current!.flush();
+      await flushDeviceState();
     }).then((fn) => {
       if (disposed) {
         fn();
@@ -655,20 +803,30 @@ export default function App() {
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unlistenClose?.();
+      if (deviceSaveTimerRef.current !== null) {
+        clearTimeout(deviceSaveTimerRef.current);
+        deviceSaveTimerRef.current = null;
+      }
     };
-  }, []);
+  }, [captureCurrentPlace, flushDeviceState]);
 
-  // Initial load: fixMissingPages(), listTree(), then purgeExpired() & list trash
+  // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device state
   useEffect(() => {
     let cancelled = false;
     const store = storeRef.current!;
     const trash = trashRef.current!;
+    const deviceStore = deviceStoreRef.current!;
 
     (async () => {
+      const loadedStatePromise = deviceStore.load();
+
+      let nextTree: TreeNode[] = [];
+      let treeLoaded = false;
       try {
         await store.fixMissingPages();
-        const nextTree = await store.listTree();
+        nextTree = await store.listTree();
         if (cancelled) return;
+        treeLoaded = true;
         setTree(nextTree);
         setTreeError(null);
       } catch (err: unknown) {
@@ -692,12 +850,34 @@ export default function App() {
       } catch {
         // Non-fatal on startup
       }
+
+      const loadedState = await loadedStatePromise;
+      if (cancelled) return;
+
+      const pruned = treeLoaded
+        ? pruneToTree(loadedState, nextTree)
+        : loadedState;
+      deviceStateRef.current = pruned;
+      deviceLoadedRef.current = true;
+
+      if (treeLoaded) {
+        setExpanded(new Set(pruned.expanded));
+        if (pruned.lastPage !== null) {
+          openPage(pruned.lastPage, {
+            initialPlace: placeOf(pruned, pruned.lastPage),
+            recordLastPage: false,
+          });
+        }
+        if (serializeDeviceState(pruned) !== serializeDeviceState(loadedState)) {
+          scheduleDeviceSave();
+        }
+      }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [openPage, scheduleDeviceSave]);
 
   // Reload tree, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
@@ -723,7 +903,9 @@ export default function App() {
             readSeqRef.current++;
             setOpenPath(null);
             setPageContent(null);
+            setPageInitialPlace(null);
             setPageError(null);
+            updateDeviceState((s) => setDeviceLastPage(s, null));
             return;
           }
 
@@ -747,7 +929,9 @@ export default function App() {
             if (err instanceof PageError && err.code === "not-found") {
               setOpenPath(null);
               setPageContent(null);
+              setPageInitialPlace(null);
               setPageError(null);
+              updateDeviceState((s) => setDeviceLastPage(s, null));
               return;
             }
             console.error("Failed to reload open page on focus:", err);
@@ -762,7 +946,7 @@ export default function App() {
 
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [refreshTrashList]);
+  }, [refreshTrashList, updateDeviceState]);
 
   const handleToggleExpand = useCallback((path: string) => {
     setExpanded((prev) => {
@@ -900,12 +1084,14 @@ export default function App() {
         <PageView
           openPath={openPath}
           content={pageContent}
+          initialPlace={pageInitialPlace}
           loadVersion={loadVersion}
           error={pageError}
           saveError={saveError}
           narrow={narrow}
           editorRef={editorRef}
           onChange={handleEditorChange}
+          onPlaceChange={handleEditorPlaceChange}
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
