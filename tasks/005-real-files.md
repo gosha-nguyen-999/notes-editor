@@ -75,7 +75,7 @@ Keep the main screen. Under "Notes Editor", add one line: the number of pages in
 ## Done when
 - [x] `npm run test:rust` passes on Windows (including the long-path test).
 - [x] `npm test` and `npm run typecheck` pass.
-- [ ] Screenshots in `tasks/screenshots/005/`: Windows `2 pages` (done), Android `0 pages` (Pending: user will install on the phone).
+- [x] Screenshots in `tasks/screenshots/005/`: Windows `2 pages`, Android `0 pages`.
 - [x] An aarch64 debug APK builds. Give its path in the pull request; don't commit it.
 - [x] No new dependencies (npm or crates).
 - [x] Pull request opened with the description from `AGENTS.md`.
