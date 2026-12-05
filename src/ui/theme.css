@@ -1,0 +1,60 @@
+/* Shared style file. Written by Claude; the implementer uses these variables
+   and doesn't add new colours, fonts or sizes without asking. Light mode only. */
+
+:root {
+  color-scheme: light;
+
+  /* Font */
+  --font-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, "Roboto Mono", monospace;
+  --text-size: 15px;
+  --text-size-small: 13px;
+  --line-height: 1.5;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  /* Colours */
+  --bg: #ffffff;
+  --bg-sidebar: #f7f7f5;
+  --bg-hover: #ebebea;
+  --bg-selected: #e1e8f5;
+  --text: #1f2328;
+  --text-muted: #6b6f76;
+  --border: #e3e3e1;
+  --accent: #2f6fdb;
+  --error: #c62828;
+
+  /* Sizes */
+  --sidebar-width: 260px;
+  --row-height: 28px;          /* tree rows on Windows */
+  --row-height-touch: 44px;    /* tree rows in the narrow (phone) layout */
+  --indent: 16px;              /* per tree level */
+  --radius: 4px;
+
+  /* Layout switch: below this width the app uses the one-screen-at-a-time (phone) layout. */
+  /* CSS can't use variables in media queries, so the value is written in the rule: 700px. */
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-size);
+  line-height: var(--line-height);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
