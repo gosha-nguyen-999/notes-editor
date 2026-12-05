@@ -30,6 +30,10 @@ impl NotesFs {
         }
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn list(&self, path: &str) -> Result<Vec<DirEntry>, String> {
         let full = self.resolve(path, true)?;
         let read_dir = match fs::read_dir(&full) {
@@ -242,7 +246,7 @@ fn normalize_root(root: PathBuf) -> PathBuf {
 }
 
 #[cfg(windows)]
-fn to_platform_path(path: &Path) -> PathBuf {
+pub(crate) fn to_platform_path(path: &Path) -> PathBuf {
     let s = path.as_os_str().to_string_lossy();
     if s.starts_with(r"\\?\") || s.starts_with(r"\\.\") {
         return path.to_path_buf();
@@ -254,8 +258,22 @@ fn to_platform_path(path: &Path) -> PathBuf {
 }
 
 #[cfg(not(windows))]
-fn to_platform_path(path: &Path) -> PathBuf {
+pub(crate) fn to_platform_path(path: &Path) -> PathBuf {
     path.to_path_buf()
+}
+
+pub(crate) fn display_path(path: &Path) -> String {
+    let s = path.as_os_str().to_string_lossy();
+    if let Some(rest) = s
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| s.strip_prefix(r"\\?\unc\"))
+    {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        return rest.to_string();
+    }
+    s.into_owned()
 }
 
 #[cfg(test)]

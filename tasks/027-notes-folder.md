@@ -1,6 +1,6 @@
 # Task 027: Windows: choose the notes folder; long-path warning
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -64,7 +64,7 @@ export function displayRoot(root: string): string;
 - Watching the folder for changes while the app is focused (outside edits are picked up on focus, as now), multiple notes folders, GitHub setup (task 029).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/027/` and the checks described in the pull request.
-- [ ] No new dependencies except `tauri-plugin-dialog`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/027/` and the checks described in the pull request.
+- [x] No new dependencies except `tauri-plugin-dialog`.
+- [x] Pull request opened with the description from `AGENTS.md`.
