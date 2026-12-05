@@ -167,6 +167,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
   - A coding agent on the PC (Claude Code, Antigravity) clones the notes repo and pushes. An assistant elsewhere (phone, web) connects to GitHub with its own token, limited to the notes repo and read-only unless editing is wanted.
   - `NOTES-FORMAT.md` in the notes repo (and in the template repo) tells agents the rules: `X.md` plus `X/` for child pages, name rules, `<details>` toggles, checkboxes, don't touch `.notes-editor/` or `.trash/`, quick notes go to `Inbox.md`.
   - **Clear warning to the user**, in the README's agent section and in the template repo's README, before any setup steps: giving an agent access sends your note contents to that AI provider. Use a separate token per agent so each can be revoked on its own, start read-only, and keep passwords and other secrets out of notes.
+- **Google sign-in and Google Drive** (planned after v1): "Continue with Google" on first launch, with a hidden app folder (`drive.appdata`) holding the device list and repo choice; the sync setup triggers when a second device signs in (the first device uploads first). Drive becomes a second sync provider, the easy default for non-developers; GitHub stays the advanced option. Needs a Google Cloud project, consent screen, leaving Testing mode (sign-ins expire after 7 days otherwise), a privacy page, and a mini stage 0 on Android (community `tauri-plugin-google-auth`, and file visibility across devices with `drive.file`). Drive limits to design for: no all-or-nothing moves (needs a move journal), no "save only if unchanged" (check versions before and after), duplicate names, per-file history only. GitHub sign-in without tokens (GitHub App, device flow) also comes here.
 - **Notion importer** for everyone, replacing the private migration script. Comes after image support, so images are imported too. Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
 - **Instant capture on Android:** a Quick Settings tile or home-screen widget that opens straight into a capture box, writing to the same Inbox page.
 - Settings screen for shortcuts and for the other repo settings (notes folder, indent size, capture folder). In v1 these are set on the setup screen or in the settings file.
@@ -215,6 +216,8 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Interface: React with TypeScript.** Chosen because an AI writes most of the code, and React is what models write most reliably (Svelte 5's syntax change trips them up). Its extra ~45 KB doesn't matter for an app loaded from disk.
 - **Language:** TypeScript for the interface, sync and merge (so the web version reuses it). Rust only for the thin native layer: files, token storage, long paths. Sync runs only while the app is open (see Sync).
 - **Interface workflow:** Claude writes each screen's spec in its task file (rough layout sketch, behaviour, keys), plus one shared style file (font, spacing, colours, light mode). The implementer builds it and checks it with screenshots; the user reviews the look; Claude reviews the code, in depth only for sync, conflicts and storage.
+- **Storage provider and sign-in (v1): GitHub**, with a token and a guided setup screen (pre-filled token link, one token per device created on that device, saved in a password manager). Get the whole flow right on GitHub first.
+- **Provider-agnostic sync engine:** change detection, merge and conflict handling are separate from where files live, so Google Drive can be added later as a second provider without a rewrite, and users can switch between them.
 - **Android notes folder:** the app's private storage.
 - **Development on Windows:** Claude Code in PowerShell, Windows git only, `.gitattributes` for line endings.
 - **Plan and code:** this repo, cloned at `C:\Claude\notes-editor`. Private for now; made public once there is something to show, after checking `docs/`.
@@ -227,7 +230,6 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Open
 | Question | Options | Recommendation |
 |---|---|---|
-| Sign-in and storage provider | v1: GitHub token with a guide (pre-filled token link, one token per device, password manager), or GitHub App sign-in (device flow, limited to the notes repo). Later: Google Drive with Google login as the default for non-developers. | v1 GitHub token + guide; sync engine provider-agnostic; V2 Google Drive default for new users, then GitHub sign-in. Waiting on the user. |
 
 ## 4. Stages
 0. **Gate test (PASSED 5 Dec 2026, Tauri confirmed):** a throwaway one-screen Tauri app with CodeMirror, run on my phone and PC, before any real work. Needs the Windows **and** Android tools installed first (Node.js, Rust, VS Build Tools, Android Studio with SDK and NDK). We continue with Tauri only if it passes:
@@ -265,6 +267,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (provider): v1 uses GitHub (token + guided setup); the sync engine is provider-agnostic. Google sign-in, the second-device trigger and Google Drive as a second provider go to V2 after research on Drive limits. Real Notion export scanned: 201 pages, 6 levels, 13.9 MB (97% images), 2,011 checkboxes, toggles lost in the Markdown export.
 - 5 Dec 2026 (small items): agreed local builds, unsigned installer + APK, web limits in the README, tree keyboard navigation, Ctrl+/ cheat sheet, no date format setting, no tracking, English-only interface, encryption out of scope. Sign-in and storage provider (GitHub token vs GitHub sign-in vs Google Drive) still open.
 - 5 Dec 2026 (stage 0, phone): checks 1, 3, 4, 5, 6, 7, 9 and 10 passed on Android (Gboard Vietnamese, no lag on 500 lines, toolbar above the keyboard, token survives restart, GitHub write finishes after leaving the app, reminder notification). With the Windows results, the gate passes: Tauri 2 + CodeMirror 6 confirmed. Task 001 done.
 - 5 Dec 2026 (agents): agent access through the notes repo (coding agents, assistants with their own token, `NOTES-FORMAT.md`) goes to V2 with a clear privacy warning. A built-in MCP agent tool goes on the Wishlist.
