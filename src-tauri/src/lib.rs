@@ -3,6 +3,7 @@ pub mod notes_fs;
 use notes_fs::{DirEntry, EntryKind, NotesFs};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
 pub struct FsRoots {
@@ -134,9 +135,15 @@ async fn open_external(app: AppHandle, href: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
+    app.clipboard().read_text().map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let base = app.path().app_data_dir()?;
@@ -151,6 +158,7 @@ pub fn run() {
             fs_rename,
             fs_remove,
             open_external,
+            read_clipboard_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
