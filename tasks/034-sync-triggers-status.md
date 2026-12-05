@@ -59,6 +59,7 @@ export class SyncScheduler {
   - an `auth` error sets `scheduler.paused = true` until the token is updated;
   - `offline` sets `online = false`;
   - other errors set `lastError` until the next successful sync.
+- **First sync into an empty repo** (found in task 032): `runSync` sends the first file with `createFirstFile`, then starts again and finds it `same`, so `uploaded` is empty and the toast says "Nothing to sync". Fix this in `src/core/sync-run.ts`: add that path to `uploaded` in the final result, and make the result's `message` the first-file message when no later commit was made. Add a test in a new `tests/sync-run-first.test.ts`.
 - **Pending count**: the number of synced files that differ from the base. Keep a set of paths saved since the last sync, seeded at start-up by comparing `scanLocal` with the base. Clear each path when a sync uploads it.
 - **Status**:
   - a small item at the bottom of the sidebar, next to Trash: a dot and `statusLabel` (green synced, blue syncing, grey offline or pending, amber conflicts, red error); on the phone, in the side menu header;
