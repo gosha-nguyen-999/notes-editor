@@ -14,11 +14,19 @@ import {
   keymap,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { foldedRanges } from "@codemirror/language";
 import { markdownExtension, markdownStylePlugin } from "../editor/md-style";
 import { listEditingExtension } from "../editor/list-keymap";
 import { checkboxExtension } from "../editor/checkboxes";
 import { formatShortcutsExtension } from "../editor/format-keymap";
+import {
+  buildFoldEffects,
+  foldingExtension,
+  getFoldKeys,
+  unfoldEffectsForRange,
+} from "../editor/folding-extension";
 import type { PagePlace } from "../core/device-state";
+import type { FoldKey } from "../core/fold-state";
 import type { Range } from "../core/search";
 
 const externalSync = Annotation.define<boolean>();
@@ -79,6 +87,8 @@ interface EditorProps {
   initialText: string;
   /** Cursor offset and scroll position to restore when this page loads. */
   initialPlace?: PagePlace | null;
+  /** Saved fold keys to restore when this page loads (before cursor/scroll). */
+  initialFolds?: readonly FoldKey[];
   /** Monotonic load token so opening or reloading a page resets EditorState. */
   loadVersion: number;
   /** Active search matches on this page, if opened from search. */
@@ -87,6 +97,8 @@ interface EditorProps {
   onChange: (path: string, text: string) => void;
   /** Called when the user moves the cursor or scrolls. */
   onPlaceChange?: (path: string, place: PagePlace) => void;
+  /** Called when folded ranges change. */
+  onFoldsChange?: (path: string, keys: FoldKey[]) => void;
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
@@ -94,10 +106,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     pagePath,
     initialText,
     initialPlace,
+    initialFolds,
     loadVersion,
     matchHighlight,
     onChange,
     onPlaceChange,
+    onFoldsChange,
   },
   ref,
 ) {
@@ -106,6 +120,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const pagePathRef = useRef<string>(pagePath);
   const onChangeRef = useRef(onChange);
   const onPlaceChangeRef = useRef(onPlaceChange);
+  const onFoldsChangeRef = useRef(onFoldsChange);
   const restoringRef = useRef(false);
   const restoreSeqRef = useRef(0);
   const lastJumpSeqRef = useRef<number>(-1);
@@ -113,6 +128,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   pagePathRef.current = pagePath;
   onChangeRef.current = onChange;
   onPlaceChangeRef.current = onPlaceChange;
+  onFoldsChangeRef.current = onFoldsChange;
 
   const createState = (doc: string, place: PagePlace | null | undefined) => {
     const anchor = Math.min(
@@ -131,6 +147,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         markdownExtension(),
         markdownStylePlugin(),
         checkboxExtension(),
+        foldingExtension(),
         EditorView.lineWrapping,
         matchHighlightField,
         EditorView.updateListener.of((update) => {
@@ -152,6 +169,19 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
               cursor: update.state.selection.main.head,
               scrollTop: update.view.scrollDOM.scrollTop,
             });
+          }
+          const foldsChanged =
+            foldedRanges(update.state) !== foldedRanges(update.startState);
+          if (
+            !isExternal &&
+            !restoringRef.current &&
+            (foldsChanged ||
+              (update.docChanged && foldedRanges(update.state).size > 0))
+          ) {
+            onFoldsChangeRef.current?.(
+              pagePathRef.current,
+              getFoldKeys(update.state),
+            );
           }
         }),
       ],
@@ -183,9 +213,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     const docLen = view.state.doc.length;
 
     if (shouldJump && active && active.from >= 0 && active.to <= docLen) {
+      const unfoldEffects = unfoldEffectsForRange(
+        view.state,
+        active.from,
+        active.to,
+      );
       view.dispatch({
         selection: EditorSelection.range(active.from, active.to),
         effects: [
+          ...unfoldEffects,
           setMatchHighlights.of({ matches, activeIndex }),
           EditorView.scrollIntoView(
             EditorSelection.range(active.from, active.to),
@@ -216,18 +252,29 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     }
   };
 
+  const applyInitialFolds = (
+    view: EditorView,
+    doc: string,
+    folds: readonly FoldKey[] | undefined,
+  ) => {
+    if (!folds || folds.length === 0) return;
+    const effects = buildFoldEffects(doc, folds);
+    if (effects.length === 0) return;
+    view.dispatch({
+      effects,
+      annotations: externalSync.of(true),
+    });
+  };
+
   const focusAndRestoreScroll = (
     view: EditorView,
+    doc: string,
+    folds: readonly FoldKey[] | undefined,
     place: PagePlace | null | undefined,
     hl: EditorMatchHighlight | null | undefined,
   ) => {
     if (!isAndroid()) {
       view.focus();
-    }
-
-    if (hl && hl.matches.length > 0 && hl.activeIndex >= 0) {
-      applyMatchHighlight(view, hl, true);
-      return;
     }
 
     const targetScroll =
@@ -237,15 +284,27 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     const seq = ++restoreSeqRef.current;
     restoringRef.current = true;
 
-    view.scrollDOM.scrollTop = targetScroll;
-    requestAnimationFrame(() => {
-      if (viewRef.current !== view || restoreSeqRef.current !== seq) return;
+    const applyAndRestore = () => {
+      applyInitialFolds(view, doc, folds);
+      if (hl && hl.matches.length > 0 && hl.activeIndex >= 0) {
+        restoringRef.current = false;
+        applyMatchHighlight(view, hl, true);
+        return;
+      }
       view.scrollDOM.scrollTop = targetScroll;
       requestAnimationFrame(() => {
         if (viewRef.current !== view || restoreSeqRef.current !== seq) return;
         view.scrollDOM.scrollTop = targetScroll;
         restoringRef.current = false;
       });
+    };
+
+    // Wait one animation frame so CodeMirror measures styled heading heights
+    // before folding them (otherwise folded headings keep defaultLineHeight
+    // and shift subsequent gutter arrows upward).
+    requestAnimationFrame(() => {
+      if (viewRef.current !== view || restoreSeqRef.current !== seq) return;
+      applyAndRestore();
     });
   };
 
@@ -268,6 +327,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         if (!view) return;
         const current = view.state.doc.toString();
         if (current === nextText) return;
+        const prevFoldKeys = getFoldKeys(view.state);
         const prevPos = view.state.selection.main.head;
         const nextPos = Math.min(prevPos, nextText.length);
         view.dispatch({
@@ -275,6 +335,23 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           selection: { anchor: nextPos },
           annotations: externalSync.of(true),
         });
+        if (prevFoldKeys.length > 0) {
+          requestAnimationFrame(() => {
+            if (viewRef.current !== view) return;
+            const currentDoc = view.state.doc.toString();
+            const effects = buildFoldEffects(currentDoc, prevFoldKeys);
+            if (effects.length > 0) {
+              view.dispatch({
+                effects,
+                annotations: externalSync.of(true),
+              });
+            }
+            onFoldsChangeRef.current?.(
+              pagePathRef.current,
+              getFoldKeys(view.state),
+            );
+          });
+        }
       },
     }),
     [],
@@ -300,7 +377,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     };
     view.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
 
-    focusAndRestoreScroll(view, initialPlace, matchHighlight);
+    focusAndRestoreScroll(
+      view,
+      initialText,
+      initialFolds,
+      initialPlace,
+      matchHighlight,
+    );
 
     return () => {
       restoreSeqRef.current++;
@@ -321,7 +404,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     const view = viewRef.current;
     if (!view) return;
     view.setState(createState(initialText, initialPlace));
-    focusAndRestoreScroll(view, initialPlace, matchHighlight);
+    focusAndRestoreScroll(
+      view,
+      initialText,
+      initialFolds,
+      initialPlace,
+      matchHighlight,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadVersion]);
 
