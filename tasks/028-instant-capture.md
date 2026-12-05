@@ -1,6 +1,6 @@
 # Task 028: Instant capture (Windows)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
