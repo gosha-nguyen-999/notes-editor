@@ -40,11 +40,11 @@ export class PageError extends Error {
   }
 }
 
-function joinPath(parent: string, name: string): string {
+export function joinPath(parent: string, name: string): string {
   return parent === "" ? name : `${parent}/${name}`;
 }
 
-function splitPath(path: string): { parent: string; name: string } {
+export function splitPath(path: string): { parent: string; name: string } {
   const idx = path.lastIndexOf("/");
   if (idx === -1) {
     return { parent: "", name: path };
@@ -52,8 +52,43 @@ function splitPath(path: string): { parent: string; name: string } {
   return { parent: path.slice(0, idx), name: path.slice(idx + 1) };
 }
 
-function mdPath(pagePath: string): string {
+export function mdPath(pagePath: string): string {
   return `${pagePath}.md`;
+}
+
+export async function listSiblingNames(
+  fs: FileSystem,
+  parent: string,
+): Promise<string[]> {
+  const entries = await fs.list(parent);
+  const names = new Set<string>();
+
+  for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
+    if (entry.kind === "file") {
+      if (entry.name.endsWith(".md")) {
+        names.add(entry.name.slice(0, -3));
+      }
+    } else {
+      names.add(entry.name);
+    }
+  }
+
+  return [...names];
+}
+
+export async function tidyParentFolder(
+  fs: FileSystem,
+  parent: string,
+): Promise<void> {
+  if (parent === "") return;
+  if ((await fs.exists(mdPath(parent))) !== "file") return;
+  if ((await fs.exists(parent)) !== "dir") return;
+
+  const remaining = await fs.list(parent);
+  if (remaining.length === 0) {
+    await fs.remove(parent);
+  }
 }
 
 export class PageStore {
@@ -253,21 +288,7 @@ export class PageStore {
   }
 
   private async listSiblingNames(parent: string): Promise<string[]> {
-    const entries = await this.fs.list(parent);
-    const names = new Set<string>();
-
-    for (const entry of entries) {
-      if (entry.name.startsWith(".")) continue;
-      if (entry.kind === "file") {
-        if (entry.name.endsWith(".md")) {
-          names.add(entry.name.slice(0, -3));
-        }
-      } else {
-        names.add(entry.name);
-      }
-    }
-
-    return [...names];
+    return listSiblingNames(this.fs, parent);
   }
 
   private async pageExists(path: string): Promise<boolean> {
@@ -323,13 +344,6 @@ export class PageStore {
   }
 
   private async tidyParentFolder(parent: string): Promise<void> {
-    if (parent === "") return;
-    if ((await this.fs.exists(mdPath(parent))) !== "file") return;
-    if ((await this.fs.exists(parent)) !== "dir") return;
-
-    const remaining = await this.fs.list(parent);
-    if (remaining.length === 0) {
-      await this.fs.remove(parent);
-    }
+    return tidyParentFolder(this.fs, parent);
   }
 }
