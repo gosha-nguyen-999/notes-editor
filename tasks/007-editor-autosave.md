@@ -1,6 +1,6 @@
 # Task 007: Editor with autosave
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -80,7 +80,7 @@ Use the sample tree from task 006, never real notes.
 - Create / rename / move / delete pages (task 008).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] The checks above done and described in the pull request; screenshots in `tasks/screenshots/007/`.
-- [ ] No new dependencies (the CodeMirror packages are already installed).
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] The checks above done and described in the pull request; screenshots in `tasks/screenshots/007/`.
+- [x] No new dependencies (the CodeMirror packages are already installed).
+- [x] Pull request opened with the description from `AGENTS.md`.
