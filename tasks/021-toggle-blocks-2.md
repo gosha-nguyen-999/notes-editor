@@ -1,6 +1,6 @@
 # Task 021: Toggle blocks, part 2 (make, remove, default state)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
