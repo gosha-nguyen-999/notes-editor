@@ -1,0 +1,307 @@
+import type { ShaMap } from "./sync-plan";
+import {
+  RemoteError,
+  type Remote,
+  type RemoteHead,
+  type TreeChange,
+} from "./sync-run";
+
+export interface GitHubRemoteOptions {
+  owner: string;
+  repo: string;
+  branch: string;
+  token: string;
+  fetch?: typeof fetch;
+}
+
+const API_BASE = "https://api.github.com";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8");
+
+export function encodeBase64Utf8(text: string): string {
+  const bytes = encoder.encode(text);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+export function decodeBase64Utf8(base64: string): string {
+  const clean = base64.replace(/\s+/g, "");
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return decoder.decode(bytes);
+}
+
+function encodeSegments(path: string): string {
+  return path
+    .split("/")
+    .map((seg) => encodeURIComponent(seg))
+    .join("/");
+}
+
+export class GitHubRemote implements Remote {
+  private readonly owner: string;
+  private readonly repo: string;
+  private readonly branch: string;
+  private readonly token: string;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(opts: GitHubRemoteOptions) {
+    this.owner = opts.owner;
+    this.repo = opts.repo;
+    this.branch = opts.branch;
+    this.token = opts.token;
+    this.fetchFn = opts.fetch ?? globalThis.fetch.bind(globalThis);
+  }
+
+  private repoUrl(suffix: string): string {
+    return `${API_BASE}/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}${suffix}`;
+  }
+
+  private async request(
+    suffix: string,
+    init: { method?: string; body?: unknown } = {},
+  ): Promise<Response> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    };
+    let bodyStr: string | undefined;
+    if (init.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      bodyStr = JSON.stringify(init.body);
+    }
+
+    try {
+      return await this.fetchFn(this.repoUrl(suffix), {
+        method: init.method ?? "GET",
+        headers,
+        body: bodyStr,
+        cache: "no-store",
+      });
+    } catch {
+      throw new RemoteError(
+        "offline",
+        "Couldn't reach GitHub. Check your internet connection.",
+      );
+    }
+  }
+
+  private throwForStatus(res: Response): never {
+    if (res.status === 401) {
+      throw new RemoteError(
+        "auth",
+        "GitHub didn't accept the token. Update it in the account menu.",
+      );
+    }
+    const remaining = res.headers.get("x-ratelimit-remaining");
+    if (
+      res.status === 429 ||
+      (res.status === 403 && remaining !== null && remaining.trim() === "0")
+    ) {
+      throw new RemoteError(
+        "rate-limited",
+        "GitHub's API rate limit was reached. Wait a few minutes and try again.",
+      );
+    }
+    throw new RemoteError(
+      "other",
+      `GitHub returned an error (HTTP ${res.status}).`,
+    );
+  }
+
+  async getHead(): Promise<RemoteHead | null> {
+    const refRes = await this.request(
+      `/git/ref/heads/${encodeSegments(this.branch)}`,
+    );
+    if (refRes.status === 409) {
+      return null;
+    }
+    if (refRes.status === 404) {
+      throw new RemoteError(
+        "not-found",
+        `Branch "${this.branch}" not found.`,
+      );
+    }
+    if (!refRes.ok) {
+      this.throwForStatus(refRes);
+    }
+
+    const refData = (await refRes.json()) as {
+      object?: { sha?: string };
+    };
+    const commitSha = refData.object?.sha;
+    if (!commitSha) {
+      throw new RemoteError("other", "Invalid ref response from GitHub.");
+    }
+
+    const commitRes = await this.request(
+      `/git/commits/${encodeURIComponent(commitSha)}`,
+    );
+    if (!commitRes.ok) {
+      this.throwForStatus(commitRes);
+    }
+
+    const commitData = (await commitRes.json()) as {
+      tree?: { sha?: string };
+    };
+    const treeSha = commitData.tree?.sha;
+    if (!treeSha) {
+      throw new RemoteError("other", "Invalid commit response from GitHub.");
+    }
+
+    return { commit: commitSha, tree: treeSha };
+  }
+
+  async getFiles(tree: string): Promise<ShaMap> {
+    const res = await this.request(
+      `/git/trees/${encodeURIComponent(tree)}?recursive=1`,
+    );
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+
+    const data = (await res.json()) as {
+      truncated?: boolean;
+      tree?: Array<{ path?: string; type?: string; sha?: string }>;
+    };
+    if (data.truncated) {
+      throw new RemoteError("other", "The repo is too large to sync.");
+    }
+
+    const files: ShaMap = {};
+    for (const entry of data.tree ?? []) {
+      if (
+        entry.type === "blob" &&
+        typeof entry.path === "string" &&
+        typeof entry.sha === "string"
+      ) {
+        files[entry.path] = entry.sha;
+      }
+    }
+    return files;
+  }
+
+  async getBlob(sha: string): Promise<string> {
+    const res = await this.request(`/git/blobs/${encodeURIComponent(sha)}`);
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+
+    const data = (await res.json()) as {
+      content?: string;
+      encoding?: string;
+    };
+    if (typeof data.content !== "string") {
+      throw new RemoteError("other", "Invalid blob response from GitHub.");
+    }
+    if (data.encoding === "utf-8") {
+      return data.content;
+    }
+    return decodeBase64Utf8(data.content);
+  }
+
+  async createBlob(text: string): Promise<string> {
+    const res = await this.request("/git/blobs", {
+      method: "POST",
+      body: { content: text, encoding: "utf-8" },
+    });
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+
+    const data = (await res.json()) as { sha?: string };
+    if (!data.sha) {
+      throw new RemoteError("other", "Invalid blob creation response.");
+    }
+    return data.sha;
+  }
+
+  async createTree(baseTree: string, changes: TreeChange[]): Promise<string> {
+    const res = await this.request("/git/trees", {
+      method: "POST",
+      body: {
+        base_tree: baseTree,
+        tree: changes.map((c) => ({
+          path: c.path,
+          mode: "100644",
+          type: "blob",
+          sha: c.sha,
+        })),
+      },
+    });
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+
+    const data = (await res.json()) as { sha?: string };
+    if (!data.sha) {
+      throw new RemoteError("other", "Invalid tree creation response.");
+    }
+    return data.sha;
+  }
+
+  async createCommit(
+    message: string,
+    tree: string,
+    parent: string,
+  ): Promise<string> {
+    const res = await this.request("/git/commits", {
+      method: "POST",
+      body: { message, tree, parents: [parent] },
+    });
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+
+    const data = (await res.json()) as { sha?: string };
+    if (!data.sha) {
+      throw new RemoteError("other", "Invalid commit creation response.");
+    }
+    return data.sha;
+  }
+
+  async updateRef(commit: string, _expected: string): Promise<boolean> {
+    const res = await this.request(
+      `/git/refs/heads/${encodeSegments(this.branch)}`,
+      {
+        method: "PATCH",
+        body: { sha: commit, force: false },
+      },
+    );
+    if (res.status === 422) {
+      return false;
+    }
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+    return true;
+  }
+
+  async createFirstFile(
+    path: string,
+    text: string,
+    message: string,
+  ): Promise<void> {
+    const res = await this.request(`/contents/${encodeSegments(path)}`, {
+      method: "PUT",
+      body: {
+        message,
+        content: encodeBase64Utf8(text),
+        branch: this.branch,
+      },
+    });
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Task 031: Sync engine, part 2: GitHub client and the sync run
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -124,7 +124,7 @@ export function runSync(o: { fs: FileSystem; store: SyncStoreLike; remote: Remot
 - Real merging (032), conflict screens (033), automatic triggers, status, the sync log and closing (034), Android-specific behaviour (035), second-device choices (036).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] The checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] The checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.

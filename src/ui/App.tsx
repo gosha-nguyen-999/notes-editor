@@ -35,7 +35,8 @@ import {
   setPageFolds,
 } from "../core/fold-state";
 import type { FileSystem } from "../core/fs";
-import { longPaths } from "../core/long-paths";
+import { GitHubRemote } from "../core/github-remote";
+import { displayRoot, longPaths } from "../core/long-paths";
 import { NavHistory } from "../core/nav-history";
 import {
   countSubPages,
@@ -74,6 +75,8 @@ import {
   type Platform,
   type ResolvedShortcuts,
 } from "../core/shortcuts";
+import { runSync } from "../core/sync-run";
+import { SyncStore } from "../core/sync-store";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import {
@@ -82,6 +85,7 @@ import {
   getDeviceHostname,
   getLegacyNotesRoot,
   getNotesRoot,
+  loadToken,
   notesFileSystem,
   onAppClosing,
   onInboxCaptured,
@@ -112,6 +116,7 @@ const TOAST_DURATION_MS = 6000;
 const DEVICE_SAVE_DEBOUNCE_MS = 1000;
 const SEARCH_DEBOUNCE_MS = 150;
 const MAX_SEARCH_PAGES = 100;
+const SYNC_ROOT_PATH = "sync-root.txt";
 const SAVE_ERROR_MESSAGE =
   "Couldn't save this page. Your text is kept and will be saved again.";
 
@@ -187,7 +192,8 @@ type ConfirmState =
   | { kind: "trash"; path: string; name: string; subPageCount: number }
   | { kind: "delete-forever"; item: TrashItem }
   | { kind: "empty-trash"; count: number }
-  | { kind: "sign-out"; owner: string; repo: string; deviceName: string };
+  | { kind: "sign-out"; owner: string; repo: string; deviceName: string }
+  | { kind: "mass-delete"; message: string };
 
 type SetupStep =
   | "none"
@@ -200,6 +206,8 @@ interface ToastState {
   key: number;
   message: string;
   itemId?: string;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 interface PageMatchesState extends EditorMatchHighlight {
@@ -237,6 +245,12 @@ export default function App() {
   if (!peekStoreRef.current) {
     peekStoreRef.current = new FoldStateStore(deviceFileSystem(), "peeks.json");
   }
+
+  const syncStoreRef = useRef<SyncStore | null>(null);
+  if (!syncStoreRef.current) {
+    syncStoreRef.current = new SyncStore(deviceFileSystem());
+  }
+  const syncingRef = useRef(false);
 
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [treeError, setTreeError] = useState<string | null>(null);
@@ -1055,9 +1069,20 @@ export default function App() {
     setPageMatches(null);
   }, []);
 
-  const showNoticeToast = useCallback((message: string) => {
-    setToast({ key: ++toastSeqRef.current, message });
-  }, []);
+  const showNoticeToast = useCallback(
+    (
+      message: string,
+      action?: { label: string; onAction: () => void },
+    ) => {
+      setToast({
+        key: ++toastSeqRef.current,
+        message,
+        actionLabel: action?.label,
+        onAction: action?.onAction,
+      });
+    },
+    [],
+  );
 
   const warnIfLongPath = useCallback(
     (nextTree: TreeNode[], pagePath: string) => {
@@ -1259,6 +1284,202 @@ export default function App() {
       lastWarningSigRef.current = "";
     }
   }, [platform, showNoticeToast]);
+
+  const accountRef = useRef<Account | null>(account);
+  accountRef.current = account;
+
+  const runAppSync = useCallback(
+    async (opts?: { allowMassDelete?: boolean }) => {
+      if (syncingRef.current) return;
+
+      const curAccount = accountRef.current;
+      if (!curAccount || curAccount.mode !== "github") {
+        showNoticeToast("Not connected to GitHub");
+        return;
+      }
+
+      const deviceFs = deviceFileSystem();
+      const curRoot = notesRootRef.current;
+
+      // Notes folder guard on desktop: pause if the user switched folders after a prior sync
+      if (platform === "desktop" && curRoot !== null) {
+        const curDisplay = displayRoot(curRoot);
+        try {
+          if ((await deviceFs.exists(SYNC_ROOT_PATH)) === "file") {
+            const savedRoot = (await deviceFs.readText(SYNC_ROOT_PATH)).trim();
+            if (
+              savedRoot &&
+              savedRoot.toLowerCase() !== curDisplay.toLowerCase()
+            ) {
+              showNoticeToast(
+                "The notes folder changed since the last sync. Sync is paused so nothing on GitHub gets deleted.",
+              );
+              return;
+            }
+          }
+        } catch {
+          // Proceed if sync-root.txt is unreadable
+        }
+      }
+
+      syncingRef.current = true;
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) return;
+
+        const key = accountKey(curAccount.owner, curAccount.repo);
+        const token = await loadToken(key);
+        if (!token) {
+          showNoticeToast("No GitHub token saved. Update it to sync.", {
+            label: "Update token",
+            onAction: () => {
+              setToast(null);
+              setSetupStep("update-token");
+            },
+          });
+          return;
+        }
+
+        const remote = new GitHubRemote({
+          owner: curAccount.owner,
+          repo: curAccount.repo,
+          branch: curAccount.branch,
+          token,
+        });
+
+        const res = await runSync({
+          fs: fsRef.current!,
+          store: syncStoreRef.current!,
+          remote,
+          branch: curAccount.branch,
+          merge: () => null,
+          allowMassDelete: opts?.allowMassDelete,
+        });
+
+        if (!res.ok) {
+          if (res.error === "mass-delete") {
+            setConfirmError(null);
+            setConfirmState({ kind: "mass-delete", message: res.message });
+          } else if (res.error === "auth") {
+            showNoticeToast(res.message, {
+              label: "Update token",
+              onAction: () => {
+                setToast(null);
+                setSetupStep("update-token");
+              },
+            });
+          } else {
+            showNoticeToast(res.message);
+          }
+          return;
+        }
+
+        // Record synced notes root on desktop after first successful sync
+        if (platform === "desktop" && curRoot !== null) {
+          try {
+            if ((await deviceFs.exists(SYNC_ROOT_PATH)) !== "file") {
+              await deviceFs.writeText(
+                SYNC_ROOT_PATH,
+                `${displayRoot(curRoot)}\n`,
+              );
+            }
+          } catch {
+            // Non-fatal
+          }
+        }
+
+        // Reload tree, trash, settings, and currently open page if changed by sync
+        const store = storeRef.current!;
+        try {
+          await store.fixMissingPages();
+          const nextTree = await store.listTree();
+          setTree(nextTree);
+          setTreeError(null);
+        } catch (err: unknown) {
+          console.error("Failed to reload tree after sync:", err);
+        }
+
+        await refreshTrashList();
+        try {
+          await loadSettingsFromDisk();
+        } catch {
+          // Non-fatal
+        }
+
+        const currentOpen = openPathRef.current;
+        if (currentOpen !== null) {
+          const openMd = `${currentOpen}.md`;
+          if (res.deletedLocal.includes(openMd)) {
+            readSeqRef.current++;
+            setOpenPath(null);
+            setPageContent(null);
+            setPageInitialPlace(null);
+            setPageError(null);
+            updateDeviceState((s) => setDeviceLastPage(s, null));
+          } else if (
+            (res.downloaded.includes(openMd) || res.merged.includes(openMd)) &&
+            !autosaverRef.current!.hasPending(currentOpen)
+          ) {
+            const seq = ++readSeqRef.current;
+            try {
+              const diskText = await store.read(currentOpen);
+              if (
+                readSeqRef.current === seq &&
+                !autosaverRef.current!.hasPending(currentOpen)
+              ) {
+                const currentEditorText = editorRef.current?.getText();
+                if (
+                  currentEditorText !== null &&
+                  currentEditorText !== undefined
+                ) {
+                  if (diskText !== currentEditorText) {
+                    editorRef.current?.replaceExternalText(diskText);
+                  }
+                } else {
+                  setPageContent(diskText);
+                  setLoadVersion((v) => v + 1);
+                }
+              }
+            } catch {
+              // Non-fatal
+            }
+          }
+        }
+
+        const attention = res.conflicts.length + res.skipped.length;
+        const sent = res.uploaded.length + res.merged.length;
+        const received = res.downloaded.length + res.deletedLocal.length;
+
+        if (attention > 0) {
+          showNoticeToast(
+            attention === 1
+              ? "Synced, 1 page needs attention"
+              : `Synced, ${attention} pages need attention`,
+          );
+        } else if (sent > 0 && received > 0) {
+          showNoticeToast(`Synced: ${sent} sent, ${received} received`);
+        } else if (sent > 0) {
+          showNoticeToast(`Synced: ${sent} sent`);
+        } else if (received > 0) {
+          showNoticeToast(`Synced: ${received} received`);
+        } else if (res.message !== null) {
+          showNoticeToast(res.message);
+        } else {
+          showNoticeToast("Nothing to sync");
+        }
+      } finally {
+        syncingRef.current = false;
+      }
+    },
+    [
+      flushBeforeAction,
+      loadSettingsFromDisk,
+      platform,
+      refreshTrashList,
+      showNoticeToast,
+      updateDeviceState,
+    ],
+  );
 
   const openFindBar = useCallback(
     (opts: { showReplace: boolean; forceFocusFind?: boolean }) => {
@@ -1828,6 +2049,14 @@ export default function App() {
         setConfirmError(null);
       } else if (dialog.kind === "sign-out") {
         await clearToken(accountKey(dialog.owner, dialog.repo));
+        try {
+          const deviceFs = deviceFileSystem();
+          if ((await deviceFs.exists(SYNC_ROOT_PATH)) === "file") {
+            await deviceFs.remove(SYNC_ROOT_PATH);
+          }
+        } catch {
+          // Non-fatal
+        }
         await saveAccountToDisk({
           version: 1,
           mode: "device",
@@ -1836,6 +2065,10 @@ export default function App() {
         setConfirmState(null);
         setConfirmError(null);
         showNoticeToast("Signed out of GitHub.");
+      } else if (dialog.kind === "mass-delete") {
+        setConfirmState(null);
+        setConfirmError(null);
+        void runAppSync({ allowMassDelete: true });
       } else {
         const flushed = await flushBeforeAction();
         if (!flushed) {
@@ -1867,7 +2100,7 @@ export default function App() {
     } finally {
       setConfirmBusy(false);
     }
-  }, [flushBeforeAction, movePathToTrash, saveAccountToDisk, showNoticeToast]);
+  }, [flushBeforeAction, movePathToTrash, runAppSync, saveAccountToDisk, showNoticeToast]);
 
   const handleCancelConfirm = useCallback(() => {
     setConfirmState(null);
@@ -2036,9 +2269,9 @@ export default function App() {
           startCreate(trashOpenRef.current ? "" : (openPathRef.current ?? ""));
           return;
         case "sync":
-          // Sync arrives in a later task; consume so the webview doesn't open Save As.
           e.preventDefault();
           e.stopPropagation();
+          void runAppSync();
           return;
         default:
           // Editor-level commands are handled by formatShortcutsExtension inside CodeMirror.
@@ -2060,6 +2293,7 @@ export default function App() {
     openFindBar,
     openSearch,
     openSwitcher,
+    runAppSync,
     startCreate,
   ]);
 
@@ -2617,6 +2851,13 @@ export default function App() {
         muted: null,
         confirmLabel: "Sign out",
       };
+    } else if (confirmState.kind === "mass-delete") {
+      confirmProps = {
+        title: "Delete pages on GitHub?",
+        body: confirmState.message,
+        muted: null,
+        confirmLabel: "Delete them",
+      };
     } else {
       const n = confirmState.count;
       confirmProps = {
@@ -2949,11 +3190,14 @@ export default function App() {
       {toast && (
         <Toast
           message={toast.message}
-          actionLabel={toast.itemId ? "Undo" : undefined}
+          actionLabel={
+            toast.actionLabel ?? (toast.itemId ? "Undo" : undefined)
+          }
           onAction={
-            toast.itemId
+            toast.onAction ??
+            (toast.itemId
               ? () => void handleRestore(toast.itemId!)
-              : undefined
+              : undefined)
           }
         />
       )}
