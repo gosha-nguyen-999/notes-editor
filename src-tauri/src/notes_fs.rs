@@ -1,0 +1,250 @@
+use std::fs::{self, File};
+use std::io::{ErrorKind, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EntryKind {
+    File,
+    Dir,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct DirEntry {
+    pub name: String,
+    pub kind: EntryKind,
+}
+
+pub struct NotesFs {
+    root: PathBuf,
+}
+
+impl NotesFs {
+    /// Everything happens inside `root`. The root folder is created when first needed.
+    pub fn new(root: PathBuf) -> NotesFs {
+        NotesFs {
+            root: normalize_root(root),
+        }
+    }
+
+    pub fn list(&self, path: &str) -> Result<Vec<DirEntry>, String> {
+        let full = self.resolve(path, true)?;
+        let read_dir = match fs::read_dir(&full) {
+            Ok(rd) => rd,
+            Err(e) if is_missing_error(&e) => return Ok(Vec::new()),
+            Err(e) => return Err(format!("Failed to list \"{path}\": {e}")),
+        };
+
+        let mut entries = Vec::new();
+        for item in read_dir {
+            let entry = item.map_err(|e| format!("Failed to read entry in \"{path}\": {e}"))?;
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let file_type = entry
+                .file_type()
+                .map_err(|e| format!("Failed to inspect \"{name}\": {e}"))?;
+
+            let kind = if file_type.is_dir() {
+                EntryKind::Dir
+            } else if file_type.is_file() {
+                EntryKind::File
+            } else {
+                // Follow symlinks if any exist
+                match fs::metadata(entry.path()) {
+                    Ok(meta) if meta.is_dir() => EntryKind::Dir,
+                    Ok(meta) if meta.is_file() => EntryKind::File,
+                    _ => continue,
+                }
+            };
+
+            entries.push(DirEntry { name, kind });
+        }
+
+        Ok(entries)
+    }
+
+    pub fn exists(&self, path: &str) -> Result<Option<EntryKind>, String> {
+        let full = self.resolve(path, true)?;
+        if path.is_empty() {
+            return Ok(Some(EntryKind::Dir));
+        }
+
+        match fs::metadata(&full) {
+            Ok(meta) if meta.is_dir() => Ok(Some(EntryKind::Dir)),
+            Ok(meta) if meta.is_file() => Ok(Some(EntryKind::File)),
+            Ok(_) => Ok(None),
+            Err(e) if is_missing_error(&e) => Ok(None),
+            Err(e) => Err(format!("Failed to inspect \"{path}\": {e}")),
+        }
+    }
+
+    pub fn read_text(&self, path: &str) -> Result<String, String> {
+        let full = self.resolve(path, false)?;
+        fs::read_to_string(&full).map_err(|e| format!("Failed to read \"{path}\": {e}"))
+    }
+
+    pub fn write_text(&self, path: &str, text: &str) -> Result<(), String> {
+        let full = self.resolve(path, false)?;
+
+        if let Ok(meta) = fs::metadata(&full) {
+            if meta.is_dir() {
+                return Err(format!("Cannot write file over directory \"{path}\""));
+            }
+        }
+
+        let parent = full
+            .parent()
+            .ok_or_else(|| format!("Invalid target path \"{path}\""))?;
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent directories for \"{path}\": {e}"))?;
+
+        let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let tmp_name = format!(".tmp-{}-{seq}", std::process::id());
+        let tmp_path = parent.join(tmp_name);
+
+        let write_result = (|| -> std::io::Result<()> {
+            let mut file = File::create(&tmp_path)?;
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            Ok(())
+        })();
+
+        if let Err(e) = write_result {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Failed to write \"{path}\": {e}"));
+        }
+
+        if let Err(e) = fs::rename(&tmp_path, &full) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Failed to finalize write for \"{path}\": {e}"));
+        }
+
+        Ok(())
+    }
+
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), String> {
+        let from_full = self.resolve(from, false)?;
+        let to_full = self.resolve(to, false)?;
+
+        let from_meta = fs::metadata(&from_full)
+            .map_err(|e| format!("Source not found \"{from}\": {e}"))?;
+
+        if from_meta.is_dir() && to.starts_with(&format!("{from}/")) {
+            return Err(format!("Cannot move directory \"{from}\" into \"{to}\""));
+        }
+
+        let is_case_only = from != to && from.to_lowercase() == to.to_lowercase();
+
+        if !is_case_only {
+            match fs::metadata(&to_full) {
+                Ok(_) => return Err(format!("Target already exists: \"{to}\"")),
+                Err(e) if is_missing_error(&e) => {}
+                Err(e) => return Err(format!("Failed to inspect target \"{to}\": {e}")),
+            }
+        }
+
+        if let Some(parent) = to_full.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create target parent for \"{to}\": {e}"))?;
+        }
+
+        fs::rename(&from_full, &to_full)
+            .map_err(|e| format!("Failed to rename \"{from}\" to \"{to}\": {e}"))
+    }
+
+    pub fn remove(&self, path: &str) -> Result<(), String> {
+        let full = self.resolve(path, false)?;
+        let meta =
+            fs::metadata(&full).map_err(|e| format!("Path not found \"{path}\": {e}"))?;
+
+        if meta.is_dir() {
+            fs::remove_dir(&full)
+                .map_err(|e| format!("Failed to remove directory \"{path}\": {e}"))
+        } else {
+            fs::remove_file(&full).map_err(|e| format!("Failed to remove file \"{path}\": {e}"))
+        }
+    }
+
+    fn resolve(&self, path: &str, allow_empty: bool) -> Result<PathBuf, String> {
+        if path.is_empty() {
+            if allow_empty {
+                return Ok(to_platform_path(&self.root));
+            }
+            return Err("Path cannot be empty".to_string());
+        }
+
+        if path.starts_with('/') || path.ends_with('/') {
+            return Err(format!("Invalid path \"{path}\": leading or trailing slash"));
+        }
+        if path.contains('\\') || path.contains(':') || path.contains('\0') {
+            return Err(format!("Invalid path \"{path}\": forbidden separator"));
+        }
+
+        let mut full = self.root.clone();
+        for segment in path.split('/') {
+            if segment.is_empty() || segment == "." || segment == ".." {
+                return Err(format!("Invalid path \"{path}\": invalid segment"));
+            }
+            full.push(segment);
+        }
+
+        Ok(to_platform_path(&full))
+    }
+}
+
+fn is_missing_error(err: &std::io::Error) -> bool {
+    if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        // ERROR_DIRECTORY (267) when traversing through a file as if it were a folder
+        if err.raw_os_error() == Some(267) {
+            return true;
+        }
+    }
+    false
+}
+
+fn normalize_root(root: PathBuf) -> PathBuf {
+    let abs = if root.is_absolute() {
+        root
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(&root))
+            .unwrap_or(root)
+    };
+
+    let mut clean = PathBuf::new();
+    for comp in abs.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                clean.pop();
+            }
+            other => clean.push(other.as_os_str()),
+        }
+    }
+    clean
+}
+
+#[cfg(windows)]
+fn to_platform_path(path: &Path) -> PathBuf {
+    let s = path.as_os_str().to_string_lossy();
+    if s.starts_with(r"\\?\") || s.starts_with(r"\\.\") {
+        return path.to_path_buf();
+    }
+    if let Some(unc) = s.strip_prefix(r"\\") {
+        return PathBuf::from(format!(r"\\?\UNC\{unc}"));
+    }
+    PathBuf::from(format!(r"\\?\{s}"))
+}
+
+#[cfg(not(windows))]
+fn to_platform_path(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
