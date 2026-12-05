@@ -1,6 +1,6 @@
 # Task 023: Paste formatted text as markdown
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
