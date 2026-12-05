@@ -1,6 +1,6 @@
 # Task 016: List editing
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -57,7 +57,7 @@ None. Describe in the pull request, on Windows and the Android emulator: typing 
 - Shortcuts to turn lines into lists (task 018), ticking checkboxes (task 017), moving items with Alt+↑/↓ (task 018), the Android toolbar (task 025), an indent setting (task 026).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] The checks above described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] The checks above described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
