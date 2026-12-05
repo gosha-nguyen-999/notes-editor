@@ -246,7 +246,12 @@ describe("runSync: everyday syncs", () => {
     await phone.fs.writeText("b.md", "b2");
     const baseBefore = phone.store.state!.files["a.md"];
     const r = await phone.sync();
-    expect(r).toMatchObject({ ok: true, conflicts: [{ path: "a.md", kind: "merge" }], uploaded: ["b.md"] });
+    // A conflict carries GitHub's text, so it can be resolved later, even offline.
+    expect(r).toMatchObject({
+      ok: true,
+      conflicts: [{ path: "a.md", kind: "merge", remoteText: "PC\n2\n3", remoteSha: await gitBlobSha("PC\n2\n3") }],
+      uploaded: ["b.md"],
+    });
     expect(await phone.fs.readText("a.md")).toBe("PHONE\n2\n3");
     expect(remote.files()).toMatchObject({ "a.md": "PC\n2\n3", "b.md": "b2" });
     expect(phone.store.state!.files["a.md"]).toBe(baseBefore);
@@ -262,7 +267,10 @@ describe("runSync: everyday syncs", () => {
     await pc.sync();
     await phone.fs.writeText("n.md", "from phone");
     const r = await phone.sync();
-    expect(r).toMatchObject({ ok: true, conflicts: [{ path: "n.md", kind: "add-add" }] });
+    expect(r).toMatchObject({
+      ok: true,
+      conflicts: [{ path: "n.md", kind: "add-add", remoteText: "from pc", remoteSha: await gitBlobSha("from pc") }],
+    });
     expect(await phone.fs.readText("n.md")).toBe("from phone");
     expect(remote.files()["n.md"]).toBe("from pc");
     expect(await phone.sync()).toMatchObject({ ok: true, conflicts: [{ path: "n.md", kind: "add-add" }], uploaded: [] });

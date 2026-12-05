@@ -32,7 +32,7 @@ export interface Remote {
 }
 export interface SyncStoreLike { load(branch); readBase(path); commit(state, changedBases) }  // SyncStore from 030 fits
 export type MergeFn = (base: string, local: string, remote: string) => string | null;    // null = conflict
-export interface SyncConflict { path: string; kind: "merge" | "add-add" }
+export interface SyncConflict { path: string; kind: "merge" | "add-add"; remoteSha: string; remoteText: string }  // GitHub's side, for task 033
 export type SyncResult =
   | { ok: true; commit: string | null; message: string | null; uploaded: string[]; downloaded: string[];
       deletedLocal: string[]; merged: string[]; conflicts: SyncConflict[]; skipped: string[]; caseClashes: string[][] }
@@ -55,7 +55,7 @@ export function runSync(o: { fs: FileSystem; store: SyncStoreLike; remote: Remot
    - `delete-remote`: a tree change with `sha: null`.
    - download or `keep-remote`: fetch the blob into memory.
    - `merge`: `merge(base text, local, remote)`. A result → upload it (unless it equals the remote) and write it locally later. `null` → a conflict. A missing base text is also a conflict.
-   - `add-add`: a conflict. Conflicted paths change nothing anywhere and keep their old base.
+   - `add-add`: a conflict (fetch the remote blob for `remoteText`). Conflicted paths change nothing anywhere and keep their old base.
 6. If there are tree changes: `createTree(head.tree, …)` (unsynced files stay untouched), `createCommit` with `commitMessage`, then `updateRef(commit, head.commit)`. If it returns false, start again from step 1, at most `MAX_ATTEMPTS` times, then `busy`. Nothing local has changed yet, so a retry is always safe.
 7. Only now change local files. Before writing or deleting a file, hash it again. If it differs from the scan, the user changed it during the sync: skip it (`skipped`) and keep its old base, so the next sync merges.
 8. `store.commit(newState, changed base texts)`.
