@@ -46,6 +46,8 @@ interface PageViewProps {
   onNavBack: () => void;
   onNavForward: () => void;
   editorRef: RefObject<EditorHandle | null>;
+  listIndent: 2 | 4;
+  shortcutsByKey: ReadonlyMap<string, string>;
   matchHighlight: EditorMatchHighlight | null;
   findBar: PageFindBarProps | null;
   onPrevMatch: () => void;
@@ -75,6 +77,8 @@ export function PageView({
   onNavBack,
   onNavForward,
   editorRef,
+  listIndent,
+  shortcutsByKey,
   matchHighlight,
   findBar,
   onPrevMatch,
@@ -223,6 +227,8 @@ export function PageView({
           loadVersion={loadVersion}
           matchHighlight={matchHighlight}
           narrow={narrow}
+          listIndent={listIndent}
+          shortcutsByKey={shortcutsByKey}
           onChange={onChange}
           onPlaceChange={onPlaceChange}
           onFoldsChange={onFoldsChange}

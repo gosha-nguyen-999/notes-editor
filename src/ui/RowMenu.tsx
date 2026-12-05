@@ -4,6 +4,7 @@ interface RowMenuProps {
   narrow: boolean;
   anchor: { x: number; y: number } | null;
   onFindInPage?: () => void;
+  onKeyboardShortcuts?: () => void;
   onNewSubPage: () => void;
   onRename: () => void;
   onMoveTo: () => void;
@@ -15,6 +16,7 @@ export function RowMenu({
   narrow,
   anchor,
   onFindInPage,
+  onKeyboardShortcuts,
   onNewSubPage,
   onRename,
   onMoveTo,
@@ -84,6 +86,16 @@ export function RowMenu({
               onClick={onFindInPage}
             >
               Find in page
+            </button>
+          )}
+          {onKeyboardShortcuts && (
+            <button
+              type="button"
+              className="sheet-item"
+              role="menuitem"
+              onClick={onKeyboardShortcuts}
+            >
+              Keyboard shortcuts
             </button>
           )}
           <button
