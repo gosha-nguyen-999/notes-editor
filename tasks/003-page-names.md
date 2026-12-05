@@ -1,6 +1,6 @@
 # Task 003: Page name rules
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -55,7 +55,7 @@ Use `Intl.Collator("vi", { numeric: true, sensitivity: "base" })`. If it returns
 - Using these functions anywhere (later tasks), and any interface.
 
 ## Done when
-- [ ] `npm test` passes (the whole suite).
-- [ ] `npm run typecheck` passes.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test` passes (the whole suite).
+- [x] `npm run typecheck` passes.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
