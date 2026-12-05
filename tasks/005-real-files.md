@@ -1,6 +1,6 @@
 # Task 005: Real files on Windows and Android
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -73,9 +73,9 @@ Keep the main screen. Under "Notes Editor", add one line: the number of pages in
 - Any interface beyond the one line.
 
 ## Done when
-- [ ] `npm run test:rust` passes on Windows (including the long-path test).
-- [ ] `npm test` and `npm run typecheck` pass.
-- [ ] Screenshots in `tasks/screenshots/005/`: Windows `2 pages`, Android `0 pages`.
-- [ ] An aarch64 debug APK builds. Give its path in the pull request; don't commit it.
-- [ ] No new dependencies (npm or crates).
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm run test:rust` passes on Windows (including the long-path test).
+- [x] `npm test` and `npm run typecheck` pass.
+- [ ] Screenshots in `tasks/screenshots/005/`: Windows `2 pages` (done), Android `0 pages` (Pending: user will install on the phone).
+- [x] An aarch64 debug APK builds. Give its path in the pull request; don't commit it.
+- [x] No new dependencies (npm or crates).
+- [x] Pull request opened with the description from `AGENTS.md`.

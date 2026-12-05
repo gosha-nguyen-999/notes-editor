@@ -33,6 +33,7 @@ Merge a pull request per user's command/approval or having 1 other agent's appro
 - Install: `npm install`
 - Run (Windows): `npm run dev`
 - Test: `npm test` (single file: `npx vitest run tests/<name>.test.ts`)
+- Test Rust: `npm run test:rust`
 - Type-check: `npm run typecheck`
 - Build frontend: `npm run build`
 - Build Windows app: `npm run tauri build`
