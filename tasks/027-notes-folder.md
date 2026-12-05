@@ -1,6 +1,6 @@
 # Task 027: Windows: choose the notes folder; long-path warning
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
