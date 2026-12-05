@@ -55,7 +55,7 @@ Rewrite it for users. The current one says "There is no code yet."
 - a short "Development" section: commands from `package.json`, the `tasks/` workflow from `AGENTS.md`, and links to `docs/`.
 
 ## In the app
-- In the Connect screen (task 029), next to the repo field, add the link "Don't have a notes repo yet? Make one from the template". It opens `https://github.com/<owner>/notes-template/generate` in the browser, through the link opener from task 022. Keep the URL as one constant, `TEMPLATE_REPO_URL`, in `src/core/account.ts`.
+- Task 029 already added the Connect screen link "Create it from the template" and `TEMPLATE_REPO_URL` in `src/core/account.ts`. Check it opens the `…/notes-template/generate` page once the repo exists. If the user hasn't published it yet, say so in the pull request.
 
 ## For the user (write these steps in the pull request)
 How to publish the template:
@@ -66,7 +66,7 @@ How to publish the template:
 
 ## Screenshots
 - `windows-template-welcome.png`: the app opened on a folder holding a copy of `template/`, showing Welcome with its children in the tree.
-- `windows-connect-template-link.png`.
+
 - Check, no screenshot: each template page opens, folds and toggles normally, and editing nothing leaves the files unchanged on disk (no rewrite on open).
 
 ## Tests
