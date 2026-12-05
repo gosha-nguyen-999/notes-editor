@@ -1,6 +1,6 @@
 # Task 034: Sync triggers, status, sync log, and waiting before quitting
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
