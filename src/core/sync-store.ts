@@ -101,4 +101,29 @@ export class SyncStore {
 
     await this.deviceFs.writeText(SYNC_STATE_PATH, serializeSyncState(newState));
   }
+
+  /**
+   * Updates one file's base SHA and base text while keeping `commit: null`
+   * (used when resolving a conflict so the next sync sees only this device's choice).
+   */
+  async setBase(
+    branch: string,
+    path: string,
+    sha: string,
+    text: string,
+  ): Promise<void> {
+    const state = await this.load(branch);
+    if (state === null) {
+      throw new Error("Sync data is damaged.");
+    }
+    const nextState: SyncState = {
+      ...state,
+      commit: null,
+      files: {
+        ...state.files,
+        [path]: sha,
+      },
+    };
+    await this.commit(nextState, { [path]: text });
+  }
 }
