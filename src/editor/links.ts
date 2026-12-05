@@ -27,8 +27,38 @@ export function isWebUrl(href: string): boolean {
   return /^https?:\/\//i.test(href.trim());
 }
 
+const BLOCKED_SCHEMES = new Set([
+  "file",
+  "javascript",
+  "data",
+  "vbscript",
+  "ms-msdt",
+  "search-ms",
+  "search",
+  "ms-officecmd",
+  "ms-cxh",
+  "ms-appinstaller",
+  "shell",
+]);
+
 export function isBlockedLink(href: string): boolean {
-  return /^(file|javascript|data):/i.test(href.trim());
+  const trimmed = href.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.startsWith("\\") ||
+    trimmed.startsWith("/")
+  ) {
+    return true;
+  }
+  const colon = trimmed.indexOf(":");
+  if (colon === -1) {
+    return true;
+  }
+  const scheme = trimmed.slice(0, colon);
+  if (scheme.length < 2 || !/^[a-z][a-z0-9+.-]+$/i.test(scheme)) {
+    return true;
+  }
+  return BLOCKED_SCHEMES.has(scheme.toLowerCase());
 }
 
 export function looksLikeUrl(text: string): boolean {

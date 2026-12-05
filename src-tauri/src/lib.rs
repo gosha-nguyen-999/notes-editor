@@ -85,13 +85,31 @@ async fn fs_remove(
 
 const BLOCKED_LINK_MESSAGE: &str = "This kind of link can't be opened.";
 
+const BLOCKED_SCHEMES: &[&str] = &[
+    "file",
+    "javascript",
+    "data",
+    "vbscript",
+    "ms-msdt",
+    "search-ms",
+    "search",
+    "ms-officecmd",
+    "ms-cxh",
+    "ms-appinstaller",
+    "shell",
+];
+
 fn validate_external_href(href: &str) -> Result<&str, String> {
     let trimmed = href.trim();
+    if trimmed.is_empty() || trimmed.starts_with('\\') || trimmed.starts_with('/') {
+        return Err(BLOCKED_LINK_MESSAGE.to_string());
+    }
     let Some(colon) = trimmed.find(':') else {
         return Err(BLOCKED_LINK_MESSAGE.to_string());
     };
     let scheme = &trimmed[..colon];
-    if scheme.is_empty()
+    // Reject single-character schemes (e.g. Windows drive letters C:\...) and malformed schemes.
+    if scheme.len() < 2
         || !scheme.as_bytes()[0].is_ascii_alphabetic()
         || !scheme
             .bytes()
@@ -99,9 +117,9 @@ fn validate_external_href(href: &str) -> Result<&str, String> {
     {
         return Err(BLOCKED_LINK_MESSAGE.to_string());
     }
-    if scheme.eq_ignore_ascii_case("file")
-        || scheme.eq_ignore_ascii_case("javascript")
-        || scheme.eq_ignore_ascii_case("data")
+    if BLOCKED_SCHEMES
+        .iter()
+        .any(|blocked| scheme.eq_ignore_ascii_case(blocked))
     {
         return Err(BLOCKED_LINK_MESSAGE.to_string());
     }
@@ -203,6 +221,19 @@ mod tests {
         assert!(validate_external_href("FILE:///etc/passwd").is_err());
         assert!(validate_external_href("javascript:alert(1)").is_err());
         assert!(validate_external_href("data:text/html,hi").is_err());
+        assert!(validate_external_href(r"C:\Windows\System32\calc.exe").is_err());
+        assert!(validate_external_href("c:/x").is_err());
+        assert!(validate_external_href(r"\\server\share\x").is_err());
+        assert!(validate_external_href("/etc/passwd").is_err());
+        assert!(validate_external_href("vbscript:msgbox(1)").is_err());
+        assert!(validate_external_href("ms-msdt:/id").is_err());
+        assert!(validate_external_href("MS-MSDT:/id").is_err());
+        assert!(validate_external_href("search-ms:query=x").is_err());
+        assert!(validate_external_href("search:query=x").is_err());
+        assert!(validate_external_href("ms-officecmd:x").is_err());
+        assert!(validate_external_href("ms-cxh:x").is_err());
+        assert!(validate_external_href("ms-appinstaller:x").is_err());
+        assert!(validate_external_href("shell:desktop").is_err());
         assert!(validate_external_href("not a url").is_err());
     }
 }
