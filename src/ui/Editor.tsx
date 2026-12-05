@@ -19,7 +19,12 @@ import {
   EditorView,
   keymap,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  isolateHistory,
+} from "@codemirror/commands";
 import { foldedRanges } from "@codemirror/language";
 import { markdownExtension, markdownStylePlugin } from "../editor/md-style";
 import { listEditingExtension } from "../editor/list-keymap";
@@ -108,8 +113,18 @@ function isAndroid(): boolean {
 export interface EditorHandle {
   /** Current document text in the editor, or null if not mounted. */
   getText(): string | null;
+  /** Number of lines in the current document, or 0 if not mounted. */
+  getLineCount(): number;
+  /** Current main selection range and text, or null if not mounted. */
+  getSelection(): { from: number; to: number; text: string } | null;
   /** Current cursor offset and scroll position, or null if not mounted. */
   getPlace(): PagePlace | null;
+  /** Replace a single range in one undo step. */
+  replaceRange(from: number, to: number, insert: string): void;
+  /** Replace multiple non-overlapping ranges in a single change and undo step. */
+  replaceRanges(ranges: readonly Range[], insert: string): void;
+  /** Focus the editor. */
+  focus(): void;
   /** Replace editor text after an external reload while preserving cursor position (clamped to end). */
   replaceExternalText(nextText: string): void;
 }
@@ -438,6 +453,19 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       getText() {
         return viewRef.current?.state.doc.toString() ?? null;
       },
+      getLineCount() {
+        return viewRef.current?.state.doc.lines ?? 0;
+      },
+      getSelection() {
+        const view = viewRef.current;
+        if (!view) return null;
+        const main = view.state.selection.main;
+        return {
+          from: main.from,
+          to: main.to,
+          text: view.state.doc.sliceString(main.from, main.to),
+        };
+      },
       getPlace() {
         const view = viewRef.current;
         if (!view) return null;
@@ -445,6 +473,37 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           cursor: view.state.selection.main.head,
           scrollTop: view.scrollDOM.scrollTop,
         };
+      },
+      replaceRange(from: number, to: number, insert: string) {
+        const view = viewRef.current;
+        if (!view) return;
+        const docLen = view.state.doc.length;
+        const clampedFrom = Math.max(0, Math.min(from, docLen));
+        const clampedTo = Math.max(clampedFrom, Math.min(to, docLen));
+        view.dispatch({
+          changes: { from: clampedFrom, to: clampedTo, insert },
+          selection: { anchor: clampedFrom + insert.length },
+          scrollIntoView: true,
+          userEvent: "input",
+          annotations: isolateHistory.of("full"),
+        });
+      },
+      replaceRanges(ranges: readonly Range[], insert: string) {
+        const view = viewRef.current;
+        if (!view || ranges.length === 0) return;
+        const docLen = view.state.doc.length;
+        const changes = ranges
+          .filter((r) => r.from >= 0 && r.to <= docLen && r.from <= r.to)
+          .map((r) => ({ from: r.from, to: r.to, insert }));
+        if (changes.length === 0) return;
+        view.dispatch({
+          changes,
+          userEvent: "input",
+          annotations: isolateHistory.of("full"),
+        });
+      },
+      focus() {
+        viewRef.current?.focus();
       },
       replaceExternalText(nextText: string) {
         const view = viewRef.current;

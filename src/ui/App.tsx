@@ -40,9 +40,18 @@ import { PageError, PageStore, type TreeNode } from "../core/pages";
 import {
   findMatches,
   type PageText,
+  type Range,
   searchPages,
   type SearchResult,
 } from "../core/search";
+import {
+  filterVisibleMatches,
+  findInText,
+  matchIndexFrom,
+  replaceOne,
+  stepIndex,
+  type FindOptions,
+} from "../editor/find-replace";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import { deviceFileSystem, notesFileSystem, onAppClosing } from "../platform";
@@ -103,6 +112,7 @@ function treeContains(nodes: TreeNode[], target: string): boolean {
 interface MenuState {
   path: string;
   anchor: { x: number; y: number } | null;
+  fromPageHeader?: boolean;
 }
 
 type ConfirmState =
@@ -113,7 +123,7 @@ type ConfirmState =
 interface ToastState {
   key: number;
   message: string;
-  itemId: string;
+  itemId?: string;
 }
 
 interface PageMatchesState extends EditorMatchHighlight {
@@ -199,6 +209,38 @@ export default function App() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchFocusTrigger, setSearchFocusTrigger] = useState(0);
   const [pageMatches, setPageMatches] = useState<PageMatchesState | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findShowReplace, setFindShowReplace] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findReplacement, setFindReplacement] = useState("");
+  const [findOptions, setFindOptions] = useState<FindOptions>({
+    matchCase: false,
+    wholeWord: false,
+  });
+  const [findMatchesList, setFindMatchesList] = useState<Range[]>([]);
+  const [findActiveIndex, setFindActiveIndex] = useState(-1);
+  const [findJumpSeq, setFindJumpSeq] = useState(0);
+  const [findFocusTrigger, setFindFocusTrigger] = useState(0);
+  const [findFocusTarget, setFindFocusTarget] = useState<"find" | "replace">(
+    "find",
+  );
+  const [findDocVersion, setFindDocVersion] = useState(0);
+  const findOpenRef = useRef(findOpen);
+  findOpenRef.current = findOpen;
+  const findQueryRef = useRef(findQuery);
+  findQueryRef.current = findQuery;
+  const findReplacementRef = useRef(findReplacement);
+  findReplacementRef.current = findReplacement;
+  const findOptionsRef = useRef(findOptions);
+  findOptionsRef.current = findOptions;
+  const findMatchesRef = useRef(findMatchesList);
+  findMatchesRef.current = findMatchesList;
+  const findActiveIndexRef = useRef(findActiveIndex);
+  findActiveIndexRef.current = findActiveIndex;
+  const findAnchorPosRef = useRef(0);
+  const findSearchSeqRef = useRef(0);
+  const lastComputedSearchSeqRef = useRef(0);
+  const skipNextFindEffectRef = useRef(false);
   const [canNavBack, setCanNavBack] = useState(false);
   const [canNavForward, setCanNavForward] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -491,6 +533,10 @@ export default function App() {
       if (idx !== -1) {
         corpus[idx] = { path, text };
       }
+    }
+
+    if (findOpenRef.current) {
+      setFindDocVersion((v) => v + 1);
     }
 
     const currentMatches = pageMatchesRef.current;
@@ -901,6 +947,195 @@ export default function App() {
   const handleCloseMatches = useCallback(() => {
     setPageMatches(null);
   }, []);
+
+  const showNoticeToast = useCallback((message: string) => {
+    setToast({ key: ++toastSeqRef.current, message });
+  }, []);
+
+  const openFindBar = useCallback(
+    (opts: { showReplace: boolean; forceFocusFind?: boolean }) => {
+      if (openPathRef.current === null || trashOpenRef.current) return;
+      setMenuState(null);
+      setPageMatches(null);
+
+      const sel = editorRef.current?.getSelection();
+      let nextQuery = findQueryRef.current;
+      if (
+        sel &&
+        sel.from !== sel.to &&
+        !sel.text.includes("\n") &&
+        !sel.text.includes("\r") &&
+        sel.text.trim().length > 0
+      ) {
+        nextQuery = sel.text;
+        setFindQuery(nextQuery);
+      }
+
+      if (!findOpenRef.current) {
+        findAnchorPosRef.current = sel ? sel.from : 0;
+      }
+
+      const target: "find" | "replace" =
+        opts.showReplace && !opts.forceFocusFind && nextQuery.trim().length > 0
+          ? "replace"
+          : "find";
+
+      findSearchSeqRef.current++;
+      setFindShowReplace(opts.showReplace);
+      setFindFocusTarget(target);
+      setFindOpen(true);
+      setFindFocusTrigger((n) => n + 1);
+    },
+    [],
+  );
+
+  const closeFindBar = useCallback(() => {
+    if (!findOpenRef.current) return;
+    setFindOpen(false);
+    setFindMatchesList([]);
+    setFindActiveIndex(-1);
+    editorRef.current?.focus();
+  }, []);
+
+  const handleFindQueryChange = useCallback((next: string) => {
+    findSearchSeqRef.current++;
+    setFindQuery(next);
+  }, []);
+
+  const handleToggleMatchCase = useCallback(() => {
+    findSearchSeqRef.current++;
+    setFindOptions((prev) => ({ ...prev, matchCase: !prev.matchCase }));
+  }, []);
+
+  const handleToggleWholeWord = useCallback(() => {
+    findSearchSeqRef.current++;
+    setFindOptions((prev) => ({ ...prev, wholeWord: !prev.wholeWord }));
+  }, []);
+
+  const handleFindStep = useCallback((dir: 1 | -1) => {
+    const matches = findMatchesRef.current;
+    if (matches.length === 0) return;
+    const nextIdx = stepIndex(matches.length, findActiveIndexRef.current, dir);
+    if (nextIdx < 0) return;
+    findAnchorPosRef.current = matches[nextIdx].from;
+    setFindActiveIndex(nextIdx);
+    setFindJumpSeq(++matchJumpSeqRef.current);
+  }, []);
+
+  const handleFindReplace = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const doc = editor.getText();
+    if (doc === null) return;
+    const matches = findMatchesRef.current;
+    const activeIdx = findActiveIndexRef.current;
+    if (matches.length === 0 || activeIdx < 0 || activeIdx >= matches.length) {
+      return;
+    }
+
+    const cur = matches[activeIdx];
+    const sel = editor.getSelection();
+    if (!sel || sel.from !== cur.from || sel.to !== cur.to) {
+      setFindJumpSeq(++matchJumpSeqRef.current);
+      return;
+    }
+
+    const replacement = findReplacementRef.current;
+    const { doc: nextDoc, next } = replaceOne(doc, cur, replacement);
+    skipNextFindEffectRef.current = true;
+    editor.replaceRange(cur.from, cur.to, replacement);
+
+    const nextMatches = filterVisibleMatches(
+      nextDoc,
+      findInText(nextDoc, findQueryRef.current, findOptionsRef.current),
+    );
+    const nextIdx = matchIndexFrom(nextMatches, next);
+    findAnchorPosRef.current =
+      nextIdx >= 0 ? nextMatches[nextIdx].from : next;
+    setFindMatchesList(nextMatches);
+    setFindActiveIndex(nextIdx);
+    if (nextIdx >= 0) {
+      setFindJumpSeq(++matchJumpSeqRef.current);
+    }
+  }, []);
+
+  const handleFindReplaceAll = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const doc = editor.getText();
+    if (doc === null) return;
+    const matches = filterVisibleMatches(
+      doc,
+      findInText(doc, findQueryRef.current, findOptionsRef.current),
+    );
+    if (matches.length === 0) return;
+
+    const replacement = findReplacementRef.current;
+    skipNextFindEffectRef.current = true;
+    editor.replaceRanges(matches, replacement);
+
+    const afterDoc = editor.getText() ?? "";
+    const remaining = filterVisibleMatches(
+      afterDoc,
+      findInText(afterDoc, findQueryRef.current, findOptionsRef.current),
+    );
+    const nextIdx = remaining.length > 0 ? 0 : -1;
+    setFindMatchesList(remaining);
+    setFindActiveIndex(nextIdx);
+    showNoticeToast(`Replaced ${matches.length}`);
+  }, [showNoticeToast]);
+
+  // Recompute in-page find matches (debounced by 100 ms on pages > 2,000 lines)
+  useEffect(() => {
+    if (!findOpen || openPath === null) {
+      setFindMatchesList([]);
+      setFindActiveIndex(-1);
+      return;
+    }
+    if (skipNextFindEffectRef.current) {
+      skipNextFindEffectRef.current = false;
+      lastComputedSearchSeqRef.current = findSearchSeqRef.current;
+      return;
+    }
+
+    const lineCount = editorRef.current?.getLineCount() ?? 0;
+    const delay = lineCount > 2000 ? 100 : 0;
+
+    const run = () => {
+      const doc = editorRef.current?.getText();
+      if (doc === null || doc === undefined) return;
+      const matches = filterVisibleMatches(
+        doc,
+        findInText(doc, findQuery, findOptions),
+      );
+      const isSearchTrigger =
+        findSearchSeqRef.current !== lastComputedSearchSeqRef.current;
+      lastComputedSearchSeqRef.current = findSearchSeqRef.current;
+
+      const nextIdx = matchIndexFrom(matches, findAnchorPosRef.current);
+      setFindMatchesList(matches);
+      setFindActiveIndex(nextIdx);
+      if (isSearchTrigger && nextIdx >= 0) {
+        setFindJumpSeq(++matchJumpSeqRef.current);
+      }
+    };
+
+    if (delay === 0) {
+      run();
+      return;
+    }
+    const timer = setTimeout(run, delay);
+    return () => clearTimeout(timer);
+  }, [findOpen, findQuery, findOptions, openPath, loadVersion, findDocVersion]);
+
+  // Close the find bar when switching pages or opening trash (options stay persisted)
+  useEffect(() => {
+    if (findOpenRef.current) {
+      setFindOpen(false);
+      setFindMatchesList([]);
+      setFindActiveIndex(-1);
+    }
+  }, [openPath, trashOpen]);
 
   // Debounced search recomputation (at most every 150ms) as user types
   useEffect(() => {
@@ -1366,6 +1601,67 @@ export default function App() {
       }
 
       if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        (e.key.toLowerCase() === "f" || e.code === "KeyF")
+      ) {
+        if (
+          openPathRef.current !== null &&
+          !trashOpenRef.current &&
+          !switcherOpenRef.current
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          openFindBar({ showReplace: false });
+          return;
+        }
+      }
+
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        (e.key.toLowerCase() === "h" || e.code === "KeyH")
+      ) {
+        if (
+          openPathRef.current !== null &&
+          !trashOpenRef.current &&
+          !switcherOpenRef.current
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          openFindBar({ showReplace: true });
+          return;
+        }
+      }
+
+      if (
+        e.key === "F3" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        findOpenRef.current
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleFindStep(e.shiftKey ? -1 : 1);
+        return;
+      }
+
+      if (
+        e.key === "Escape" &&
+        findOpenRef.current &&
+        !switcherOpenRef.current &&
+        document.activeElement?.closest(".cm-editor")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeFindBar();
+        return;
+      }
+
+      if (
         e.key === "F3" &&
         !e.ctrlKey &&
         !e.metaKey &&
@@ -1446,12 +1742,15 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    closeFindBar,
     closeSwitcher,
     handleCloseMatches,
+    handleFindStep,
     handleNavBack,
     handleNavForward,
     handleNextMatch,
     handlePrevMatch,
+    openFindBar,
     openSearch,
     openSwitcher,
     startCreate,
@@ -1799,7 +2098,7 @@ export default function App() {
   const handleOpenPageMenu = useCallback((path: string) => {
     setNameEdit(null);
     setNameError(null);
-    setMenuState({ path, anchor: null });
+    setMenuState({ path, anchor: null, fromPageHeader: true });
   }, []);
 
   const showTree =
@@ -1936,7 +2235,38 @@ export default function App() {
           onNavForward={handleNavForward}
           editorRef={editorRef}
           matchHighlight={
-            pageMatches && pageMatches.path === openPath ? pageMatches : null
+            findOpen
+              ? {
+                  matches: findMatchesList,
+                  activeIndex: findActiveIndex,
+                  jumpSeq: findJumpSeq,
+                }
+              : pageMatches && pageMatches.path === openPath
+                ? pageMatches
+                : null
+          }
+          findBar={
+            findOpen
+              ? {
+                  query: findQuery,
+                  replacement: findReplacement,
+                  showReplace: findShowReplace,
+                  options: findOptions,
+                  matchCount: findMatchesList.length,
+                  activeIndex: findActiveIndex,
+                  focusTrigger: findFocusTrigger,
+                  focusTarget: findFocusTarget,
+                  onQueryChange: handleFindQueryChange,
+                  onReplacementChange: setFindReplacement,
+                  onToggleMatchCase: handleToggleMatchCase,
+                  onToggleWholeWord: handleToggleWholeWord,
+                  onPrev: () => handleFindStep(-1),
+                  onNext: () => handleFindStep(1),
+                  onReplace: handleFindReplace,
+                  onReplaceAll: handleFindReplaceAll,
+                  onClose: closeFindBar,
+                }
+              : null
           }
           onPrevMatch={handlePrevMatch}
           onNextMatch={handleNextMatch}
@@ -1966,6 +2296,11 @@ export default function App() {
         <RowMenu
           narrow={narrow}
           anchor={menuState.anchor}
+          onFindInPage={
+            menuState.fromPageHeader
+              ? () => openFindBar({ showReplace: true, forceFocusFind: true })
+              : undefined
+          }
           onNewSubPage={() => startCreate(menuState.path)}
           onRename={() => startRename(menuState.path)}
           onMoveTo={() => startMove(menuState.path)}
@@ -2026,8 +2361,12 @@ export default function App() {
       {toast && (
         <Toast
           message={toast.message}
-          actionLabel="Undo"
-          onAction={() => void handleRestore(toast.itemId)}
+          actionLabel={toast.itemId ? "Undo" : undefined}
+          onAction={
+            toast.itemId
+              ? () => void handleRestore(toast.itemId!)
+              : undefined
+          }
         />
       )}
     </div>
