@@ -1,6 +1,6 @@
 # Task 022: Links
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
