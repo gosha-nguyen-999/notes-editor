@@ -2,8 +2,10 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { Account } from "../core/account";
 import { APP_NAME } from "../core/app";
 import type { TreeNode } from "../core/pages";
+import { statusLabel, type SyncStatus } from "../core/sync-status";
 import { type NavKey, visibleRows } from "../core/tree-view";
 import { NameBox } from "./NameBox";
+import { dotClassFor, SyncStatusPopup } from "./SyncStatusPopup";
 
 const NAV_KEYS = new Set<string>([
   "ArrowUp",
@@ -52,6 +54,13 @@ interface PageTreeProps {
   onSignOut: () => void;
   onOpenNotesFolder?: () => void;
   conflictPaths?: ReadonlySet<string>;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  conflictCount: number;
+  syncLogCount: number;
+  onSyncNow: () => void;
+  onShowConflicts: () => void;
+  onOpenSyncLog: () => void;
 }
 
 export function PageTree({
@@ -85,6 +94,13 @@ export function PageTree({
   onSignOut,
   onOpenNotesFolder,
   conflictPaths,
+  syncStatus,
+  lastSyncedAt,
+  conflictCount,
+  syncLogCount,
+  onSyncNow,
+  onShowConflicts,
+  onOpenSyncLog,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
   const appMenuRef = useRef<HTMLDivElement | null>(null);
@@ -93,6 +109,12 @@ export function PageTree({
   const [appMenuAnchor, setAppMenuAnchor] = useState<{
     x: number;
     y: number;
+  } | null>(null);
+  const [statusPopupOpen, setStatusPopupOpen] = useState(false);
+  const [statusPopupAnchor, setStatusPopupAnchor] = useState<{
+    left: number;
+    top: number;
+    bottom: number;
   } | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -175,6 +197,35 @@ export function PageTree({
   const showTopCreate =
     !narrow && inlineEdit?.mode === "create" && inlineEdit.parent === "";
 
+  const handleToggleStatusPopup = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (statusPopupOpen) {
+      setStatusPopupOpen(false);
+      return;
+    }
+    setAppMenuOpen(false);
+    const rect = e.currentTarget.getBoundingClientRect();
+    setStatusPopupAnchor({
+      left: rect.left,
+      top: rect.top,
+      bottom: rect.bottom,
+    });
+    setStatusPopupOpen(true);
+  };
+
+  const syncStatusButton = (
+    <button
+      type="button"
+      className={`sync-status-btn${narrow ? " is-narrow" : ""}`}
+      aria-haspopup="dialog"
+      aria-expanded={statusPopupOpen}
+      title={statusLabel(syncStatus)}
+      onClick={handleToggleStatusPopup}
+    >
+      <span className={dotClassFor(syncStatus)} aria-hidden="true" />
+      <span className="sync-status-label">{statusLabel(syncStatus)}</span>
+    </button>
+  );
+
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
@@ -244,6 +295,7 @@ export function PageTree({
           </button>
         </div>
       </div>
+      {narrow && <div className="sidebar-header-status">{syncStatusButton}</div>}
       {appMenuOpen && appMenuAnchor && (
         <div
           ref={appMenuRef}
@@ -500,7 +552,7 @@ export function PageTree({
           })
         )}
       </div>
-      <div className="sidebar-footer">
+      <div className={`sidebar-footer${narrow ? " is-narrow" : ""}`}>
         <button
           type="button"
           className={`trash-nav-row${trashOpen ? " is-open" : ""}`}
@@ -511,7 +563,24 @@ export function PageTree({
             <span className="trash-nav-count">{trashCount}</span>
           )}
         </button>
+        {!narrow && syncStatusButton}
       </div>
+      {statusPopupOpen && statusPopupAnchor && (
+        <SyncStatusPopup
+          status={syncStatus}
+          lastSyncedAt={lastSyncedAt}
+          conflictCount={conflictCount}
+          logCount={syncLogCount}
+          narrow={narrow}
+          anchor={statusPopupAnchor}
+          onSyncNow={onSyncNow}
+          onShowConflicts={onShowConflicts}
+          onUpdateToken={onUpdateToken}
+          onConnectGitHub={onConnectGitHub}
+          onOpenSyncLog={onOpenSyncLog}
+          onClose={() => setStatusPopupOpen(false)}
+        />
+      )}
     </aside>
   );
 }
