@@ -1,6 +1,6 @@
 # Task 033: Conflict screen: keep mine / take theirs / keep both
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
