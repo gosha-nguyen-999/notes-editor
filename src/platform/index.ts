@@ -2,10 +2,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { FileSystem } from "../core/fs";
 import { TauriFileSystem } from "./tauri-fs";
 
-const sharedNotesFs: FileSystem = new TauriFileSystem();
+const sharedNotesFs: FileSystem = new TauriFileSystem("notes");
+const sharedDeviceFs: FileSystem = new TauriFileSystem("device");
 
 export function notesFileSystem(): FileSystem {
   return sharedNotesFs;
+}
+
+export function deviceFileSystem(): FileSystem {
+  return sharedDeviceFs;
 }
 
 /** Runs `handler` before the desktop window closes, then lets the window close. */

@@ -1,0 +1,241 @@
+import type { FileSystem } from "./fs";
+import { isSameOrInside, remapPath } from "./page-paths";
+import type { TreeNode } from "./pages";
+
+export const MAX_PLACES = 200;
+
+export interface PagePlace {
+  cursor: number;
+  scrollTop: number;
+}
+
+export interface DeviceState {
+  version: 1;
+  lastPage: string | null;
+  expanded: string[];
+  places: ({ path: string } & PagePlace)[];
+}
+
+export function emptyDeviceState(): DeviceState {
+  return {
+    version: 1,
+    lastPage: null,
+    expanded: [],
+    places: [],
+  };
+}
+
+/** Never throws: a missing or broken file gives the empty state; bad entries are dropped (see the tests). */
+export function parseDeviceState(text: string | null): DeviceState {
+  if (text === null || text === "") {
+    return emptyDeviceState();
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return emptyDeviceState();
+  }
+
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return emptyDeviceState();
+  }
+
+  const obj = raw as Record<string, unknown>;
+
+  const lastPage =
+    typeof obj.lastPage === "string" && obj.lastPage.length > 0
+      ? obj.lastPage
+      : null;
+
+  const expanded: string[] = [];
+  if (Array.isArray(obj.expanded)) {
+    const seen = new Set<string>();
+    for (const item of obj.expanded) {
+      if (typeof item === "string" && item.length > 0 && !seen.has(item)) {
+        seen.add(item);
+        expanded.push(item);
+      }
+    }
+  }
+
+  const places: ({ path: string } & PagePlace)[] = [];
+  if (Array.isArray(obj.places)) {
+    const seen = new Set<string>();
+    for (const item of obj.places) {
+      if (places.length >= MAX_PLACES) break;
+      if (typeof item !== "object" || item === null || Array.isArray(item)) {
+        continue;
+      }
+      const rec = item as Record<string, unknown>;
+      if (
+        typeof rec.path !== "string" ||
+        rec.path.length === 0 ||
+        seen.has(rec.path)
+      ) {
+        continue;
+      }
+      if (
+        typeof rec.cursor !== "number" ||
+        !Number.isInteger(rec.cursor) ||
+        rec.cursor < 0
+      ) {
+        continue;
+      }
+      const scrollTop =
+        typeof rec.scrollTop === "number" &&
+        Number.isFinite(rec.scrollTop) &&
+        rec.scrollTop > 0
+          ? rec.scrollTop
+          : 0;
+
+      seen.add(rec.path);
+      places.push({
+        path: rec.path,
+        cursor: rec.cursor,
+        scrollTop,
+      });
+    }
+  }
+
+  return {
+    version: 1,
+    lastPage,
+    expanded,
+    places,
+  };
+}
+
+export function serializeDeviceState(s: DeviceState): string {
+  return JSON.stringify(s);
+}
+
+export function setLastPage(s: DeviceState, path: string | null): DeviceState {
+  return {
+    ...s,
+    lastPage: path,
+  };
+}
+
+export function setExpanded(
+  s: DeviceState,
+  expanded: ReadonlySet<string>,
+): DeviceState {
+  return {
+    ...s,
+    expanded: [...expanded],
+  };
+}
+
+export function rememberPlace(
+  s: DeviceState,
+  path: string,
+  place: PagePlace,
+): DeviceState {
+  const cursor =
+    Number.isFinite(place.cursor) && place.cursor > 0
+      ? Math.floor(place.cursor)
+      : 0;
+  const scrollTop =
+    Number.isFinite(place.scrollTop) && place.scrollTop > 0
+      ? place.scrollTop
+      : 0;
+
+  const rest = s.places.filter((p) => p.path !== path);
+  return {
+    ...s,
+    places: [{ path, cursor, scrollTop }, ...rest].slice(0, MAX_PLACES),
+  };
+}
+
+export function placeOf(s: DeviceState, path: string): PagePlace | null {
+  const entry = s.places.find((p) => p.path === path);
+  if (!entry) return null;
+  return { cursor: entry.cursor, scrollTop: entry.scrollTop };
+}
+
+export function remapInside(
+  s: DeviceState,
+  from: string,
+  to: string,
+): DeviceState {
+  const expanded: string[] = [];
+  const seenExpanded = new Set<string>();
+  for (const p of s.expanded) {
+    const next = remapPath(p, from, to);
+    if (!seenExpanded.has(next)) {
+      seenExpanded.add(next);
+      expanded.push(next);
+    }
+  }
+
+  return {
+    version: 1,
+    lastPage: s.lastPage === null ? null : remapPath(s.lastPage, from, to),
+    expanded,
+    places: s.places.map((p) => ({
+      ...p,
+      path: remapPath(p.path, from, to),
+    })),
+  };
+}
+
+export function forgetInside(s: DeviceState, path: string): DeviceState {
+  return {
+    version: 1,
+    lastPage:
+      s.lastPage !== null && isSameOrInside(s.lastPage, path)
+        ? null
+        : s.lastPage,
+    expanded: s.expanded.filter((p) => !isSameOrInside(p, path)),
+    places: s.places.filter((p) => !isSameOrInside(p.path, path)),
+  };
+}
+
+function collectPaths(nodes: TreeNode[], out: Set<string>): void {
+  for (const node of nodes) {
+    out.add(node.path);
+    if (node.children.length > 0) {
+      collectPaths(node.children, out);
+    }
+  }
+}
+
+export function pruneToTree(s: DeviceState, tree: TreeNode[]): DeviceState {
+  const valid = new Set<string>();
+  collectPaths(tree, valid);
+
+  return {
+    version: 1,
+    lastPage: s.lastPage !== null && valid.has(s.lastPage) ? s.lastPage : null,
+    expanded: s.expanded.filter((p) => valid.has(p)),
+    places: s.places.filter((p) => valid.has(p.path)),
+  };
+}
+
+export class DeviceStateStore {
+  private readonly fs: FileSystem;
+  private readonly file: string;
+
+  constructor(fs: FileSystem, file = "device-state.json") {
+    this.fs = fs;
+    this.file = file;
+  }
+
+  async load(): Promise<DeviceState> {
+    try {
+      if ((await this.fs.exists(this.file)) !== "file") {
+        return emptyDeviceState();
+      }
+      const text = await this.fs.readText(this.file);
+      return parseDeviceState(text);
+    } catch {
+      return emptyDeviceState();
+    }
+  }
+
+  async save(s: DeviceState): Promise<void> {
+    await this.fs.writeText(this.file, serializeDeviceState(s));
+  }
+}

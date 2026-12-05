@@ -1,28 +1,36 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { DirEntry, EntryKind, FileSystem } from "../core/fs";
 
+export type FsRootName = "notes" | "device";
+
 export class TauriFileSystem implements FileSystem {
+  private readonly root: FsRootName;
+
+  constructor(root: FsRootName = "notes") {
+    this.root = root;
+  }
+
   list(dir: string): Promise<DirEntry[]> {
-    return invoke<DirEntry[]>("fs_list", { path: dir });
+    return invoke<DirEntry[]>("fs_list", { root: this.root, path: dir });
   }
 
   exists(path: string): Promise<EntryKind | null> {
-    return invoke<EntryKind | null>("fs_exists", { path });
+    return invoke<EntryKind | null>("fs_exists", { root: this.root, path });
   }
 
   readText(path: string): Promise<string> {
-    return invoke<string>("fs_read_text", { path });
+    return invoke<string>("fs_read_text", { root: this.root, path });
   }
 
   writeText(path: string, text: string): Promise<void> {
-    return invoke<void>("fs_write_text", { path, text });
+    return invoke<void>("fs_write_text", { root: this.root, path, text });
   }
 
   rename(from: string, to: string): Promise<void> {
-    return invoke<void>("fs_rename", { from, to });
+    return invoke<void>("fs_rename", { root: this.root, from, to });
   }
 
   remove(path: string): Promise<void> {
-    return invoke<void>("fs_remove", { path });
+    return invoke<void>("fs_remove", { root: this.root, path });
   }
 }

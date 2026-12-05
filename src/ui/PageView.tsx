@@ -1,16 +1,19 @@
 import type { RefObject } from "react";
+import type { PagePlace } from "../core/device-state";
 import { Breadcrumb } from "./Breadcrumb";
 import { Editor, type EditorHandle } from "./Editor";
 
 interface PageViewProps {
   openPath: string | null;
   content: string | null;
+  initialPlace: PagePlace | null;
   loadVersion: number;
   error: string | null;
   saveError: string | null;
   narrow: boolean;
   editorRef: RefObject<EditorHandle | null>;
   onChange: (path: string, text: string) => void;
+  onPlaceChange: (path: string, place: PagePlace) => void;
   onOpenPage: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
@@ -19,12 +22,14 @@ interface PageViewProps {
 export function PageView({
   openPath,
   content,
+  initialPlace,
   loadVersion,
   error,
   saveError,
   narrow,
   editorRef,
   onChange,
+  onPlaceChange,
   onOpenPage,
   onBack,
   onOpenPageMenu,
@@ -60,8 +65,10 @@ export function PageView({
           ref={editorRef}
           pagePath={openPath}
           initialText={content}
+          initialPlace={initialPlace}
           loadVersion={loadVersion}
           onChange={onChange}
+          onPlaceChange={onPlaceChange}
         />
       ) : (
         <div className="page-body" />
