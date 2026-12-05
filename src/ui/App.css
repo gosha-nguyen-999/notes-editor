@@ -616,9 +616,11 @@
 }
 
 .editor-host .cm-line.md-toggle-summary {
+  position: relative;
   font-weight: 600;
   padding-top: var(--space-1);
   padding-bottom: var(--space-1);
+  padding-right: 36px;
 }
 
 .editor-host .cm-line.md-toggle-summary .md-strong {
@@ -639,6 +641,38 @@
   vertical-align: 0.05em;
 }
 
+.editor-host .md-toggle-menu-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--row-height);
+  height: var(--row-height);
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-size);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.editor-host .cm-line.md-toggle-summary:hover .md-toggle-menu-btn,
+.editor-host .md-toggle-menu-btn:hover {
+  opacity: 1;
+}
+
+.editor-host .md-toggle-menu-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
 .editor-host .cm-line.md-toggle-body,
 .editor-host .cm-line.md-toggle-nested {
   margin-left: calc(var(--toggle-depth, 1) * var(--space-4));
@@ -649,11 +683,18 @@
 @media (max-width: 699px) {
   .editor-host .cm-line.md-toggle-summary {
     cursor: pointer;
+    padding-right: var(--row-height-touch);
   }
 
   .editor-host .md-toggle-arrow {
     width: 1.5em;
     font-size: 0.85em;
+  }
+
+  .editor-host .md-toggle-menu-btn {
+    opacity: 1;
+    width: var(--row-height-touch);
+    height: var(--row-height-touch);
   }
 }
 

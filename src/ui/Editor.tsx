@@ -1,4 +1,10 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import {
   Annotation,
   EditorSelection,
@@ -29,9 +35,14 @@ import {
   buildPeekEffect,
   getPeekKeys,
   openToggleEffectsForRange,
+  registerToggleMenuHandler,
+  runRemoveToggle,
+  runSetToggleDefault,
   toggleBlocksExtension,
   toggleField,
+  type ToggleMenuAnchor,
 } from "../editor/toggles-extension";
+import { ToggleMenu } from "./ToggleMenu";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
 import type { Range } from "../core/search";
@@ -102,6 +113,8 @@ interface EditorProps {
   loadVersion: number;
   /** Active search matches on this page, if opened from search. */
   matchHighlight?: EditorMatchHighlight | null;
+  /** Narrow (phone) layout flag for toggle menu sheet presentation. */
+  narrow?: boolean;
   /** Called whenever the user edits the document. */
   onChange: (path: string, text: string) => void;
   /** Called when the user moves the cursor or scrolls. */
@@ -121,6 +134,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     initialPeeks,
     loadVersion,
     matchHighlight,
+    narrow = false,
     onChange,
     onPlaceChange,
     onFoldsChange,
@@ -138,6 +152,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const restoringRef = useRef(false);
   const restoreSeqRef = useRef(0);
   const lastJumpSeqRef = useRef<number>(-1);
+  const [toggleMenu, setToggleMenu] = useState<ToggleMenuAnchor | null>(null);
 
   pagePathRef.current = pagePath;
   onChangeRef.current = onChange;
@@ -433,6 +448,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       parent: host,
     });
     viewRef.current = view;
+    registerToggleMenuHandler(view, (info) => setToggleMenu(info));
 
     const onScroll = () => {
       if (restoringRef.current) return;
@@ -454,6 +470,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
     return () => {
       restoreSeqRef.current++;
+      registerToggleMenuHandler(view, null);
       view.scrollDOM.removeEventListener("scroll", onScroll);
       view.destroy();
       viewRef.current = null;
@@ -470,6 +487,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
     const view = viewRef.current;
     if (!view) return;
+    setToggleMenu(null);
     view.setState(createState(initialText, initialPlace));
     focusAndRestoreScroll(
       view,
@@ -490,5 +508,31 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchHighlight]);
 
-  return <div className="editor-host" ref={hostRef} />;
+  return (
+    <>
+      <div className="editor-host" ref={hostRef} />
+      {toggleMenu && (
+        <ToggleMenu
+          narrow={narrow}
+          anchor={toggleMenu.anchor}
+          defaultOpen={toggleMenu.defaultOpen}
+          onSetDefault={(open) => {
+            const view = viewRef.current;
+            if (view) {
+              runSetToggleDefault(view, toggleMenu.summaryLine, open);
+            }
+            setToggleMenu(null);
+          }}
+          onRemove={() => {
+            const view = viewRef.current;
+            if (view) {
+              runRemoveToggle(view, toggleMenu.summaryLine);
+            }
+            setToggleMenu(null);
+          }}
+          onClose={() => setToggleMenu(null)}
+        />
+      )}
+    </>
+  );
 });

@@ -1,6 +1,8 @@
 import {
+  type ChangeSpec,
   EditorState,
   type Extension,
+  MapMode,
   Prec,
   type Range,
   StateEffect,
@@ -17,7 +19,14 @@ import {
 import { isolateHistory } from "@codemirror/commands";
 import type { FoldKey } from "../core/fold-state";
 import { makeFoldKeys, resolveFoldKeys } from "./folding";
+import { currentTextState, minimalChange } from "./list-keymap";
 import { markdownExtension, markdownStyles } from "./md-style";
+import {
+  removeToggle,
+  setToggleDefault,
+  toggleAt,
+  wrapInToggle,
+} from "./toggle-edit";
 import { findToggles, isOpen, type Toggle } from "./toggles";
 
 const SUMMARY_LINE_RE = /^([ \t]*<summary>)(.*)(<\/summary>[ \t]*)$/i;
@@ -48,8 +57,24 @@ function markDecoration(cls: string): Decoration {
 /** Flip the peek state for the toggle whose summary is on `summaryLine` (1-based). */
 export const togglePeekEffect = StateEffect.define<number>();
 
+/** Add a 1-based summary line to peekedSummaryLines (e.g. so a newly created toggle opens on screen). */
+export const addPeekLineEffect = StateEffect.define<number>();
+
+/** Remove a 1-based summary line from peekedSummaryLines (e.g. after changing a toggle's default state). */
+export const removePeekLineEffect = StateEffect.define<number>();
+
 /** Replace the set of peeked 1-based summary lines (used on page open / external reload). */
 export const setPeekLinesEffect = StateEffect.define<readonly number[]>();
+
+export interface ToggleMenuAnchor {
+  summaryLine: number;
+  defaultOpen: boolean;
+  anchor: { x: number; y: number };
+}
+
+type OpenMenuCallback = (info: ToggleMenuAnchor) => void;
+
+const openMenuCallbacks = new WeakMap<EditorView, OpenMenuCallback>();
 
 export interface ToggleFieldState {
   toggles: Toggle[];
@@ -126,6 +151,97 @@ class ToggleArrowWidget extends WidgetType {
       e.preventDefault();
       e.stopPropagation();
       flip();
+    });
+
+    return btn;
+  }
+
+  ignoreEvent(event: Event): boolean {
+    return (
+      event.type === "mousedown" ||
+      event.type === "mouseup" ||
+      event.type === "pointerdown" ||
+      event.type === "pointerup" ||
+      event.type === "touchstart" ||
+      event.type === "touchend" ||
+      event.type === "click"
+    );
+  }
+}
+
+class ToggleMenuButtonWidget extends WidgetType {
+  readonly summaryLine: number;
+  readonly defaultOpen: boolean;
+
+  constructor(summaryLine: number, defaultOpen: boolean) {
+    super();
+    this.summaryLine = summaryLine;
+    this.defaultOpen = defaultOpen;
+  }
+
+  eq(other: ToggleMenuButtonWidget): boolean {
+    return (
+      this.summaryLine === other.summaryLine &&
+      this.defaultOpen === other.defaultOpen
+    );
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "md-toggle-menu-btn";
+    btn.tabIndex = -1;
+    btn.dataset.summaryLine = String(this.summaryLine);
+    btn.setAttribute("aria-label", "Toggle actions");
+    btn.title = "Toggle actions";
+    btn.textContent = "⋯";
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    const openMenu = () => {
+      const cb = openMenuCallbacks.get(view);
+      if (!cb) return;
+      const rect = btn.getBoundingClientRect();
+      cb({
+        summaryLine: this.summaryLine,
+        defaultOpen: this.defaultOpen,
+        anchor: { x: rect.right, y: rect.bottom + 2 },
+      });
+    };
+
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    btn.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+        e.stopPropagation();
+      },
+      { passive: true },
+    );
+
+    btn.addEventListener("touchend", (e) => {
+      e.stopPropagation();
+      if (e.changedTouches.length !== 1) return;
+      const dx = Math.abs(e.changedTouches[0].clientX - touchStartX);
+      const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
+      if (dx < 10 && dy < 10) {
+        e.preventDefault();
+        openMenu();
+      }
+    });
+
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openMenu();
     });
 
     return btn;
@@ -236,16 +352,22 @@ function buildToggleDecorations(
     }
 
     if (!open) {
-      // Closed: hide </summary> through end of </details>
-      hiddenRanges.push({ from: closeTagStart, to: closeLineObj.to });
+      // Closed: replace </summary> through end of </details> with the menu button widget
+      decos.push(
+        Decoration.replace({
+          widget: new ToggleMenuButtonWidget(t.summaryLine, t.defaultOpen),
+        }).range(closeTagStart, closeLineObj.to),
+      );
       for (let ln = t.summaryLine + 1; ln <= t.closeLine; ln++) {
         hiddenLines.add(ln);
       }
     } else {
-      // Open: hide </summary> tag on summaryLine
-      if (closeTagStart < summaryLineObj.to) {
-        hiddenRanges.push({ from: closeTagStart, to: summaryLineObj.to });
-      }
+      // Open: replace </summary> tag on summaryLine with the menu button widget
+      decos.push(
+        Decoration.replace({
+          widget: new ToggleMenuButtonWidget(t.summaryLine, t.defaultOpen),
+        }).range(closeTagStart, summaryLineObj.to),
+      );
       // Hide </details> line (from preceding newline if possible so no blank line remains)
       const closeHideFrom =
         t.closeLine > 1 ? closeLineObj.from - 1 : closeLineObj.from;
@@ -320,10 +442,12 @@ export const toggleField = StateField.define<ToggleFieldState>({
       for (const oldLine of peeked) {
         if (oldLine >= 1 && oldLine <= tr.startState.doc.lines) {
           const oldPos = tr.startState.doc.line(oldLine).from;
-          const newPos = tr.changes.mapPos(oldPos, 1);
-          const newLine = tr.state.doc.lineAt(newPos).number;
-          if (validSummaries.has(newLine)) {
-            mapped.add(newLine);
+          const newPos = tr.changes.mapPos(oldPos, 1, MapMode.TrackDel);
+          if (newPos !== null) {
+            const newLine = tr.state.doc.lineAt(newPos).number;
+            if (validSummaries.has(newLine)) {
+              mapped.add(newLine);
+            }
           }
         }
       }
@@ -340,6 +464,21 @@ export const toggleField = StateField.define<ToggleFieldState>({
         }
         peeked = next;
         changed = true;
+      } else if (eff.is(addPeekLineEffect)) {
+        const validSummaries = new Set(toggles.map((t) => t.summaryLine));
+        if (validSummaries.has(eff.value) && !peeked.has(eff.value)) {
+          const next = new Set(peeked);
+          next.add(eff.value);
+          peeked = next;
+          changed = true;
+        }
+      } else if (eff.is(removePeekLineEffect)) {
+        if (peeked.has(eff.value)) {
+          const next = new Set(peeked);
+          next.delete(eff.value);
+          peeked = next;
+          changed = true;
+        }
       } else if (eff.is(togglePeekEffect)) {
         const validSummaries = new Set(toggles.map((t) => t.summaryLine));
         if (validSummaries.has(eff.value)) {
@@ -475,6 +614,121 @@ function isNarrowScreen(): boolean {
   );
 }
 
+/** Wrap the main selection in a new toggle and open it on screen (as a peek). */
+export function runWrapInToggle(view: EditorView): void {
+  const { state, reversed } = currentTextState(view);
+  const firstLine1 = view.state.doc.lineAt(state.from).number;
+  const newSummaryLine = firstLine1 + 1;
+  const next = wrapInToggle(state);
+  const change = minimalChange(state.doc, next.doc);
+  const selection = reversed
+    ? { anchor: next.to, head: next.from }
+    : { anchor: next.from, head: next.to };
+
+  view.dispatch({
+    changes: change ?? undefined,
+    selection,
+    effects: addPeekLineEffect.of(newSummaryLine),
+    scrollIntoView: true,
+    userEvent: "input",
+    annotations: isolateHistory.of("full"),
+  });
+}
+
+/** Set a toggle's default open/closed state in the file and drop its peek so it reflects the new default. */
+export function runSetToggleDefault(
+  view: EditorView,
+  summaryLine: number,
+  open: boolean,
+): void {
+  const { state, reversed } = currentTextState(view);
+  const next = setToggleDefault(state, summaryLine, open);
+  if (!next) return;
+  const change = minimalChange(state.doc, next.doc);
+  const selection = reversed
+    ? { anchor: next.to, head: next.from }
+    : { anchor: next.from, head: next.to };
+
+  view.dispatch({
+    changes: change ?? undefined,
+    selection,
+    effects: removePeekLineEffect.of(summaryLine),
+    userEvent: "input",
+    annotations: isolateHistory.of("full"),
+  });
+}
+
+/** Remove the toggle containing `summaryLine`, keeping its title and content. */
+export function runRemoveToggle(view: EditorView, summaryLine: number): void {
+  const { state, reversed } = currentTextState(view);
+  const next = removeToggle(state, summaryLine);
+  if (!next) return;
+
+  // Use two narrow hunks (header + footer) when the toggle has body lines so inner
+  // toggles' peek/fold positions map cleanly across the body instead of being erased.
+  let changes: ChangeSpec | undefined;
+  const toggle = toggleAt(state.doc, summaryLine);
+  if (toggle) {
+    const doc = view.state.doc;
+    let bodyStart1 = toggle.summaryLine + 1;
+    let bodyEnd1 = toggle.closeLine - 1;
+    if (bodyStart1 <= bodyEnd1 && doc.line(bodyStart1).text.trim() === "") {
+      bodyStart1++;
+    }
+    if (bodyStart1 <= bodyEnd1 && doc.line(bodyEnd1).text.trim() === "") {
+      bodyEnd1--;
+    }
+    const candidate: ChangeSpec =
+      bodyStart1 <= bodyEnd1
+        ? [
+            {
+              from: doc.line(toggle.detailsLine).from,
+              to: doc.line(bodyStart1).from,
+              insert: `${toggle.title}\n`,
+            },
+            {
+              from: doc.line(bodyEnd1).to,
+              to: doc.line(toggle.closeLine).to,
+              insert: "",
+            },
+          ]
+        : {
+            from: doc.line(toggle.detailsLine).from,
+            to: doc.line(toggle.closeLine).to,
+            insert: toggle.title,
+          };
+    if (view.state.changes(candidate).apply(doc).toString() === next.doc) {
+      changes = candidate;
+    }
+  }
+  if (!changes) {
+    changes = minimalChange(state.doc, next.doc) ?? undefined;
+  }
+
+  const selection = reversed
+    ? { anchor: next.to, head: next.from }
+    : { anchor: next.from, head: next.to };
+
+  view.dispatch({
+    changes,
+    selection,
+    userEvent: "input",
+    annotations: isolateHistory.of("full"),
+  });
+}
+
+/** Register the menu callback for a mounted EditorView. */
+export function registerToggleMenuHandler(
+  view: EditorView,
+  handler: OpenMenuCallback | null,
+): void {
+  if (handler) {
+    openMenuCallbacks.set(view, handler);
+  } else {
+    openMenuCallbacks.delete(view);
+  }
+}
+
 /** CodeMirror extension for Notion-style toggle blocks (<details>/<summary>). */
 export function toggleBlocksExtension(): Extension {
   const enterKeymap = Prec.high(
@@ -491,6 +745,16 @@ export function toggleBlocksExtension(): Extension {
 
   const domHandlers = Prec.high(
     EditorView.domEventHandlers({
+      keydown(event, view) {
+        if (view.composing) return false;
+        const mod = event.ctrlKey || event.metaKey;
+        if (mod && event.shiftKey && !event.altKey && event.code === "Period") {
+          runWrapInToggle(view);
+          event.preventDefault();
+          return true;
+        }
+        return false;
+      },
       beforeinput(event, view) {
         if (view.composing) return false;
         if (
@@ -510,7 +774,12 @@ export function toggleBlocksExtension(): Extension {
         if (!isNarrowScreen()) return false;
         const target = event.target as HTMLElement | null;
         if (!target?.closest(".md-toggle-summary")) return false;
-        if (target.closest(".md-toggle-arrow")) return false;
+        if (
+          target.closest(".md-toggle-arrow") ||
+          target.closest(".md-toggle-menu-btn")
+        ) {
+          return false;
+        }
         if (event.touches.length === 1) {
           touchStartX = event.touches[0].clientX;
           touchStartY = event.touches[0].clientY;
@@ -520,7 +789,12 @@ export function toggleBlocksExtension(): Extension {
       touchend(event, view) {
         if (!isNarrowScreen()) return false;
         const target = event.target as HTMLElement | null;
-        if (target?.closest(".md-toggle-arrow")) return false;
+        if (
+          target?.closest(".md-toggle-arrow") ||
+          target?.closest(".md-toggle-menu-btn")
+        ) {
+          return false;
+        }
         const summaryEl = target?.closest(
           ".md-toggle-summary",
         ) as HTMLElement | null;
@@ -542,7 +816,12 @@ export function toggleBlocksExtension(): Extension {
       click(event, view) {
         if (!isNarrowScreen()) return false;
         const target = event.target as HTMLElement | null;
-        if (target?.closest(".md-toggle-arrow")) return false;
+        if (
+          target?.closest(".md-toggle-arrow") ||
+          target?.closest(".md-toggle-menu-btn")
+        ) {
+          return false;
+        }
         const summaryEl = target?.closest(
           ".md-toggle-summary",
         ) as HTMLElement | null;

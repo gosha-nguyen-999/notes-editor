@@ -175,6 +175,7 @@ export function PageView({
           initialPeeks={initialPeeks}
           loadVersion={loadVersion}
           matchHighlight={matchHighlight}
+          narrow={narrow}
           onChange={onChange}
           onPlaceChange={onPlaceChange}
           onFoldsChange={onFoldsChange}
