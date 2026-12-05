@@ -1,6 +1,6 @@
 # Task 031: Sync engine, part 2: GitHub client and the sync run
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

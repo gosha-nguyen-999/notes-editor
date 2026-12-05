@@ -3,15 +3,14 @@
 Claude keeps this list. One task at a time; each task file is written after the previous one is merged. Order can change. Look and feel can be adjusted later.
 
 ## Done
-001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash · 010 Move to… · 011 Device state · 012 Quick switcher · 013 Search · 014 Back / forward · 015 Markdown styling · 016 Lists · 017 Checkboxes · 018 Formatting shortcuts · 019 Folding · 020 Toggle blocks 1 · 021 Toggle blocks 2 · 022 Links · 023 Paste formatted text · 024 Find and replace · 025 Android toolbar · 026 Settings and shortcuts · 027 Notes folder and long paths · 028 Instant capture · 029 Welcome screen and GitHub setup · 030 Sync state and change detection
+001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash · 010 Move to… · 011 Device state · 012 Quick switcher · 013 Search · 014 Back / forward · 015 Markdown styling · 016 Lists · 017 Checkboxes · 018 Formatting shortcuts · 019 Folding · 020 Toggle blocks 1 · 021 Toggle blocks 2 · 022 Links · 023 Paste formatted text · 024 Find and replace · 025 Android toolbar · 026 Settings and shortcuts · 027 Notes folder and long paths · 028 Instant capture · 029 Welcome screen and GitHub setup · 030 Sync state and change detection · 031 GitHub client and sync run
 
 ## In progress
-031 GitHub client and sync run
+032 Three-way automatic merge
 
 ## App
 
 ## Sync (GitHub)
-- 032 Three-way automatic merge and conflict detection
 - 033 Conflict screen: keep mine / take theirs / keep both; structural conflicts
 - 034 Sync triggers, status, sync log; wait before closing on Windows (also covers a failed save)
 - 035 Android: sync when leaving the app, reminder notification
