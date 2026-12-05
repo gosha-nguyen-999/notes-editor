@@ -15,6 +15,7 @@ import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import { notesFileSystem, onAppClosing } from "../platform";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { EditorHandle } from "./Editor";
+import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
@@ -102,6 +103,9 @@ export default function App() {
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [movePath, setMovePath] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [moveBusy, setMoveBusy] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const editorRef = useRef<EditorHandle | null>(null);
@@ -122,6 +126,9 @@ export default function App() {
 
   const confirmStateRef = useRef<ConfirmState | null>(confirmState);
   confirmStateRef.current = confirmState;
+
+  const movePathRef = useRef<string | null>(movePath);
+  movePathRef.current = movePath;
 
   const readSeqRef = useRef(0);
   const toastSeqRef = useRef(0);
@@ -278,6 +285,58 @@ export default function App() {
       path,
       currentName: pageTitleFromPath(path),
     });
+  }, []);
+
+  const startMove = useCallback((path: string) => {
+    setMenuState(null);
+    setNameEdit(null);
+    setNameError(null);
+    setMoveError(null);
+    setMovePath(path);
+  }, []);
+
+  const handleMove = useCallback(
+    async (newParent: string) => {
+      const moving = movePathRef.current;
+      if (moving === null) return;
+
+      setMoveBusy(true);
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) {
+          setMovePath(null);
+          setMoveError(null);
+          return;
+        }
+
+        const store = storeRef.current!;
+        const newPath = await store.move(moving, newParent);
+        const nextTree = await store.listTree();
+        setTree(nextTree);
+        setTreeError(null);
+        setExpanded((prev) =>
+          expandTo(newPath, remapPaths(prev, moving, newPath)),
+        );
+        setSelectedPath((prev) =>
+          prev === null ? null : remapPath(prev, moving, newPath),
+        );
+        setOpenPath((prev) =>
+          prev === null ? null : remapPath(prev, moving, newPath),
+        );
+        setMovePath(null);
+        setMoveError(null);
+      } catch (err: unknown) {
+        setMoveError(pageErrorMessage(err));
+      } finally {
+        setMoveBusy(false);
+      }
+    },
+    [flushBeforeAction],
+  );
+
+  const handleCancelMove = useCallback(() => {
+    setMovePath(null);
+    setMoveError(null);
   }, []);
 
   const movePathToTrash = useCallback(
@@ -527,7 +586,7 @@ export default function App() {
   // Global shortcuts: Alt+N (new top-level page), Alt+Shift+N (new sub-page of open page)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (confirmStateRef.current !== null) return;
+      if (confirmStateRef.current !== null || movePathRef.current !== null) return;
       if (
         e.altKey &&
         !e.ctrlKey &&
@@ -858,8 +917,22 @@ export default function App() {
           anchor={menuState.anchor}
           onNewSubPage={() => startCreate(menuState.path)}
           onRename={() => startRename(menuState.path)}
+          onMoveTo={() => startMove(menuState.path)}
           onDelete={() => startDelete(menuState.path)}
           onClose={() => setMenuState(null)}
+        />
+      )}
+      {movePath !== null && (
+        <MoveDialog
+          pageName={pageTitleFromPath(movePath)}
+          movingPath={movePath}
+          tree={tree}
+          narrow={narrow}
+          error={moveError}
+          busy={moveBusy}
+          onClearError={() => setMoveError(null)}
+          onMove={handleMove}
+          onCancel={handleCancelMove}
         />
       )}
       {narrow && nameEdit && (

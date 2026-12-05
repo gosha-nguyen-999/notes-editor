@@ -5,6 +5,7 @@ interface RowMenuProps {
   anchor: { x: number; y: number } | null;
   onNewSubPage: () => void;
   onRename: () => void;
+  onMoveTo: () => void;
   onDelete: () => void;
   onClose: () => void;
 }
@@ -14,6 +15,7 @@ export function RowMenu({
   anchor,
   onNewSubPage,
   onRename,
+  onMoveTo,
   onDelete,
   onClose,
 }: RowMenuProps) {
@@ -90,6 +92,14 @@ export function RowMenu({
           </button>
           <button
             type="button"
+            className="sheet-item"
+            role="menuitem"
+            onClick={onMoveTo}
+          >
+            Move to…
+          </button>
+          <button
+            type="button"
             className="sheet-item is-danger"
             role="menuitem"
             onClick={onDelete}
@@ -132,6 +142,14 @@ export function RowMenu({
         onClick={onRename}
       >
         Rename
+      </button>
+      <button
+        type="button"
+        className="row-menu-item"
+        role="menuitem"
+        onClick={onMoveTo}
+      >
+        Move to…
       </button>
       <button
         type="button"
