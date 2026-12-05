@@ -1,6 +1,6 @@
 # Task 017: Checkboxes
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -49,7 +49,7 @@ export function toggleCheckboxes(s: TextState): TextState | null;
 - Turning a line into a checkbox item (task 018's Ctrl+Shift+9), hiding ticked items, counting done items.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/017/` and the checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/017/` and the checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
