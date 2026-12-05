@@ -66,7 +66,7 @@ Where Obsidian stays ahead: maturity, plugins, Live Preview, iOS and Mac. We don
 
 ### Page names
 - The file name is the page title. Vietnamese and emoji are fine.
-- Invalid names give an error and aren't saved: forbidden characters (`/ \ : * ? " < > |`), empty or blank names, names starting with a dot, and Windows reserved names (CON, PRN, AUX, NUL, COM1–COM9, LPT1–LPT9).
+- Invalid names give an error and aren't saved: forbidden characters (`/ \ : * ? " < > |` and control characters such as tabs), empty or blank names, names starting with a dot, and Windows reserved names (CON, PRN, AUX, NUL, COM1–COM9, LPT1–LPT9).
 - Trailing dots and spaces are removed.
 - **Length:** a file name can be at most 255 bytes, which is Android's limit (about 80 Vietnamese characters, fewer with emoji). Longer names are trimmed to fit, at a whole character, and the app shows the trimmed name.
 - Duplicate check: under one parent, two pages can't have names that differ only by capital letters (compared after NFC). Changing only the capitals of a page is allowed.
@@ -224,8 +224,8 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
   - **Google:** hidden until V2.
   - **Switching** (for example device only → GitHub, later GitHub ↔ Google) works like setting up a new account, with the choice to import notes from the other account type if it has any. The old account's notes are left untouched.
   - **Offline first launch:** options that need the internet are greyed out, with the reason shown ("Needs an internet connection").
-  - **Second device:** triggered when you connect to an account that already has notes (*Proposed* detection below).
-  - *Proposed:* **how the app knows an account already has notes.** The first device to connect writes a marker, `.notes-editor/settings.json`, into the repo (it holds the repo settings anyway). When a device connects:
+  - **Second device:** triggered when you connect to an account that already has notes (detection below).
+  - **How the app knows an account already has notes (Agreed):** The first device to connect writes a marker, `.notes-editor/settings.json`, into the repo (it holds the repo settings anyway). When a device connects:
     - **Marker found** → existing notes: download them ("Your notes are being downloaded"). If this device also has local notes (from device-only mode), ask: **Merge them in**, **Import as a separate folder** (e.g. `Imported from <device>`), or **Discard local notes** (with a warning).
     - **Repo empty, or only the template files** → first device: upload this device's notes and write the marker.
     - **Markdown files but no marker** (a repo not made by this app) → ask "Use these files as your notes?" before touching anything.
@@ -280,6 +280,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (stage 1 starts): existing-notes detection agreed. Control characters added to forbidden name characters. Wrote task 002 (project skeleton) and task 003 (page name rules) with their tests.
 - 5 Dec 2026 (welcome screen): agreed device-only / GitHub / Google hidden, switching as a new account with import, greyed-out offline options with reasons, second-device trigger on connecting to an account with notes. Proposed: detection by a `.notes-editor/settings.json` marker in the repo, plus per-device entries.
 - 5 Dec 2026 (open items): added the welcome and sign-in screen (device only / GitHub / Google later) as a design item, and Notion migration as a separate discussion; import scripts stay local for now.
 - 5 Dec 2026 (provider): v1 uses GitHub (token + guided setup); the sync engine is provider-agnostic. Google sign-in, the second-device trigger and Google Drive as a second provider go to V2 after research on Drive limits. Real Notion export scanned: 201 pages, 6 levels, 13.9 MB (97% images), 2,011 checkboxes, toggles lost in the Markdown export.
