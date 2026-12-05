@@ -11,7 +11,9 @@ use std::sync::RwLock;
 use std::sync::{atomic::AtomicBool, Mutex};
 use tauri::{AppHandle, Manager, State};
 #[cfg(target_os = "android")]
-use tauri::plugin::{Builder as PluginBuilder, PluginHandle};
+use tauri::plugin::{Builder as PluginBuilder, PermissionState, PluginHandle};
+#[cfg(target_os = "android")]
+use tauri_plugin_notification::{Channel, Importance, NotificationExt, Schedule};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri::{
@@ -855,6 +857,35 @@ fn keyring_entry(account_key: &str) -> Result<keyring::Entry, String> {
 struct AndroidTokenStore<R: tauri::Runtime>(PluginHandle<R>);
 
 #[cfg(target_os = "android")]
+struct AndroidSystemSettings<R: tauri::Runtime>(PluginHandle<R>);
+
+#[cfg(target_os = "android")]
+const SYNC_REMINDER_ID: i32 = 3501;
+
+#[cfg(target_os = "android")]
+const SYNC_REMINDER_CHANNEL_ID: &str = "sync-reminders";
+
+#[cfg(target_os = "android")]
+const SYNC_REMINDER_CHANNEL_NAME: &str = "Sync reminders";
+
+#[cfg(target_os = "android")]
+fn permission_state_str(state: PermissionState) -> String {
+    match state {
+        PermissionState::Granted => "granted".to_string(),
+        PermissionState::Denied => "denied".to_string(),
+        PermissionState::Prompt | PermissionState::PromptWithRationale => "prompt".to_string(),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn ensure_reminder_channel(app: &AppHandle) {
+    let channel = Channel::builder(SYNC_REMINDER_CHANNEL_ID, SYNC_REMINDER_CHANNEL_NAME)
+        .importance(Importance::Default)
+        .build();
+    let _ = app.notification().create_channel(channel);
+}
+
+#[cfg(target_os = "android")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AndroidTokenSaveArgs<'a> {
@@ -1001,6 +1032,105 @@ async fn get_device_hostname() -> Result<Option<String>, String> {
     }
 }
 
+#[tauri::command]
+async fn reminder_permission_state(app: AppHandle) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let state = app
+            .notification()
+            .permission_state()
+            .map_err(|e| e.to_string())?;
+        Ok(permission_state_str(state))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok("granted".to_string())
+    }
+}
+
+#[tauri::command]
+async fn reminder_request_permission(app: AppHandle) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let state = app
+            .notification()
+            .request_permission()
+            .map_err(|e| e.to_string())?;
+        Ok(permission_state_str(state))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok("granted".to_string())
+    }
+}
+
+#[tauri::command]
+async fn reminder_schedule(app: AppHandle, at_iso: String, text: String) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        ensure_reminder_channel(&app);
+        let _ = app.notification().cancel(vec![SYNC_REMINDER_ID]);
+        let schedule: Schedule = serde_json::from_value(serde_json::json!({
+            "at": {
+                "date": at_iso,
+                "repeating": false,
+                "allowWhileIdle": true
+            }
+        }))
+        .map_err(|e| format!("Invalid reminder time: {e}"))?;
+        app.notification()
+            .builder()
+            .id(SYNC_REMINDER_ID)
+            .channel_id(SYNC_REMINDER_CHANNEL_ID)
+            .title("Notes Editor")
+            .body(&text)
+            .large_body(&text)
+            .auto_cancel()
+            .schedule(schedule)
+            .show()
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, at_iso, text);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+async fn reminder_cancel(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = app.notification().cancel(vec![SYNC_REMINDER_ID]);
+        let _ = app.notification().remove_active(vec![SYNC_REMINDER_ID]);
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+async fn open_notification_settings(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let settings = app.state::<AndroidSystemSettings<tauri::Wry>>();
+        settings
+            .0
+            .run_mobile_plugin::<()>("openNotificationSettings", ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -1008,16 +1138,30 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init());
 
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(
-        PluginBuilder::<tauri::Wry>::new("token-store")
-            .setup(|app, api| {
-                let handle =
-                    api.register_android_plugin("com.noteseditor.app", "TokenStorePlugin")?;
-                app.manage(AndroidTokenStore(handle));
-                Ok(())
-            })
-            .build(),
-    );
+    let builder = builder
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            PluginBuilder::<tauri::Wry>::new("token-store")
+                .setup(|app, api| {
+                    let handle =
+                        api.register_android_plugin("com.noteseditor.app", "TokenStorePlugin")?;
+                    app.manage(AndroidTokenStore(handle));
+                    Ok(())
+                })
+                .build(),
+        )
+        .plugin(
+            PluginBuilder::<tauri::Wry>::new("system-settings")
+                .setup(|app, api| {
+                    let handle = api.register_android_plugin(
+                        "com.noteseditor.app",
+                        "SystemSettingsPlugin",
+                    )?;
+                    app.manage(AndroidSystemSettings(handle));
+                    Ok(())
+                })
+                .build(),
+        );
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder
@@ -1053,6 +1197,11 @@ pub fn run() {
         .setup(|app| {
             let base = app.path().app_data_dir()?;
             app.manage(FsRoots::from_app_data(base));
+
+            #[cfg(target_os = "android")]
+            {
+                ensure_reminder_channel(app.handle());
+            }
 
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
@@ -1128,6 +1277,11 @@ pub fn run() {
             token_load,
             token_clear,
             get_device_hostname,
+            reminder_permission_state,
+            reminder_request_permission,
+            reminder_schedule,
+            reminder_cancel,
+            open_notification_settings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
