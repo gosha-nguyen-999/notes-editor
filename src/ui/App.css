@@ -502,6 +502,44 @@
   font-weight: 400;
 }
 
+.editor-host .md-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-block;
+  position: relative;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.1em 0 0;
+  padding: 0;
+  vertical-align: -0.15em;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 3px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.editor-host .md-checkbox:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.editor-host .md-checkbox:checked::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.32em;
+  height: 0.56em;
+  border: solid var(--bg);
+  border-width: 0 1.8px 1.8px 0;
+  transform: translate(-50%, -58%) rotate(45deg);
+}
+
+.editor-host .md-done {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
 .editor-host .cm-search-match {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 2px;
