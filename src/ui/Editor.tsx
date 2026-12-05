@@ -14,11 +14,7 @@ import {
   keymap,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import {
-  defaultHighlightStyle,
-  syntaxHighlighting,
-} from "@codemirror/language";
-import { markdown } from "@codemirror/lang-markdown";
+import { markdownExtension, markdownStylePlugin } from "../editor/md-style";
 import type { PagePlace } from "../core/device-state";
 import type { Range } from "../core/search";
 
@@ -127,8 +123,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         history(),
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        markdown(),
-        syntaxHighlighting(defaultHighlightStyle),
+        markdownExtension(),
+        markdownStylePlugin(),
         EditorView.lineWrapping,
         matchHighlightField,
         EditorView.updateListener.of((update) => {

@@ -9,6 +9,9 @@
   --font-mono: "Cascadia Mono", Consolas, "Roboto Mono", monospace;
   --text-size: 15px;
   --text-size-small: 13px;
+  --text-size-h1: calc(var(--text-size) * 1.6);
+  --text-size-h2: calc(var(--text-size) * 1.35);
+  --text-size-h3: calc(var(--text-size) * 1.15);
   --line-height: 1.5;
 
   /* Spacing */
@@ -23,6 +26,7 @@
   --bg-sidebar: #f7f7f5;
   --bg-hover: #ebebea;
   --bg-selected: #e1e8f5;
+  --bg-code: #f3f3f1;
   --text: #1f2328;
   --text-muted: #6b6f76;
   --border: #e3e3e1;
