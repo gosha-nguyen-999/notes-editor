@@ -1,6 +1,6 @@
 # Task 012: Quick switcher and recent pages
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
