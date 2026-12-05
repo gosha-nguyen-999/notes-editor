@@ -85,7 +85,7 @@ Where Obsidian stays ahead: maturity, plugins, Live Preview, iOS and Mac. We don
   - **Default state** (start closed / start open) is stored in the file and changed only by a command, so it is the same on every device and on GitHub.
   - **Peeking** (clicking a toggle while reading) never changes the file. What you opened is remembered on that device, also after a restart, like folds (Notion-like). A new device starts from the file's default. It reuses the fold-state storage.
 - **Move a list item with its children**: Alt+↑/↓ on a list item moves the item and everything nested under it.
-- **Insert today's date**: Alt+D, format `YYYY-MM-DD` by default (*Proposed:* format changeable in settings).
+- **Insert today's date**: Alt+D, format `YYYY-MM-DD` (no format setting).
 - **Links**: clicking a link shows **Open · Edit · Copy**. Edit opens a small form (Text, URL). Ctrl+click opens directly. Ctrl+K inserts or edits a link. Pasting a URL over selected text makes a link. Bare URLs longer than 50 characters are shortened on screen (`domain.com/path…`); `[text](url)` shows the text. The file keeps the full URL. Non-web links (for example `slack://`) open in the system's app.
 
 ### Navigation and search
@@ -93,8 +93,8 @@ Where Obsidian stays ahead: maturity, plugins, Live Preview, iOS and Mac. We don
 - **Search** across all pages, titles and body, including text inside closed toggles. It compares in NFC, ignores capital letters, and ignores Vietnamese accent marks ("hoa" finds "hòa", "hóa").
 - A search result opens the page **at the match**, highlighted, with Next / Previous through the matches.
 - **Reopen where you left off**: on start, the last page opens at the same scroll position and cursor.
-- *Proposed:* keyboard navigation of the page tree (arrow keys, Enter to open, F2 to rename).
-- *Proposed:* a shortcut cheat sheet (Ctrl+/) listing every shortcut.
+- Keyboard navigation of the page tree (arrow keys, Enter to open, F2 to rename).
+- A shortcut cheat sheet (Ctrl+/) listing every shortcut.
 - Quick capture: a new-page button that creates the page in the default capture folder (the top level unless set).
 - **Instant capture (Windows, v1):** a global shortcut (Ctrl+Alt+N, configurable) opens a small capture box over any app, even when the main window is closed or hidden. Type, press Enter, and the text is added to an **Inbox** page (in the capture folder). Target: about 2 seconds from shortcut to saved. Esc cancels.
 - Android: a header or side menu with Search, Quick switcher, Quick capture, sync status and Sync now, and page actions (Rename, Move to, New child page, Delete).
@@ -140,8 +140,8 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Sync log**: a readable list of recent syncs and errors, for troubleshooting.
 
 ### Non-functional
-- *Proposed:* no analytics or tracking of any kind.
-- *Proposed:* interface in English only in v1; notes can be in any language.
+- No analytics or tracking of any kind.
+- Interface in English only in v1; notes can be in any language.
 - Light and fast, nothing waiting on the network. Works fully offline.
 - Cheap to build: low token budget, small tasks.
 - Expected scale (my Notion today): about 350–450 pages, up to 8 levels deep, typical page 100–250 lines, longest about 500; the two most-used pages are long checklists nested up to 5 levels.
@@ -193,7 +193,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - Collaboration, real-time sync, Notion-style blocks, databases, page properties, embeds, drag handles, plugins, AI features.
 - Hiding done items, dark mode (not needed).
 - Several notes repos in one app.
-- *Proposed:* encryption of notes on disk or on GitHub. Passwords belong in a password manager, not in notes.
+- Encryption of notes on disk or on GitHub. Passwords belong in a password manager, not in notes.
 
 ## 3. Technical plan
 
@@ -220,17 +220,14 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Plan and code:** this repo, cloned at `C:\Claude\notes-editor`. Private for now; made public once there is something to show, after checking `docs/`.
 - **Build workflow:** Claude (Opus) plans, writes task files and tests, and reviews the risky parts (sync, conflicts, storage). An implementer model writes code from `tasks/NNN-name.md`, tests first, and must not edit `tests/`. Small tasks, new sessions often, no model switch mid-session. Implementer: Gemini 4 Neon through Antigravity (still to check it's in the model picker); fallback Claude Sonnet at medium effort.
 
-### Proposed
-| Area | Proposal | Trade-off |
-|---|---|---|
-| Builds | Windows and Android build locally on Windows. GitHub Actions later, for releases and the web version. | — |
-| Web limits (V2) | Syncs only while the tab is open; clearing site data removes the local copy; the token is in browser storage. | Stated plainly in the README. |
+- **Builds:** Windows and Android build locally on this PC. GitHub Actions later, for releases and the web version.
+- **Distribution (v1):** unsigned Windows installer (SmartScreen warns once) and a directly installed Android APK. Code signing and the Play Store are revisited when others use the app.
+- **Web limits (V2):** stated plainly in the README: syncs only while the tab is open, clearing site data removes the local copy, the token is in browser storage.
 
 ### Open
 | Question | Options | Recommendation |
 |---|---|---|
-| Sign-in | Fine-grained personal access token, or OAuth device flow. | Token for v1 (agreed as a requirement); OAuth later if needed. |
-| Distribution | Windows: unsigned installer or code-signed. Android: APK or Play Store. | Unsigned installer and directly installed APK for v1. Revisit as others start using it. |
+| Sign-in and storage provider | v1: GitHub token with a guide (pre-filled token link, one token per device, password manager), or GitHub App sign-in (device flow, limited to the notes repo). Later: Google Drive with Google login as the default for non-developers. | v1 GitHub token + guide; sync engine provider-agnostic; V2 Google Drive default for new users, then GitHub sign-in. Waiting on the user. |
 
 ## 4. Stages
 0. **Gate test (PASSED 5 Dec 2026, Tauri confirmed):** a throwaway one-screen Tauri app with CodeMirror, run on my phone and PC, before any real work. Needs the Windows **and** Android tools installed first (Node.js, Rust, VS Build Tools, Android Studio with SDK and NDK). We continue with Tauri only if it passes:
@@ -268,6 +265,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (small items): agreed local builds, unsigned installer + APK, web limits in the README, tree keyboard navigation, Ctrl+/ cheat sheet, no date format setting, no tracking, English-only interface, encryption out of scope. Sign-in and storage provider (GitHub token vs GitHub sign-in vs Google Drive) still open.
 - 5 Dec 2026 (stage 0, phone): checks 1, 3, 4, 5, 6, 7, 9 and 10 passed on Android (Gboard Vietnamese, no lag on 500 lines, toolbar above the keyboard, token survives restart, GitHub write finishes after leaving the app, reminder notification). With the Windows results, the gate passes: Tauri 2 + CodeMirror 6 confirmed. Task 001 done.
 - 5 Dec 2026 (agents): agent access through the notes repo (coding agents, assistants with their own token, `NOTES-FORMAT.md`) goes to V2 with a clear privacy warning. A built-in MCP agent tool goes on the Wishlist.
 - 5 Dec 2026 (stage 0, Windows): checks 2, 5, 6 and 7 passed, and the notification works. Check 8 failed: CodeMirror gets no spell-check marks in WebView2 (Chromium 152); a plain text box does. Spell check moved to V2. Review approval stays a PR comment on one account (no bot account) until the repo is public.
