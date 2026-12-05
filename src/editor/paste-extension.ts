@@ -57,23 +57,18 @@ function insertPastedText(view: EditorView, text: string): void {
   });
 }
 
-/** CodeMirror extension for URL paste over selection, formatted HTML-to-markdown paste, and Ctrl+Shift+V plain-text paste. */
+/** Read plain text from the clipboard and insert it as a single undo step. */
+export function runPlainTextPaste(view: EditorView): void {
+  void readClipboardText().then((text) => {
+    if (text === null || text.length === 0) return;
+    insertPastedText(view, text);
+  });
+}
+
+/** CodeMirror extension for URL paste over selection and formatted HTML-to-markdown paste. */
 export function pasteExtension(): Extension {
   return Prec.highest(
     EditorView.domEventHandlers({
-      keydown(event, view) {
-        if (view.composing) return false;
-        const mod = event.ctrlKey || event.metaKey;
-        if (mod && event.shiftKey && !event.altKey && event.code === "KeyV") {
-          event.preventDefault();
-          void readClipboardText().then((text) => {
-            if (text === null || text.length === 0) return;
-            insertPastedText(view, text);
-          });
-          return true;
-        }
-        return false;
-      },
       paste(event, view) {
         const dt = event.clipboardData;
         if (!dt) return false;

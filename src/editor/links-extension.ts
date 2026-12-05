@@ -292,16 +292,6 @@ export function linksExtension(): Extension {
 
   const domHandlers = Prec.high(
     EditorView.domEventHandlers({
-      keydown(event, view) {
-        if (view.composing) return false;
-        const mod = event.ctrlKey || event.metaKey;
-        if (mod && !event.shiftKey && !event.altKey && event.code === "KeyK") {
-          openLinkFormForSelection(view);
-          event.preventDefault();
-          return true;
-        }
-        return false;
-      },
       mousedown(event, view) {
         if (event.button !== 0) return false;
         downX = event.clientX;
