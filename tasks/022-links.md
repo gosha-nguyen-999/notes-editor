@@ -1,6 +1,6 @@
 # Task 022: Links
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -61,7 +61,7 @@ export function pasteUrl(s: TextState, pasted: string): TextState | null;
 - Links between pages (`[[Page]]`, V2), link previews, paste of formatted text (task 023).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/022/` and the checks described in the pull request.
-- [ ] No new dependencies except `tauri-plugin-opener` if needed.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/022/` and the checks described in the pull request.
+- [x] No new dependencies except `tauri-plugin-opener` if needed.
+- [x] Pull request opened with the description from `AGENTS.md`.
