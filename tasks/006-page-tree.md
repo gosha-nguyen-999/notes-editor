@@ -1,6 +1,6 @@
 # Task 006: Page tree and page view
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
