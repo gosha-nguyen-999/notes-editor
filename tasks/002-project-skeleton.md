@@ -48,7 +48,7 @@ tests/        written by Claude; don't edit
 - Any feature: editor, page tree, storage, sync, settings, styling beyond the one centred line.
 
 ## Done when
-- [ ] `npm test` passes and runs only `tests/`, not `spike/`.
+- [ ] `npm test` runs only `tests/`, not `spike/`. `smoke.test.ts` passes. `names.test.ts` is expected to fail until task 003; say so in the pull request.
 - [ ] `npm run typecheck` passes.
 - [ ] `npm run dev` opens the window on Windows (screenshot in `tasks/screenshots/002/`).
 - [ ] An aarch64 debug APK builds. Give its path in the pull request; don't commit it.

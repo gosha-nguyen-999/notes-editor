@@ -20,6 +20,7 @@ A light personal notes editor: plain markdown files with nested pages, synced to
 Merge a pull request per user's command/approval or having 1 other agent's approval.
 
 ## Hard rules
+- Tests for a later task may already be in `tests/` and fail. That's expected: only your task's tests (and every test that passed before) must pass.
 - **Never edit anything in `tests/`.** If a test looks wrong, say so in the pull request or ask. Don't change it.
 - **The interface never calls Tauri directly.** All native calls (files, token, paths) go through the storage and platform layer in `src/platform/`.
 - **Notes are private.** Never use a real notes repo or a real token in code, tests, screenshots or logs. Use the test fixtures. Never log a token.
