@@ -1,28 +1,230 @@
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  margin: 0;
-  padding: 0;
+.app-layout {
+  display: flex;
   width: 100%;
   height: 100%;
-  background: #ffffff;
-  color: #1f2328;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color-scheme: light;
+  overflow: hidden;
+  background: var(--bg);
 }
 
-.app-center {
-  width: 100%;
+.sidebar {
+  width: var(--sidebar-width);
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.sidebar-header {
+  flex: 0 0 auto;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-size-small);
+  color: var(--text-muted);
+}
+
+.tree-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-4);
+  outline: none;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  height: var(--row-height);
+  padding-right: var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tree-row:hover {
+  background: var(--bg-hover);
+}
+
+.tree-row.is-open {
+  background: var(--bg-selected);
+}
+
+.tree-row.is-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tree-arrow,
+.tree-arrow-spacer {
+  flex: 0 0 auto;
+  width: var(--indent);
+  height: var(--row-height);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: var(--space-1);
+}
+
+.tree-arrow {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-small);
+  cursor: pointer;
+}
+
+.tree-arrow:hover {
+  color: var(--text);
+}
+
+.tree-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-message {
+  padding: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-size-small);
+}
+
+.tree-error {
+  color: var(--error);
+}
+
+.page-area {
+  flex: 1 1 auto;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.page-empty {
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-size: 20px;
-  font-weight: 500;
+}
+
+.page-empty-text {
+  color: var(--text-muted);
+}
+
+.page-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--border);
+  min-height: var(--row-height-touch);
+}
+
+.back-button {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-size);
+  line-height: var(--line-height);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.back-button:hover {
+  background: var(--bg-hover);
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-size-small);
+  color: var(--text-muted);
+}
+
+.breadcrumb-part {
+  border: none;
+  background: transparent;
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-small);
+  cursor: pointer;
+}
+
+.breadcrumb-part:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.breadcrumb-sep {
+  color: var(--text-muted);
+}
+
+.breadcrumb-current {
+  color: var(--text);
+  padding: var(--space-1);
+}
+
+.page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6);
+}
+
+.page-content {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-size);
+  line-height: var(--line-height);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.page-error {
+  color: var(--error);
+}
+
+@media (max-width: 699px) {
+  .sidebar {
+    width: 100%;
+    border-right: none;
+  }
+
+  .sidebar-header {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tree-list {
+    padding-top: var(--space-2);
+  }
+
+  .tree-row {
+    height: var(--row-height-touch);
+  }
+
+  .tree-arrow,
+  .tree-arrow-spacer {
+    height: var(--row-height-touch);
+    width: var(--space-6);
+  }
+
+  .page-header {
+    padding: var(--space-2) var(--space-3);
+  }
 }
