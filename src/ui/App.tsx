@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ACCOUNT_PATH,
   accountKey,
@@ -8,6 +8,15 @@ import {
   type Account,
 } from "../core/account";
 import { Autosaver } from "../core/autosave";
+import {
+  CONFLICTS_PATH,
+  parseConflicts,
+  resolveConflict,
+  serializeConflicts,
+  updateConflicts,
+  type ConflictChoice,
+  type StoredConflict,
+} from "../core/conflicts";
 import {
   type DeviceState,
   DeviceStateStore,
@@ -47,7 +56,14 @@ import {
   remapPath,
   remapPaths,
 } from "../core/page-paths";
-import { PageError, PageStore, type TreeNode } from "../core/pages";
+import {
+  joinPath,
+  listSiblingNames,
+  PageError,
+  PageStore,
+  splitPath,
+  type TreeNode,
+} from "../core/pages";
 import {
   findMatches,
   type PageText,
@@ -76,6 +92,7 @@ import {
   type Platform,
   type ResolvedShortcuts,
 } from "../core/shortcuts";
+import { isPagePath } from "../core/sync-plan";
 import { runSync } from "../core/sync-run";
 import { SyncStore } from "../core/sync-store";
 import { Trash, type TrashItem } from "../core/trash";
@@ -96,6 +113,7 @@ import {
 } from "../platform";
 import { ChooseFolderScreen } from "./ChooseFolderScreen";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ConflictListDialog } from "./ConflictListDialog";
 import { ConnectGitHubScreen } from "./ConnectGitHubScreen";
 import type { EditorHandle, EditorMatchHighlight } from "./Editor";
 import { MoveDialog } from "./MoveDialog";
@@ -194,7 +212,8 @@ type ConfirmState =
   | { kind: "delete-forever"; item: TrashItem }
   | { kind: "empty-trash"; count: number }
   | { kind: "sign-out"; owner: string; repo: string; deviceName: string }
-  | { kind: "mass-delete"; message: string };
+  | { kind: "mass-delete"; message: string }
+  | { kind: "take-theirs"; conflict: StoredConflict };
 
 type SetupStep =
   | "none"
@@ -335,6 +354,17 @@ export default function App() {
   const [canNavBack, setCanNavBack] = useState(false);
   const [canNavForward, setCanNavForward] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [conflicts, setConflicts] = useState<StoredConflict[]>([]);
+  const conflictsRef = useRef<StoredConflict[]>(conflicts);
+  conflictsRef.current = conflicts;
+  const [conflictListOpen, setConflictListOpen] = useState(false);
+  const conflictListOpenRef = useRef(conflictListOpen);
+  conflictListOpenRef.current = conflictListOpen;
+  const [compareOpen, setCompareOpen] = useState(false);
+  const compareOpenRef = useRef(compareOpen);
+  compareOpenRef.current = compareOpen;
+  const [compareLocalText, setCompareLocalText] = useState("");
+  const [conflictBusy, setConflictBusy] = useState(false);
   const platform: Platform = isAndroidPlatform();
   const devicePlatform: "windows" | "android" =
     platform === "android" ? "android" : "windows";
@@ -659,6 +689,10 @@ export default function App() {
 
     if (findOpenRef.current) {
       setFindDocVersion((v) => v + 1);
+    }
+
+    if (compareOpenRef.current && openPathRef.current === path) {
+      setCompareLocalText(text);
     }
 
     const currentMatches = pageMatchesRef.current;
@@ -1219,6 +1253,8 @@ export default function App() {
         setTreeError(null);
         setExpanded(new Set());
         setToast(null);
+        setCompareOpen(false);
+        setConflictListOpen(false);
 
         setNotesRootState(chosen);
         setLegacyNotesRoot(null);
@@ -1290,7 +1326,7 @@ export default function App() {
   accountRef.current = account;
 
   const runAppSync = useCallback(
-    async (opts?: { allowMassDelete?: boolean }) => {
+    async (opts?: { allowMassDelete?: boolean; quietSuccess?: boolean }) => {
       if (syncingRef.current) return;
 
       const curAccount = accountRef.current;
@@ -1447,6 +1483,21 @@ export default function App() {
           }
         }
 
+        const nextConflicts = updateConflicts(
+          conflictsRef.current,
+          res.conflicts,
+          new Date(),
+        );
+        setConflicts(nextConflicts);
+        try {
+          await deviceFs.writeText(
+            CONFLICTS_PATH,
+            serializeConflicts(nextConflicts),
+          );
+        } catch {
+          // Non-fatal
+        }
+
         const attention = res.conflicts.length + res.skipped.length;
         const sent = res.uploaded.length;
         const received = res.downloaded.length + res.deletedLocal.length;
@@ -1457,17 +1508,29 @@ export default function App() {
         if (merged > 0) parts.push(`${merged} merged`);
 
         if (attention > 0) {
-          showNoticeToast(
+          const message =
             attention === 1
               ? "Synced, 1 page needs attention"
-              : `Synced, ${attention} pages need attention`,
-          );
-        } else if (parts.length > 0) {
-          showNoticeToast(`Synced: ${parts.join(", ")}`);
-        } else if (res.message !== null) {
-          showNoticeToast(res.message);
-        } else {
-          showNoticeToast("Nothing to sync");
+              : `Synced, ${attention} pages need attention`;
+          if (nextConflicts.length > 0) {
+            showNoticeToast(message, {
+              label: "Show",
+              onAction: () => {
+                setToast(null);
+                setConflictListOpen(true);
+              },
+            });
+          } else {
+            showNoticeToast(message);
+          }
+        } else if (!opts?.quietSuccess) {
+          if (parts.length > 0) {
+            showNoticeToast(`Synced: ${parts.join(", ")}`);
+          } else if (res.message !== null) {
+            showNoticeToast(res.message);
+          } else {
+            showNoticeToast("Nothing to sync");
+          }
         }
       } finally {
         syncingRef.current = false;
@@ -1481,6 +1544,151 @@ export default function App() {
       showNoticeToast,
       updateDeviceState,
     ],
+  );
+
+  const applyConflictResolution = useCallback(
+    async (conflict: StoredConflict, choice: ConflictChoice) => {
+      const curAccount = accountRef.current;
+      if (conflictBusy) return;
+      setConflictBusy(true);
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) return;
+
+        const fs = fsRef.current!;
+        const store = storeRef.current!;
+        const conflictPagePath = isPagePath(conflict.path)
+          ? conflict.path.slice(0, -3)
+          : null;
+
+        const { parent } = splitPath(conflict.path);
+        const [dirEntries, siblingNames] = await Promise.all([
+          fs.list(parent),
+          listSiblingNames(fs, parent),
+        ]);
+        const existingSet = new Set<string>();
+        for (const entry of dirEntries) {
+          existingSet.add(joinPath(parent, entry.name));
+        }
+        for (const name of siblingNames) {
+          existingSet.add(`${joinPath(parent, name)}.md`);
+        }
+
+        const resolution = resolveConflict(
+          conflict,
+          choice,
+          new Date(),
+          [...existingSet],
+        );
+
+        let copyTitle: string | null = null;
+        for (const write of resolution.writes) {
+          if (isPagePath(write.path)) {
+            const targetPagePath = write.path.slice(0, -3);
+            if (choice === "both") {
+              const { parent: copyParent, name: copyName } =
+                splitPath(targetPagePath);
+              const createdPath = await store.createPage(copyParent, copyName);
+              await store.write(createdPath, write.text);
+              copyTitle = pageTitleFromPath(createdPath);
+            } else {
+              await store.write(targetPagePath, write.text);
+            }
+          } else {
+            await fs.writeText(write.path, write.text);
+          }
+        }
+
+        if (
+          choice === "theirs" &&
+          conflictPagePath !== null &&
+          openPathRef.current === conflictPagePath
+        ) {
+          const nextText = conflict.remoteText;
+          const currentEditorText = editorRef.current?.getText();
+          if (currentEditorText !== null && currentEditorText !== undefined) {
+            if (nextText !== currentEditorText) {
+              editorRef.current?.replaceExternalText(nextText);
+            }
+          } else {
+            setPageContent(nextText);
+            setLoadVersion((v) => v + 1);
+          }
+        }
+
+        if (choice === "both") {
+          const nextTree = await store.listTree();
+          setTree(nextTree);
+          setTreeError(null);
+          if (conflictPagePath !== null) {
+            setExpanded((prev) => expandTo(conflictPagePath, prev));
+          }
+        }
+
+        const branch =
+          curAccount?.mode === "github" ? curAccount.branch : "main";
+        await syncStoreRef.current!.setBase(
+          branch,
+          resolution.base.path,
+          resolution.base.sha,
+          resolution.base.text,
+        );
+
+        const nextConflicts = conflictsRef.current.filter(
+          (c) => c.path !== conflict.path,
+        );
+        setConflicts(nextConflicts);
+        setCompareOpen(false);
+        await deviceFileSystem().writeText(
+          CONFLICTS_PATH,
+          serializeConflicts(nextConflicts),
+        );
+
+        if (choice === "mine") {
+          showNoticeToast("Kept your version.");
+        } else if (choice === "theirs") {
+          showNoticeToast("Replaced with the other version.");
+        } else {
+          showNoticeToast(
+            copyTitle
+              ? `Kept both — saved copy as "${copyTitle}".`
+              : "Kept both versions.",
+          );
+        }
+
+        if (curAccount?.mode === "github") {
+          void runAppSync({ quietSuccess: true });
+        }
+      } catch (err: unknown) {
+        showNoticeToast(
+          errorText(err, "Couldn't apply conflict choice. Please try again."),
+        );
+      } finally {
+        setConflictBusy(false);
+      }
+    },
+    [conflictBusy, flushBeforeAction, runAppSync, showNoticeToast],
+  );
+
+  const handleToggleCompare = useCallback(() => {
+    setCompareOpen((prev) => {
+      if (!prev) {
+        const liveText = editorRef.current?.getText() ?? pageContent ?? "";
+        setCompareLocalText(liveText);
+        return true;
+      }
+      return false;
+    });
+  }, [pageContent]);
+
+  const handleOpenConflictFromList = useCallback(
+    (conflict: StoredConflict) => {
+      setConflictListOpen(false);
+      if (isPagePath(conflict.path)) {
+        openPage(conflict.path.slice(0, -3));
+      }
+    },
+    [openPage],
   );
 
   const openFindBar = useCallback(
@@ -2056,9 +2264,15 @@ export default function App() {
           if ((await deviceFs.exists(SYNC_ROOT_PATH)) === "file") {
             await deviceFs.remove(SYNC_ROOT_PATH);
           }
+          if ((await deviceFs.exists(CONFLICTS_PATH)) === "file") {
+            await deviceFs.remove(CONFLICTS_PATH);
+          }
         } catch {
           // Non-fatal
         }
+        setConflicts([]);
+        setCompareOpen(false);
+        setConflictListOpen(false);
         await saveAccountToDisk({
           version: 1,
           mode: "device",
@@ -2071,6 +2285,10 @@ export default function App() {
         setConfirmState(null);
         setConfirmError(null);
         void runAppSync({ allowMassDelete: true });
+      } else if (dialog.kind === "take-theirs") {
+        setConfirmState(null);
+        setConfirmError(null);
+        await applyConflictResolution(dialog.conflict, "theirs");
       } else {
         const flushed = await flushBeforeAction();
         if (!flushed) {
@@ -2102,7 +2320,14 @@ export default function App() {
     } finally {
       setConfirmBusy(false);
     }
-  }, [flushBeforeAction, movePathToTrash, runAppSync, saveAccountToDisk, showNoticeToast]);
+  }, [
+    applyConflictResolution,
+    flushBeforeAction,
+    movePathToTrash,
+    runAppSync,
+    saveAccountToDisk,
+    showNoticeToast,
+  ]);
 
   const handleCancelConfirm = useCallback(() => {
     setConfirmState(null);
@@ -2132,6 +2357,7 @@ export default function App() {
         setupStepRef.current !== "none" ||
         notesRootRef.current === null ||
         folderDialogOpenRef.current ||
+        conflictListOpenRef.current ||
         confirmStateRef.current !== null ||
         movePathRef.current !== null
       ) {
@@ -2450,7 +2676,7 @@ export default function App() {
     (async () => {
       try {
         const deviceFs = deviceFileSystem();
-        const [root, hostname, rawAccount] = await Promise.all([
+        const [root, hostname, rawAccount, rawConflicts] = await Promise.all([
           getNotesRoot(),
           getDeviceHostname(),
           deviceFs
@@ -2459,12 +2685,19 @@ export default function App() {
               kind === "file" ? deviceFs.readText(ACCOUNT_PATH) : null,
             )
             .catch(() => null),
+          deviceFs
+            .exists(CONFLICTS_PATH)
+            .then((kind) =>
+              kind === "file" ? deviceFs.readText(CONFLICTS_PATH) : null,
+            )
+            .catch(() => null),
         ]);
         if (cancelled) return;
 
         const parsedAccount = parseAccount(rawAccount);
         setDeviceHostname(hostname);
         setAccount(parsedAccount);
+        setConflicts(parseConflicts(rawConflicts));
 
         if (root !== null) {
           setNotesRootState(root);
@@ -2805,6 +3038,26 @@ export default function App() {
     setMenuState({ path, anchor: null, fromPageHeader: true });
   }, []);
 
+  const conflictPaths = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of conflicts) {
+      if (isPagePath(c.path)) {
+        set.add(c.path.slice(0, -3));
+      }
+    }
+    return set;
+  }, [conflicts]);
+
+  const activeConflict = useMemo(() => {
+    if (openPath === null) return null;
+    const md = `${openPath}.md`;
+    return conflicts.find((c) => c.path === md) ?? null;
+  }, [conflicts, openPath]);
+
+  useEffect(() => {
+    setCompareOpen(false);
+  }, [openPath, activeConflict?.path]);
+
   const showTree =
     (!narrow && !searchOpen) ||
     (narrow && openPath === null && !trashOpen && !searchOpen);
@@ -2825,6 +3078,10 @@ export default function App() {
     body?: string | null;
     muted?: string | null;
     confirmLabel: string;
+    secondaryAction?: {
+      label: string;
+      onAction: () => Promise<void>;
+    };
   } | null = null;
 
   if (confirmState) {
@@ -2859,6 +3116,22 @@ export default function App() {
         body: confirmState.message,
         muted: null,
         confirmLabel: "Delete them",
+      };
+    } else if (confirmState.kind === "take-theirs") {
+      const targetConflict = confirmState.conflict;
+      confirmProps = {
+        title: "Replace your version?",
+        body: "Your version of this page will be replaced. Keep both instead?",
+        muted: null,
+        confirmLabel: "Take theirs",
+        secondaryAction: {
+          label: "Keep both",
+          onAction: async () => {
+            setConfirmState(null);
+            setConfirmError(null);
+            await applyConflictResolution(targetConflict, "both");
+          },
+        },
       };
     } else {
       const n = confirmState.count;
@@ -2982,6 +3255,7 @@ export default function App() {
                 }
               : undefined
           }
+          conflictPaths={conflictPaths}
         />
       )}
       {showWideSearch && (
@@ -3081,6 +3355,32 @@ export default function App() {
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
+          conflict={activeConflict}
+          compareOpen={compareOpen}
+          compareLocalText={compareLocalText}
+          conflictBusy={conflictBusy}
+          onToggleCompare={handleToggleCompare}
+          onKeepMine={
+            activeConflict
+              ? () => void applyConflictResolution(activeConflict, "mine")
+              : undefined
+          }
+          onTakeTheirs={
+            activeConflict
+              ? () => {
+                  setConfirmError(null);
+                  setConfirmState({
+                    kind: "take-theirs",
+                    conflict: activeConflict,
+                  });
+                }
+              : undefined
+          }
+          onKeepBoth={
+            activeConflict
+              ? () => void applyConflictResolution(activeConflict, "both")
+              : undefined
+          }
         />
       )}
       {showNarrowSearch && (
@@ -3152,10 +3452,19 @@ export default function App() {
           body={confirmProps.body}
           muted={confirmProps.muted}
           confirmLabel={confirmProps.confirmLabel}
+          secondaryAction={confirmProps.secondaryAction}
           error={confirmError}
           busy={confirmBusy}
           onConfirm={handleConfirmDialog}
           onCancel={handleCancelConfirm}
+        />
+      )}
+      {conflictListOpen && (
+        <ConflictListDialog
+          conflicts={conflicts}
+          narrow={narrow}
+          onOpenConflict={handleOpenConflictFromList}
+          onClose={() => setConflictListOpen(false)}
         />
       )}
       {switcherOpen && (

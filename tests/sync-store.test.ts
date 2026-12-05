@@ -138,4 +138,46 @@ describe("SyncStore", () => {
       store.commit(emptySyncState("main"), { "../escape.md": "nope" }),
     ).rejects.toThrow();
   });
+
+  it("setBase updates one file's SHA and base copy while keeping commit null", async () => {
+    const fs = new MemoryFileSystem();
+    const store = new SyncStore(fs);
+
+    const initial: SyncState = {
+      version: 1,
+      branch: "main",
+      commit: sha("a"),
+      files: {
+        "Home.md": sha("1"),
+        "Work/Plan.md": sha("2"),
+      },
+    };
+    await store.commit(initial, {
+      "Home.md": "home",
+      "Work/Plan.md": "old base",
+    });
+
+    await store.setBase("main", "Work/Plan.md", sha("3"), "remote text");
+
+    expect(await store.load("main")).toEqual({
+      version: 1,
+      branch: "main",
+      commit: null,
+      files: {
+        "Home.md": sha("1"),
+        "Work/Plan.md": sha("3"),
+      },
+    });
+    expect(await store.readBase("Work/Plan.md")).toBe("remote text");
+    expect(await store.readBase("Home.md")).toBe("home");
+
+    await expect(
+      store.setBase("main", "../escape.md", sha("4"), "bad"),
+    ).rejects.toThrow();
+
+    await fs.writeText("sync-state.json", "{ broken");
+    await expect(
+      store.setBase("main", "Work/Plan.md", sha("4"), "text"),
+    ).rejects.toThrow();
+  });
 });

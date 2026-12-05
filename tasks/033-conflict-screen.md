@@ -1,6 +1,6 @@
 # Task 033: Conflict screen: keep mine / take theirs / keep both
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -68,7 +68,7 @@ export function serializeConflicts(cs: StoredConflict[]): string;
 - Merging inside the compare view, word-level highlighting, the status bar and sync log (034).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/033/` and the checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/033/` and the checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
