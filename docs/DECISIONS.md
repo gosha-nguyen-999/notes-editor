@@ -218,6 +218,18 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Interface workflow:** Claude writes each screen's spec in its task file (rough layout sketch, behaviour, keys), plus one shared style file (font, spacing, colours, light mode). The implementer builds it and checks it with screenshots; the user reviews the look; Claude reviews the code, in depth only for sync, conflicts and storage.
 - **Storage provider and sign-in (v1): GitHub**, with a token and a guided setup screen (pre-filled token link, one token per device created on that device, saved in a password manager). Get the whole flow right on GitHub first.
 - **Provider-agnostic sync engine:** change detection, merge and conflict handling are separate from where files live, so Google Drive can be added later as a second provider without a rewrite, and users can switch between them.
+- **Welcome and sign-in screen (first launch):**
+  - **This device only:** local editing, no account needed.
+  - **Sync with GitHub:** guided token setup (v1).
+  - **Google:** hidden until V2.
+  - **Switching** (for example device only → GitHub, later GitHub ↔ Google) works like setting up a new account, with the choice to import notes from the other account type if it has any. The old account's notes are left untouched.
+  - **Offline first launch:** options that need the internet are greyed out, with the reason shown ("Needs an internet connection").
+  - **Second device:** triggered when you connect to an account that already has notes (*Proposed* detection below).
+  - *Proposed:* **how the app knows an account already has notes.** The first device to connect writes a marker, `.notes-editor/settings.json`, into the repo (it holds the repo settings anyway). When a device connects:
+    - **Marker found** → existing notes: download them ("Your notes are being downloaded"). If this device also has local notes (from device-only mode), ask: **Merge them in**, **Import as a separate folder** (e.g. `Imported from <device>`), or **Discard local notes** (with a warning).
+    - **Repo empty, or only the template files** → first device: upload this device's notes and write the marker.
+    - **Markdown files but no marker** (a repo not made by this app) → ask "Use these files as your notes?" before touching anything.
+    - Each device also writes a small entry in `.notes-editor/devices/` (name, platform, last sync), so Settings can list connected devices. Google Drive (V2) uses the same marker in its hidden app folder.
 - **Android notes folder:** the app's private storage.
 - **Development on Windows:** Claude Code in PowerShell, Windows git only, `.gitattributes` for line endings.
 - **Plan and code:** this repo, cloned at `C:\Claude\notes-editor`. Private for now; made public once there is something to show, after checking `docs/`.
@@ -230,7 +242,6 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Open
 | Question | Options | Recommendation |
 |---|---|---|
-| **Welcome and sign-in screen** (first launch) | The app needs a first screen where the user chooses how to use it: **This device only** (no account, no sync; can turn on sync later), **Sync with GitHub** (guided token setup in v1), and later **Continue with Google** (V2, Drive). Questions to design: what each choice leads to, how to switch later (device only → GitHub, GitHub ↔ Google Drive), what's shown for Google before V2 (hidden or "coming later"), offline first launch, and how a second device joins. | Design it as its own discussion before the setup-screen task. |
 | **Notion migration** | How my own Notion export gets into the notes repo, and what the importer looks like. Import scripts stay local, not committed to GitHub for now; only small test files go into the test repo. Findings so far: Notion's 32-character ID on every name, 59 links between pages to rewrite, 24 callouts, 12 databases as CSV, 92 images, and toggles lost in the Markdown export (HTML export may be needed). | Discuss separately. |
 
 ## 4. Stages
@@ -269,6 +280,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (welcome screen): agreed device-only / GitHub / Google hidden, switching as a new account with import, greyed-out offline options with reasons, second-device trigger on connecting to an account with notes. Proposed: detection by a `.notes-editor/settings.json` marker in the repo, plus per-device entries.
 - 5 Dec 2026 (open items): added the welcome and sign-in screen (device only / GitHub / Google later) as a design item, and Notion migration as a separate discussion; import scripts stay local for now.
 - 5 Dec 2026 (provider): v1 uses GitHub (token + guided setup); the sync engine is provider-agnostic. Google sign-in, the second-device trigger and Google Drive as a second provider go to V2 after research on Drive limits. Real Notion export scanned: 201 pages, 6 levels, 13.9 MB (97% images), 2,011 checkboxes, toggles lost in the Markdown export.
 - 5 Dec 2026 (small items): agreed local builds, unsigned installer + APK, web limits in the README, tree keyboard navigation, Ctrl+/ cheat sheet, no date format setting, no tracking, English-only interface, encryption out of scope. Sign-in and storage provider (GitHub token vs GitHub sign-in vs Google Drive) still open.
