@@ -7,7 +7,7 @@ describe("settings file", () => {
   });
 
   it("gives defaults, without warnings, when the file is missing or empty", () => {
-    const d = { version: 1, notesFolder: "", listIndent: 2, captureFolder: "Inbox", shortcuts: { desktop: {}, android: {} } };
+    const d = { version: 1, notesFolder: "", listIndent: 2, captureFolder: "", shortcuts: { desktop: {}, android: {} } };
     expect(defaultSettings()).toEqual(d);
     expect(parseSettings(null)).toEqual({ settings: d, warnings: [] });
     expect(parseSettings("  ")).toEqual({ settings: d, warnings: [] });
@@ -19,7 +19,7 @@ describe("settings file", () => {
       version: 1,
       notesFolder: "notes/",
       listIndent: 4,
-      captureFolder: "Work\\Inbox",
+      captureFolder: "Work\\Ideas",
       shortcuts: { desktop: { bold: "Ctrl+Shift+B", italic: null }, android: { sync: "Alt+S" } },
     });
     expect(parseSettings(text)).toEqual({
@@ -27,7 +27,7 @@ describe("settings file", () => {
         version: 1,
         notesFolder: "notes",
         listIndent: 4,
-        captureFolder: "Work/Inbox",
+        captureFolder: "Work/Ideas",
         shortcuts: { desktop: { bold: "Ctrl+Shift+B", italic: null }, android: { sync: "Alt+S" } },
       },
       warnings: [],
@@ -46,7 +46,7 @@ describe("settings file", () => {
       JSON.stringify({ listIndent: 3, captureFolder: "../outside", notesFolder: 5, shortcuts: { desktop: { bold: 7, italic: "Alt+I" } } }),
     );
     expect(r.settings.listIndent).toBe(2);
-    expect(r.settings.captureFolder).toBe("Inbox");
+    expect(r.settings.captureFolder).toBe("");
     expect(r.settings.notesFolder).toBe("");
     expect(r.settings.shortcuts.desktop).toEqual({ italic: "Alt+I" });
     expect(r.warnings).toHaveLength(4);

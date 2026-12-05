@@ -40,7 +40,7 @@ export interface Settings {
   shortcuts: { desktop: Record<string, string | null>; android: Record<string, string | null> };
 }
 export const SETTINGS_PATH = ".notes-editor/settings.json";
-export function defaultSettings(): Settings;  // notesFolder "", listIndent 2, captureFolder "Inbox"
+export function defaultSettings(): Settings;  // notesFolder "", listIndent 2, captureFolder "" (the top level; Inbox.md goes inside it)
 /** Never throws; see the tests for which problems warn. Folders use "/" with no leading or trailing "/" and no "..". */
 export function parseSettings(text: string | null): { settings: Settings; warnings: string[] };
 export function serializeSettings(s: Settings): string;  // 2-space JSON + "\n"
