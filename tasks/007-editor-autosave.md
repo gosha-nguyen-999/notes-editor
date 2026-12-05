@@ -1,6 +1,6 @@
 # Task 007: Editor with autosave
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
