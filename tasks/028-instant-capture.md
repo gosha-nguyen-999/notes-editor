@@ -1,6 +1,6 @@
 # Task 028: Instant capture (Windows)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -56,7 +56,7 @@ export function appendCapture(existing: string | null, text: string): string | n
 - Android capture (V2), start at login, capturing into pages other than the Inbox, sync after capture (task 034).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/028/` and the checks described in the pull request.
-- [ ] No new dependencies except `tauri-plugin-global-shortcut` (and Tauri's built-in tray feature).
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/028/` and the checks described in the pull request.
+- [x] No new dependencies except `tauri-plugin-global-shortcut` (and Tauri's built-in tray feature).
+- [x] Pull request opened with the description from `AGENTS.md`.
