@@ -1,6 +1,6 @@
 # Task 004: Page store (pages on top of files)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
