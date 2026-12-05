@@ -1,6 +1,6 @@
 # Task 015: Markdown styling with dimmed symbols
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -66,7 +66,7 @@ Some **bold**, *italic*, ~~struck~~ and `code`.
 - List and checkbox styling and behaviour (tasks 016, 017), links (022), toggles (020), hiding symbols, tables, images, dark mode.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/015/` and the large-page check in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/015/` and the large-page check in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
