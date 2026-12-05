@@ -163,6 +163,10 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - **Web version** (Mac fallback and public demo). Demo mode uses a public demo repo with sample notes; edits stay in browser storage, with "Reset demo" and "Connect my repo" actions.
 - **Images and attachments**: images first (paste or drop, shown in the page, kept next to the page and moved with it), other attachments after. Needs a size limit, since GitHub rejects files over 100 MB.
 - **Spell check** (moved from v1 after stage 0): the web view never underlines misspellings inside CodeMirror on Chromium 152, though a plain text box works ([open CodeMirror thread](https://discuss.codemirror.net/t/native-spellcheck-is-never-applied-to-a-codemirror-6-editing-host-on-chromium-152-electron-44/9886)). Use the system's spell check if an update fixes it; otherwise our own checker (Hunspell dictionary, CodeMirror underlines, right-click suggestions; English, Vietnamese optional). It can be turned off.
+- **Agent access:** AI agents can read and edit notes through the notes repo; the app treats their commits like another device syncing.
+  - A coding agent on the PC (Claude Code, Antigravity) clones the notes repo and pushes. An assistant elsewhere (phone, web) connects to GitHub with its own token, limited to the notes repo and read-only unless editing is wanted.
+  - `NOTES-FORMAT.md` in the notes repo (and in the template repo) tells agents the rules: `X.md` plus `X/` for child pages, name rules, `<details>` toggles, checkboxes, don't touch `.notes-editor/` or `.trash/`, quick notes go to `Inbox.md`.
+  - **Clear warning to the user**, in the README's agent section and in the template repo's README, before any setup steps: giving an agent access sends your note contents to that AI provider. Use a separate token per agent so each can be revoked on its own, start read-only, and keep passwords and other secrets out of notes.
 - **Notion importer** for everyone, replacing the private migration script. Comes after image support, so images are imported too. Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
 - **Instant capture on Android:** a Quick Settings tile or home-screen widget that opens straight into a capture box, writing to the same Inbox page.
 - Settings screen for shortcuts and for the other repo settings (notes folder, indent size, capture folder). In v1 these are set on the setup screen or in the settings file.
@@ -177,6 +181,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ### Wishlist
 - Native Mac app (Tauri can build one; needs a Mac or a GitHub Actions Mac machine, and signing). Until then the web version is the Mac fallback.
 - Tabs on Windows (5–6 open).
+- Built-in agent tool (our own MCP server with actions like "search notes" and "add to Inbox"), only if agent access through the repo feels clumsy.
 - Page icons (emoji), stored separately from the file name so they don't affect sorting.
 - Side-by-side merge view for conflicts (for consideration).
 - True background sync on Android (runs while the app is closed). It would need the sync written a second time in Rust or Kotlin.
@@ -263,6 +268,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 5 Dec 2026 (agents): agent access through the notes repo (coding agents, assistants with their own token, `NOTES-FORMAT.md`) goes to V2 with a clear privacy warning. A built-in MCP agent tool goes on the Wishlist.
 - 5 Dec 2026 (stage 0, Windows): checks 2, 5, 6 and 7 passed, and the notification works. Check 8 failed: CodeMirror gets no spell-check marks in WebView2 (Chromium 152); a plain text box does. Spell check moved to V2. Review approval stays a PR comment on one account (no bot account) until the repo is public.
 - 5 Dec 2026: stage 0 gained checks 9 (leaving the app on Android) and 10 (reminder notification). Wrote task 001 (stage 0 gate app).
 - 4 Dec 2026 (workflow): agreed the task exchange. Claude writes `tasks/NNN-*.md` and the tests. The user says "Do task NNN" in Antigravity, which works on branch `task-NNN` and opens a pull request with screenshots. The user checks the look and says "Review task NNN" to Claude, who reviews on GitHub. Only the user merges, and only one model works at a time. The rules are in `AGENTS.md` and the template in `tasks/TEMPLATE.md`.
