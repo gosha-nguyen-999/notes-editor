@@ -1850,3 +1850,58 @@
     font-size: var(--text-size);
   }
 }
+
+/* Touch-phone keyboard formatting toolbar */
+.editor-toolbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  min-height: 48px;
+  padding: 2px var(--space-1);
+  background: var(--bg-sidebar);
+  border-top: 1px solid var(--border);
+  box-sizing: border-box;
+}
+
+.editor-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--row-height-touch);
+  min-height: var(--row-height-touch);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-size);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.editor-toolbar-btn:active:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.editor-toolbar-btn.is-active {
+  background: var(--bg-selected);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.editor-toolbar-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.editor-toolbar-glyph-bold {
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
+}
