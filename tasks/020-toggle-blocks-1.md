@@ -1,6 +1,6 @@
 # Task 020: Toggle blocks, part 1 (show and peek)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
