@@ -30,6 +30,8 @@ interface PageTreeProps {
   inlineEdit: InlineNameEdit | null;
   inlineError: string | null;
   menuTargetPath: string | null;
+  trashCount: number;
+  trashOpen: boolean;
   onToggleExpand: (path: string) => void;
   onOpenPage: (path: string) => void;
   onSelectPath: (path: string | null) => void;
@@ -41,6 +43,7 @@ interface PageTreeProps {
   onSubmitInlineEdit: (value: string) => Promise<void>;
   onCancelInlineEdit: () => void;
   onClearInlineError: () => void;
+  onOpenTrash: () => void;
 }
 
 export function PageTree({
@@ -53,6 +56,8 @@ export function PageTree({
   inlineEdit,
   inlineError,
   menuTargetPath,
+  trashCount,
+  trashOpen,
   onToggleExpand,
   onOpenPage,
   onSelectPath,
@@ -64,6 +69,7 @@ export function PageTree({
   onSubmitInlineEdit,
   onCancelInlineEdit,
   onClearInlineError,
+  onOpenTrash,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -160,7 +166,7 @@ export function PageTree({
           <div className="tree-message">No pages yet</div>
         ) : (
           rows.map((row) => {
-            const isOpen = row.path === openPath;
+            const isOpen = !trashOpen && row.path === openPath;
             const isSelected = row.path === selectedPath;
             const isKeyboardSelected = isSelected && !isOpen;
             const isMenuOpen = row.path === menuTargetPath;
@@ -308,6 +314,18 @@ export function PageTree({
             );
           })
         )}
+      </div>
+      <div className="sidebar-footer">
+        <button
+          type="button"
+          className={`trash-nav-row${trashOpen ? " is-open" : ""}`}
+          onClick={onOpenTrash}
+        >
+          <span className="trash-nav-label">Trash</span>
+          {trashCount > 0 && (
+            <span className="trash-nav-count">{trashCount}</span>
+          )}
+        </button>
       </div>
     </aside>
   );

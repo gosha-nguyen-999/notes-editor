@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 
 interface ConfirmDialogProps {
-  pageName: string;
-  subPageCount: number;
+  title: string;
+  body?: string | null;
+  muted?: string | null;
+  confirmLabel: string;
   error: string | null;
   busy: boolean;
   onConfirm: () => Promise<void>;
@@ -10,8 +12,10 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
-  pageName,
-  subPageCount,
+  title,
+  body,
+  muted,
+  confirmLabel,
   error,
   busy,
   onConfirm,
@@ -43,13 +47,6 @@ export function ConfirmDialog({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [busy, onCancel, onConfirm]);
 
-  const subPageLine =
-    subPageCount === 1
-      ? "Its 1 sub-page will be deleted too."
-      : subPageCount > 1
-        ? `Its ${subPageCount} sub-pages will be deleted too.`
-        : null;
-
   return (
     <div
       className="modal-backdrop"
@@ -66,10 +63,10 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
       >
         <div id="confirm-dialog-title" className="dialog-title">
-          Delete &ldquo;{pageName}&rdquo;?
+          {title}
         </div>
-        {subPageLine && <div className="dialog-body">{subPageLine}</div>}
-        <div className="dialog-muted">This can&apos;t be undone yet.</div>
+        {body && <div className="dialog-body">{body}</div>}
+        {muted && <div className="dialog-muted">{muted}</div>}
         {error && (
           <div className="dialog-error" role="alert">
             {error}
@@ -91,7 +88,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={() => void onConfirm()}
           >
-            Delete
+            {confirmLabel}
           </button>
         </div>
       </div>
