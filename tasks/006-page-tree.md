@@ -1,6 +1,6 @@
 # Task 006: Page tree and page view
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -109,7 +109,7 @@ Use this sample tree, never real notes. Create it in the notes folder (`%APPDATA
 - Resizing the sidebar, dark mode, any setting.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/006/` as listed above.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/006/` as listed above.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
