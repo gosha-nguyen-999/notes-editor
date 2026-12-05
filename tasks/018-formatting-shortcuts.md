@@ -1,6 +1,6 @@
 # Task 018: Formatting shortcuts
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
