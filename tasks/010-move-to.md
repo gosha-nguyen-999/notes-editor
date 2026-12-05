@@ -1,6 +1,6 @@
 # Task 010: Move to…
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

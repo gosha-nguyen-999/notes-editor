@@ -3,13 +3,12 @@
 Claude keeps this list. One task at a time; each task file is written after the previous one is merged. Order can change. Look and feel can be adjusted later.
 
 ## Done
-001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash
+001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash · 010 Move to…
 
 ## In progress
-010 Move to…
+011 Device state
 
 ## Pages and navigation
-- 011 Device state: reopen the last page at the same place, remember expanded pages (app data folder, not the repo)
 - 012 Quick switcher (Ctrl+P) and recent pages
 - 013 Search all pages (Ctrl+Shift+F, accent-insensitive), opens at the match with next / previous
 - 014 Back / forward (Alt+[ / Alt+])
