@@ -1,6 +1,6 @@
 # Task 004: Page store (pages on top of files)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -137,7 +137,7 @@ export class PageStore {
 - Picking up changes made by other programs.
 
 ## Done when
-- [ ] `npm test` passes (the whole suite).
-- [ ] `npm run typecheck` passes, with `tests` included.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test` passes (the whole suite).
+- [x] `npm run typecheck` passes, with `tests` included.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
