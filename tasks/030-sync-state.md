@@ -1,6 +1,6 @@
 # Task 030: Sync engine, part 1: sync state and change detection
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -80,6 +80,6 @@ export function scanLocal(fs: FileSystem): Promise<ShaMap>;   // skips .git
 - GitHub calls and commits (031), merging (032), conflict screens (033), triggers and status (034).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md` (no screenshots: no UI).
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md` (no screenshots: no UI).
