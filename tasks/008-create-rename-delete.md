@@ -1,6 +1,6 @@
 # Task 008: Create, rename and delete pages
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

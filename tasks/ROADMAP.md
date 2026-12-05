@@ -3,13 +3,12 @@
 Claude keeps this list. One task at a time; each task file is written after the previous one is merged. Order can change. Look and feel can be adjusted later.
 
 ## Done
-001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave
+001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete
 
 ## In progress
-008 Create, rename, delete pages
+009 Trash
 
 ## Pages and navigation
-- 009 Trash: deleted pages kept 30 days, restore (replaces permanent delete)
 - 010 Move to… (page picker), blocked into itself, clash error
 - 011 Device state: reopen the last page at the same place, remember expanded pages (app data folder, not the repo)
 - 012 Quick switcher (Ctrl+P) and recent pages
