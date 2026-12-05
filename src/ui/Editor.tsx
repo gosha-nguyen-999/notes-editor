@@ -24,12 +24,26 @@ import {
   history,
   historyKeymap,
   isolateHistory,
+  undo,
+  undoDepth,
 } from "@codemirror/commands";
 import { foldedRanges } from "@codemirror/language";
 import { markdownExtension, markdownStylePlugin } from "../editor/md-style";
-import { listEditingExtension } from "../editor/list-keymap";
-import { checkboxExtension } from "../editor/checkboxes";
+import { listIndent, listOutdent } from "../editor/lists";
+import {
+  currentTextState,
+  dispatchTextState,
+  listEditingExtension,
+} from "../editor/list-keymap";
+import { checkboxExtension, toggleCheckboxes } from "../editor/checkboxes";
+import { setListType, toggleInline } from "../editor/format";
 import { formatShortcutsExtension } from "../editor/format-keymap";
+import {
+  keyboardInset,
+  toolbarState,
+  type ToolbarItem,
+  type ToolbarState,
+} from "../editor/toolbar";
 import {
   buildFoldEffects,
   foldingExtension,
@@ -49,6 +63,7 @@ import {
 } from "../editor/toggles-extension";
 import {
   linksExtension,
+  openLinkFormForSelection,
   registerLinkUiHandlers,
   runApplyLink,
   type LinkFormRequest,
@@ -61,9 +76,11 @@ import {
   copyText,
   openExternal,
 } from "../platform/index";
+import { EditorToolbar } from "./EditorToolbar";
 import { LinkForm } from "./LinkForm";
 import { LinkPopup } from "./LinkPopup";
 import { ToggleMenu } from "./ToggleMenu";
+import { runWrapInToggle } from "../editor/toggles-extension";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
 import type { Range } from "../core/search";
@@ -108,6 +125,36 @@ const matchHighlightField = StateField.define<DecorationSet>({
 
 function isAndroid(): boolean {
   return typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
+}
+
+function isTouchPhoneViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  if (!coarse) return false;
+  return Math.min(window.innerWidth, window.innerHeight) < 700;
+}
+
+const TOOLBAR_HEIGHT_PX = 48;
+const EMPTY_TOOLBAR_STATE: ToolbarState = {
+  inList: false,
+  canOutdent: false,
+  isCheck: false,
+  inBold: false,
+  inToggleTitle: false,
+};
+
+function toolbarStateEqual(
+  a: ToolbarState & { canUndo: boolean },
+  b: ToolbarState & { canUndo: boolean },
+): boolean {
+  return (
+    a.inList === b.inList &&
+    a.canOutdent === b.canOutdent &&
+    a.isCheck === b.isCheck &&
+    a.inBold === b.inBold &&
+    a.inToggleTitle === b.inToggleTitle &&
+    a.canUndo === b.canUndo
+  );
 }
 
 export interface EditorHandle {
@@ -188,6 +235,80 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const [linkForm, setLinkForm] = useState<LinkFormRequest | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const [editorFocused, setEditorFocused] = useState(false);
+  const [toolbarInfo, setToolbarInfo] = useState<
+    ToolbarState & { canUndo: boolean }
+  >(() => ({ ...EMPTY_TOOLBAR_STATE, canUndo: false }));
+  const [keyboardMetrics, setKeyboardMetrics] = useState<{
+    open: boolean;
+    bottomOffset: number;
+  }>({ open: false, bottomOffset: 0 });
+  const baselineHeightByWidthRef = useRef<Map<number, number>>(new Map());
+
+  const refreshToolbarFromView = (view: EditorView) => {
+    const { state } = currentTextState(view);
+    const next: ToolbarState & { canUndo: boolean } = {
+      ...toolbarState(state),
+      canUndo: undoDepth(view.state) > 0,
+    };
+    setToolbarInfo((prev) => (toolbarStateEqual(prev, next) ? prev : next));
+  };
+
+  const handleToolbarAction = (item: ToolbarItem) => {
+    const view = viewRef.current;
+    if (!view || view.composing) return;
+
+    const { state, reversed } = currentTextState(view);
+    switch (item) {
+      case "outdent": {
+        const next = listOutdent(state, "  ");
+        if (next) {
+          dispatchTextState(view, state.doc, next, reversed, "input.outdent");
+        }
+        break;
+      }
+      case "indent": {
+        const next = listIndent(state, "  ");
+        if (next) {
+          dispatchTextState(view, state.doc, next, reversed, "input.indent");
+        }
+        break;
+      }
+      case "checkbox": {
+        const tb = toolbarState(state);
+        const next = tb.isCheck
+          ? toggleCheckboxes(state)
+          : setListType(state, "check");
+        if (next) {
+          dispatchTextState(view, state.doc, next, reversed, "input");
+        }
+        break;
+      }
+      case "bold": {
+        const next = toggleInline(state, "**");
+        if (next) {
+          dispatchTextState(view, state.doc, next, reversed, "input");
+        }
+        break;
+      }
+      case "link": {
+        openLinkFormForSelection(view);
+        break;
+      }
+      case "toggle": {
+        const tb = toolbarState(state);
+        if (!tb.inToggleTitle) {
+          runWrapInToggle(view);
+        }
+        break;
+      }
+      case "undo": {
+        undo(view);
+        break;
+      }
+    }
+    refreshToolbarFromView(view);
+  };
 
   const showLinkNotice = (msg: string) => {
     setLinkNotice(msg);
@@ -256,6 +377,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           const isExternal = update.transactions.some((tr) =>
             tr.annotation(externalSync),
           );
+          if (update.docChanged || update.selectionSet) {
+            refreshToolbarFromView(update.view);
+          }
+          if (update.focusChanged) {
+            setEditorFocused(update.view.hasFocus);
+            if (update.view.hasFocus) {
+              refreshToolbarFromView(update.view);
+            }
+          }
           if (update.docChanged) {
             setLinkPopup(null);
           }
@@ -640,6 +770,89 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadVersion]);
 
+  // Track Android / touch-phone soft keyboard height via visualViewport resize/scroll
+  // (plus adjustResize fallback when Android shrinks window.innerHeight with the keyboard).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const updateKeyboard = () => {
+      if (!isTouchPhoneViewport()) {
+        setKeyboardMetrics((prev) =>
+          prev.open || prev.bottomOffset !== 0
+            ? { open: false, bottomOffset: 0 }
+            : prev,
+        );
+        return;
+      }
+
+      const wKey = Math.round(window.innerWidth);
+      const map = baselineHeightByWidthRef.current;
+      const prevMax = map.get(wKey) ?? 0;
+      if (window.innerHeight > prevMax) {
+        map.set(wKey, window.innerHeight);
+      }
+      const baseline = map.get(wKey) ?? window.innerHeight;
+
+      const vv = window.visualViewport;
+      const inset = vv
+        ? keyboardInset(window.innerHeight, vv.height, vv.offsetTop)
+        : 0;
+      const resizedBy = Math.max(0, Math.round(baseline - window.innerHeight));
+
+      if (inset > 0) {
+        setKeyboardMetrics((prev) =>
+          prev.open && prev.bottomOffset === inset
+            ? prev
+            : { open: true, bottomOffset: inset },
+        );
+      } else if (editorFocused && resizedBy > 120) {
+        setKeyboardMetrics((prev) =>
+          prev.open && prev.bottomOffset === 0
+            ? prev
+            : { open: true, bottomOffset: 0 },
+        );
+      } else {
+        setKeyboardMetrics((prev) =>
+          prev.open || prev.bottomOffset !== 0
+            ? { open: false, bottomOffset: 0 }
+            : prev,
+        );
+      }
+    };
+
+    updateKeyboard();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", updateKeyboard);
+    vv?.addEventListener("scroll", updateKeyboard);
+    window.addEventListener("resize", updateKeyboard);
+    window.addEventListener("orientationchange", updateKeyboard);
+    return () => {
+      vv?.removeEventListener("resize", updateKeyboard);
+      vv?.removeEventListener("scroll", updateKeyboard);
+      window.removeEventListener("resize", updateKeyboard);
+      window.removeEventListener("orientationchange", updateKeyboard);
+    };
+  }, [editorFocused]);
+
+  const showMobileToolbar =
+    editorFocused && keyboardMetrics.open && isTouchPhoneViewport();
+
+  // Keep the editor's bottom padding above the keyboard + toolbar so the cursor line is never covered
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (showMobileToolbar) {
+      const pad = keyboardMetrics.bottomOffset + TOOLBAR_HEIGHT_PX + 16;
+      view.scrollDOM.style.paddingBottom = `${pad}px`;
+      view.dispatch({
+        effects: EditorView.scrollIntoView(view.state.selection.main.head),
+        annotations: externalSync.of(true),
+      });
+    } else {
+      view.scrollDOM.style.paddingBottom = "";
+    }
+  }, [showMobileToolbar, keyboardMetrics.bottomOffset]);
+
   // Update search match decorations / jump when matchHighlight changes on the already-open page
   useEffect(() => {
     const view = viewRef.current;
@@ -723,6 +936,14 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         <div className="link-notice" role="status" aria-live="polite">
           {linkNotice}
         </div>
+      )}
+      {showMobileToolbar && (
+        <EditorToolbar
+          state={toolbarInfo}
+          canUndo={toolbarInfo.canUndo}
+          bottomOffset={keyboardMetrics.bottomOffset}
+          onAction={handleToolbarAction}
+        />
       )}
     </>
   );
