@@ -1,7 +1,11 @@
 import type { RefObject } from "react";
 import type { PagePlace } from "../core/device-state";
 import { Breadcrumb } from "./Breadcrumb";
-import { Editor, type EditorHandle } from "./Editor";
+import {
+  Editor,
+  type EditorHandle,
+  type EditorMatchHighlight,
+} from "./Editor";
 
 interface PageViewProps {
   openPath: string | null;
@@ -12,6 +16,10 @@ interface PageViewProps {
   saveError: string | null;
   narrow: boolean;
   editorRef: RefObject<EditorHandle | null>;
+  matchHighlight: EditorMatchHighlight | null;
+  onPrevMatch: () => void;
+  onNextMatch: () => void;
+  onCloseMatches: () => void;
   onChange: (path: string, text: string) => void;
   onPlaceChange: (path: string, place: PagePlace) => void;
   onOpenPage: (path: string) => void;
@@ -28,6 +36,10 @@ export function PageView({
   saveError,
   narrow,
   editorRef,
+  matchHighlight,
+  onPrevMatch,
+  onNextMatch,
+  onCloseMatches,
   onChange,
   onPlaceChange,
   onOpenPage,
@@ -42,6 +54,66 @@ export function PageView({
     );
   }
 
+  const totalMatches = matchHighlight?.matches.length ?? 0;
+  const activeNum =
+    totalMatches > 0 && matchHighlight
+      ? Math.min(Math.max(0, matchHighlight.activeIndex), totalMatches - 1) + 1
+      : 0;
+
+  const matchBar = matchHighlight ? (
+    <div
+      className={`match-bar${narrow ? " is-narrow" : ""}`}
+      role="region"
+      aria-label="Search matches in page"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (e.shiftKey) {
+            onPrevMatch();
+          } else {
+            onNextMatch();
+          }
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          onCloseMatches();
+        }
+      }}
+    >
+      <span className="match-bar-count">
+        {activeNum} of {totalMatches}
+      </span>
+      <button
+        type="button"
+        className="match-bar-btn"
+        aria-label="Previous match"
+        title="Previous match (Shift+F3)"
+        disabled={totalMatches === 0}
+        onClick={onPrevMatch}
+      >
+        ↑
+      </button>
+      <button
+        type="button"
+        className="match-bar-btn"
+        aria-label="Next match"
+        title="Next match (F3)"
+        disabled={totalMatches === 0}
+        onClick={onNextMatch}
+      >
+        ↓
+      </button>
+      <button
+        type="button"
+        className="match-bar-btn"
+        aria-label="Close match highlights"
+        title="Close (Esc)"
+        onClick={onCloseMatches}
+      >
+        ×
+      </button>
+    </div>
+  ) : null;
+
   return (
     <main className="page-area">
       <Breadcrumb
@@ -50,7 +122,9 @@ export function PageView({
         onOpenPage={onOpenPage}
         onBack={onBack}
         onOpenMenu={() => onOpenPageMenu(openPath)}
+        rightSlot={matchBar}
       />
+      {narrow && matchBar}
       {saveError && (
         <div className="save-error" role="alert">
           {saveError}
@@ -67,6 +141,7 @@ export function PageView({
           initialText={content}
           initialPlace={initialPlace}
           loadVersion={loadVersion}
+          matchHighlight={matchHighlight}
           onChange={onChange}
           onPlaceChange={onPlaceChange}
         />

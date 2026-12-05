@@ -8,6 +8,7 @@ interface QuickSwitcherProps {
   currentPath: string | null;
   narrow: boolean;
   onSelect: (path: string) => void;
+  onSearchText?: (query: string) => void;
   onClose: () => void;
 }
 
@@ -17,6 +18,7 @@ export function QuickSwitcher({
   currentPath,
   narrow,
   onSelect,
+  onSearchText,
   onClose,
 }: QuickSwitcherProps) {
   const [query, setQuery] = useState("");
@@ -90,35 +92,50 @@ export function QuickSwitcher({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [activeIdx, items, onClose, onSelect]);
 
+  const trimmedQuery = query.trim();
   const emptyMessage =
-    query.trim() === "" ? "Type to find a page." : "No matching pages.";
+    trimmedQuery === "" ? "Type to find a page." : "No matching pages.";
 
-  const listContent =
-    items.length === 0 ? (
-      <div className="switcher-empty">{emptyMessage}</div>
-    ) : (
-      items.map((item, idx) => {
-        const isHighlighted = !narrow && idx === activeIdx;
-        return (
-          <button
-            key={item.path}
-            type="button"
-            role="option"
-            data-switcher-idx={idx}
-            data-switcher-path={item.path}
-            aria-selected={isHighlighted}
-            className={`switcher-row${isHighlighted ? " is-highlighted" : ""}`}
-            onMouseEnter={() => setActiveIdx(idx)}
-            onClick={() => onSelect(item.path)}
-          >
-            <span className="switcher-row-name">{item.name}</span>
-            {item.parentLabel && (
-              <span className="switcher-row-parent">{item.parentLabel}</span>
-            )}
-          </button>
-        );
-      })
-    );
+  const listContent = (
+    <>
+      {items.length === 0 ? (
+        <div className="switcher-empty">{emptyMessage}</div>
+      ) : (
+        items.map((item, idx) => {
+          const isHighlighted = !narrow && idx === activeIdx;
+          return (
+            <button
+              key={item.path}
+              type="button"
+              role="option"
+              data-switcher-idx={idx}
+              data-switcher-path={item.path}
+              aria-selected={isHighlighted}
+              className={`switcher-row${isHighlighted ? " is-highlighted" : ""}`}
+              onMouseEnter={() => setActiveIdx(idx)}
+              onClick={() => onSelect(item.path)}
+            >
+              <span className="switcher-row-name">{item.name}</span>
+              {item.parentLabel && (
+                <span className="switcher-row-parent">{item.parentLabel}</span>
+              )}
+            </button>
+          );
+        })
+      )}
+      {narrow && trimmedQuery !== "" && onSearchText && (
+        <button
+          type="button"
+          className="switcher-row switcher-search-text-row"
+          onClick={() => onSearchText(trimmedQuery)}
+        >
+          <span className="switcher-row-name">
+            Search text for &quot;{trimmedQuery}&quot;
+          </span>
+        </button>
+      )}
+    </>
+  );
 
   if (narrow) {
     return (
