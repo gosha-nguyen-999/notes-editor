@@ -65,6 +65,10 @@ import {
   type TreeNode,
 } from "../core/pages";
 import {
+  LEAVE_SYNC_BUDGET_MS,
+  reminderAfterLeave,
+} from "../core/reminder";
+import {
   findMatches,
   type PageText,
   type Range,
@@ -110,20 +114,25 @@ import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import {
   cancelQuit,
+  cancelSyncReminder,
   clearToken,
   confirmQuit,
   deviceFileSystem,
   getDeviceHostname,
   getLegacyNotesRoot,
   getNotesRoot,
+  getReminderPermission,
   loadToken,
   notesFileSystem,
   onInboxCaptured,
   onMainWindowHidden,
   onQuitRequested,
   openMainWindow,
+  openNotificationSettings,
   pickNotesFolder,
   registerCaptureShortcut,
+  requestReminderPermission,
+  scheduleSyncReminder,
   setNotesRoot,
 } from "../platform";
 import { ChooseFolderScreen } from "./ChooseFolderScreen";
@@ -153,6 +162,7 @@ const DEVICE_SAVE_DEBOUNCE_MS = 1000;
 const SEARCH_DEBOUNCE_MS = 150;
 const MAX_SEARCH_PAGES = 100;
 const SYNC_ROOT_PATH = "sync-root.txt";
+const REMINDER_ASKED_PATH = "reminder-asked.txt";
 const SAVE_ERROR_MESSAGE =
   "Couldn't save this page. Your text is kept and will be saved again.";
 
@@ -403,6 +413,9 @@ export default function App() {
     "syncing" | "save-failed" | null
   >(null);
   const [quitBusy, setQuitBusy] = useState(false);
+  const [remindersOff, setRemindersOff] = useState(false);
+  const reminderAskedRef = useRef(false);
+  const androidLeaveRunningRef = useRef(false);
   const manualSyncPendingRef = useRef(false);
   const quietSuccessPendingRef = useRef(false);
   const allowMassDeleteNextRef = useRef(false);
@@ -1684,6 +1697,10 @@ export default function App() {
 
         await refreshPendingFromDisk();
 
+        if (platform === "android" && pendingPathsRef.current.size === 0) {
+          void cancelSyncReminder();
+        }
+
         const attention = res.conflicts.length + res.skipped.length;
         if (isManual && !quietSuccess) {
           if (attention > 0) {
@@ -2503,6 +2520,9 @@ export default function App() {
         if (schedulerRef.current) {
           schedulerRef.current.paused = false;
         }
+        if (platform === "android") {
+          void cancelSyncReminder();
+        }
         pendingPathsRef.current = new Set();
         setPendingCount(0);
         setLastError(null);
@@ -2925,6 +2945,97 @@ export default function App() {
     setQuitOverlay(null);
   }, []);
 
+  const refreshReminderPermission = useCallback(async () => {
+    if (platform !== "android") return;
+    const perm = await getReminderPermission();
+    if (perm === "granted") {
+      setRemindersOff(false);
+    } else if (perm === "denied" || reminderAskedRef.current) {
+      setRemindersOff(true);
+    } else {
+      setRemindersOff(false);
+    }
+  }, [platform]);
+
+  const handleAndroidLeave = useCallback(async () => {
+    if (platform !== "android" || androidLeaveRunningRef.current) return;
+    androidLeaveRunningRef.current = true;
+    try {
+      captureCurrentPlace();
+      await autosaverRef.current!.flush();
+      await Promise.all([
+        flushDeviceState(),
+        flushFoldState(),
+        flushPeekState(),
+      ]);
+
+      const curAccount = accountRef.current;
+      if (
+        !curAccount ||
+        curAccount.mode !== "github" ||
+        notesRootRef.current === null
+      ) {
+        return;
+      }
+
+      const sched = schedulerRef.current;
+      if (sched && sched.online && !sched.paused) {
+        let syncPromise = activeSyncPromiseRef.current;
+        if (!syncPromise) {
+          sched.trigger("leave");
+          syncPromise = activeSyncPromiseRef.current;
+        }
+        if (syncPromise) {
+          await Promise.race([
+            syncPromise,
+            new Promise<void>((resolve) =>
+              setTimeout(resolve, LEAVE_SYNC_BUDGET_MS),
+            ),
+          ]);
+        }
+      }
+
+      const action = reminderAfterLeave(
+        pendingPathsRef.current.size,
+        new Date(),
+      );
+      if (action.kind === "cancel") {
+        await cancelSyncReminder();
+        return;
+      }
+
+      let perm = await getReminderPermission();
+      if (perm === "prompt" && !reminderAskedRef.current) {
+        reminderAskedRef.current = true;
+        try {
+          await deviceFileSystem().writeText(REMINDER_ASKED_PATH, "1\n");
+        } catch {
+          // Non-fatal
+        }
+        perm = await requestReminderPermission();
+      }
+
+      if (perm === "granted") {
+        setRemindersOff(false);
+        try {
+          await scheduleSyncReminder(action.at, action.text);
+        } catch (err: unknown) {
+          console.error("Failed to schedule sync reminder:", err);
+        }
+      } else {
+        setRemindersOff(true);
+      }
+    } finally {
+      androidLeaveRunningRef.current = false;
+    }
+  }, [
+    captureCurrentPlace,
+    flushDeviceState,
+    flushFoldState,
+    flushPeekState,
+    platform,
+  ]);
+
   // Flush autosave/device state, listen for online/offline, visibility, tray hide, and desktop quit
   useEffect(() => {
     const onBlur = () => {
@@ -2933,12 +3044,19 @@ export default function App() {
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
-        captureCurrentPlace();
-        void autosaverRef.current!.flush();
-        void flushDeviceState();
-        void flushFoldState();
-        void flushPeekState();
+        if (platform === "android") {
+          void handleAndroidLeave();
+        } else {
+          captureCurrentPlace();
+          void autosaverRef.current!.flush();
+          void flushDeviceState();
+          void flushFoldState();
+          void flushPeekState();
+        }
       } else if (document.visibilityState === "visible") {
+        if (platform === "android") {
+          void refreshReminderPermission();
+        }
         if (accountRef.current?.mode === "github" && notesRootRef.current !== null) {
           schedulerRef.current?.trigger("focus");
         }
@@ -3024,7 +3142,10 @@ export default function App() {
     flushDeviceState,
     flushFoldState,
     flushPeekState,
+    handleAndroidLeave,
     handleQuitRequested,
+    platform,
+    refreshReminderPermission,
   ]);
 
   // Check account and configured notes folder at startup
@@ -3033,7 +3154,7 @@ export default function App() {
     (async () => {
       try {
         const deviceFs = deviceFileSystem();
-        const [root, hostname, rawAccount, rawConflicts, rawLog] =
+        const [root, hostname, rawAccount, rawConflicts, rawLog, askedKind] =
           await Promise.all([
             getNotesRoot(),
             getDeviceHostname(),
@@ -3055,9 +3176,11 @@ export default function App() {
                 kind === "file" ? deviceFs.readText(SYNC_LOG_PATH) : null,
               )
               .catch(() => null),
+            deviceFs.exists(REMINDER_ASKED_PATH).catch(() => null),
           ]);
         if (cancelled) return;
 
+        reminderAskedRef.current = askedKind === "file";
         const parsedAccount = parseAccount(rawAccount);
         const parsedLog = parseSyncLog(rawLog);
         setDeviceHostname(hostname);
@@ -3066,6 +3189,9 @@ export default function App() {
         setSyncLog(parsedLog);
         const lastOk = parsedLog.find((e) => e.ok);
         setLastSyncedAt(lastOk ? lastOk.at : null);
+        if (platform === "android") {
+          void refreshReminderPermission();
+        }
 
         if (root !== null) {
           setNotesRootState(root);
@@ -3096,7 +3222,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [platform]);
+  }, [platform, refreshReminderPermission]);
 
   // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device, fold & peek state
   useEffect(() => {
@@ -3652,9 +3778,17 @@ export default function App() {
           lastSyncedAt={lastSyncedAt}
           conflictCount={conflicts.length}
           syncLogCount={syncLog.length}
+          remindersOff={remindersOff}
           onSyncNow={() => triggerSync("manual")}
           onShowConflicts={() => setConflictListOpen(true)}
           onOpenSyncLog={() => setSyncLogOpen(true)}
+          onOpenNotificationSettings={
+            platform === "android"
+              ? () => {
+                  void openNotificationSettings().catch(() => {});
+                }
+              : undefined
+          }
         />
       )}
       {showWideSearch && (

@@ -6,6 +6,7 @@ interface SyncStatusPopupProps {
   lastSyncedAt: string | null;
   conflictCount: number;
   logCount: number;
+  remindersOff?: boolean;
   narrow: boolean;
   anchor: { left: number; top: number; bottom: number };
   onSyncNow: () => void;
@@ -13,6 +14,7 @@ interface SyncStatusPopupProps {
   onUpdateToken: () => void;
   onConnectGitHub: () => void;
   onOpenSyncLog: () => void;
+  onOpenNotificationSettings?: () => void;
   onClose: () => void;
 }
 
@@ -46,6 +48,7 @@ export function SyncStatusPopup({
   lastSyncedAt,
   conflictCount,
   logCount,
+  remindersOff = false,
   narrow,
   anchor,
   onSyncNow,
@@ -53,6 +56,7 @@ export function SyncStatusPopup({
   onUpdateToken,
   onConnectGitHub,
   onOpenSyncLog,
+  onOpenNotificationSettings,
   onClose,
 }: SyncStatusPopupProps) {
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -119,6 +123,23 @@ export function SyncStatusPopup({
       {status.kind === "error" && (
         <div className="sync-popup-error" role="alert">
           {status.message}
+        </div>
+      )}
+      {connected && remindersOff && (
+        <div className="sync-popup-reminder-off">
+          <span>Reminders are off.</span>
+          {onOpenNotificationSettings && (
+            <button
+              type="button"
+              className="connect-link-btn"
+              onClick={() => {
+                onClose();
+                onOpenNotificationSettings();
+              }}
+            >
+              System settings
+            </button>
+          )}
         </div>
       )}
       <div className="sync-popup-divider" role="separator" />

@@ -58,9 +58,11 @@ interface PageTreeProps {
   lastSyncedAt: string | null;
   conflictCount: number;
   syncLogCount: number;
+  remindersOff?: boolean;
   onSyncNow: () => void;
   onShowConflicts: () => void;
   onOpenSyncLog: () => void;
+  onOpenNotificationSettings?: () => void;
 }
 
 export function PageTree({
@@ -98,9 +100,11 @@ export function PageTree({
   lastSyncedAt,
   conflictCount,
   syncLogCount,
+  remindersOff = false,
   onSyncNow,
   onShowConflicts,
   onOpenSyncLog,
+  onOpenNotificationSettings,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
   const appMenuRef = useRef<HTMLDivElement | null>(null);
@@ -571,6 +575,7 @@ export function PageTree({
           lastSyncedAt={lastSyncedAt}
           conflictCount={conflictCount}
           logCount={syncLogCount}
+          remindersOff={remindersOff}
           narrow={narrow}
           anchor={statusPopupAnchor}
           onSyncNow={onSyncNow}
@@ -578,6 +583,7 @@ export function PageTree({
           onUpdateToken={onUpdateToken}
           onConnectGitHub={onConnectGitHub}
           onOpenSyncLog={onOpenSyncLog}
+          onOpenNotificationSettings={onOpenNotificationSettings}
           onClose={() => setStatusPopupOpen(false)}
         />
       )}
