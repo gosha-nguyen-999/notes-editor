@@ -51,6 +51,7 @@ interface PageTreeProps {
   onUpdateToken: () => void;
   onSignOut: () => void;
   onOpenNotesFolder?: () => void;
+  conflictPaths?: ReadonlySet<string>;
 }
 
 export function PageTree({
@@ -83,6 +84,7 @@ export function PageTree({
   onUpdateToken,
   onSignOut,
   onOpenNotesFolder,
+  conflictPaths,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
   const appMenuRef = useRef<HTMLDivElement | null>(null);
@@ -451,6 +453,15 @@ export function PageTree({
                   >
                     {arrowSlot}
                     <span className="tree-label">{row.name}</span>
+                    {conflictPaths?.has(row.path) && (
+                      <span
+                        className="tree-conflict-badge"
+                        title="Conflict on this page"
+                        aria-label="Conflict"
+                      >
+                        ⚠
+                      </span>
+                    )}
                     {!narrow && (
                       <button
                         type="button"

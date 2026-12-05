@@ -1,8 +1,11 @@
 import type { RefObject } from "react";
+import type { StoredConflict } from "../core/conflicts";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
 import type { FindOptions } from "../editor/find-replace";
 import { Breadcrumb } from "./Breadcrumb";
+import { ConflictBanner } from "./ConflictBanner";
+import { ConflictCompare } from "./ConflictCompare";
 import {
   Editor,
   type EditorHandle,
@@ -60,6 +63,14 @@ interface PageViewProps {
   onOpenPage: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
+  conflict?: StoredConflict | null;
+  compareOpen?: boolean;
+  compareLocalText?: string;
+  conflictBusy?: boolean;
+  onToggleCompare?: () => void;
+  onKeepMine?: () => void;
+  onTakeTheirs?: () => void;
+  onKeepBoth?: () => void;
 }
 
 export function PageView({
@@ -91,6 +102,14 @@ export function PageView({
   onOpenPage,
   onBack,
   onOpenPageMenu,
+  conflict = null,
+  compareOpen = false,
+  compareLocalText = "",
+  conflictBusy = false,
+  onToggleCompare,
+  onKeepMine,
+  onTakeTheirs,
+  onKeepBoth,
 }: PageViewProps) {
   const navButtons = !narrow ? (
     <NavButtons
@@ -212,28 +231,52 @@ export function PageView({
           {saveError}
         </div>
       )}
+      {conflict && onToggleCompare && onKeepMine && onTakeTheirs && onKeepBoth && (
+        <ConflictBanner
+          conflict={conflict}
+          compareOpen={compareOpen}
+          narrow={narrow}
+          busy={conflictBusy}
+          onToggleCompare={onToggleCompare}
+          onKeepMine={onKeepMine}
+          onTakeTheirs={onTakeTheirs}
+          onKeepBoth={onKeepBoth}
+        />
+      )}
       {error ? (
         <div className="page-body">
           <div className="page-error">{error}</div>
         </div>
       ) : content !== null ? (
-        <Editor
-          ref={editorRef}
-          pagePath={openPath}
-          initialText={content}
-          initialPlace={initialPlace}
-          initialFolds={initialFolds}
-          initialPeeks={initialPeeks}
-          loadVersion={loadVersion}
-          matchHighlight={matchHighlight}
-          narrow={narrow}
-          listIndent={listIndent}
-          shortcutsByKey={shortcutsByKey}
-          onChange={onChange}
-          onPlaceChange={onPlaceChange}
-          onFoldsChange={onFoldsChange}
-          onPeeksChange={onPeeksChange}
-        />
+        <div
+          className={`page-editor-area${conflict && compareOpen ? " has-compare" : ""}`}
+        >
+          <Editor
+            ref={editorRef}
+            pagePath={openPath}
+            initialText={content}
+            initialPlace={initialPlace}
+            initialFolds={initialFolds}
+            initialPeeks={initialPeeks}
+            loadVersion={loadVersion}
+            matchHighlight={matchHighlight}
+            narrow={narrow}
+            listIndent={listIndent}
+            shortcutsByKey={shortcutsByKey}
+            onChange={onChange}
+            onPlaceChange={onPlaceChange}
+            onFoldsChange={onFoldsChange}
+            onPeeksChange={onPeeksChange}
+          />
+          {conflict && compareOpen && onToggleCompare && (
+            <ConflictCompare
+              localText={compareLocalText}
+              remoteText={conflict.remoteText}
+              narrow={narrow}
+              onClose={onToggleCompare}
+            />
+          )}
+        </div>
       ) : (
         <div className="page-body" />
       )}
