@@ -1,6 +1,6 @@
 # Task 029: Welcome screen, GitHub token setup and secure token storage
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
