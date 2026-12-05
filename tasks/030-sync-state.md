@@ -1,6 +1,6 @@
 # Task 030: Sync engine, part 1: sync state and change detection
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
