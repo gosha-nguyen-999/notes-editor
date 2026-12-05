@@ -1,6 +1,6 @@
 # Task 032: Three-way automatic merge
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
