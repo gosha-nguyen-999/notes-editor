@@ -1,6 +1,6 @@
 # Task 016: List editing
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

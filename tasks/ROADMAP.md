@@ -3,13 +3,12 @@
 Claude keeps this list. One task at a time; each task file is written after the previous one is merged. Order can change. Look and feel can be adjusted later.
 
 ## Done
-001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash · 010 Move to… · 011 Device state · 012 Quick switcher · 013 Search · 014 Back / forward · 015 Markdown styling
+001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash · 010 Move to… · 011 Device state · 012 Quick switcher · 013 Search · 014 Back / forward · 015 Markdown styling · 016 Lists
 
 ## In progress
-016 Lists
+017 Checkboxes
 
 ## Editor
-- 017 Checkboxes: click or Ctrl+Enter, ticked items struck through
 - 018 Formatting shortcuts: bold / italic / strike, headings, list types, Alt+D date, Alt+↑/↓ moves an item with its children
 - 019 Folding by heading and list item, remembered per device
 - 020 Toggle blocks, part 1: `<details>` shown as a ▶ line, peeking remembered per device
