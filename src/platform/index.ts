@@ -76,3 +76,27 @@ export async function readClipboardText(): Promise<string | null> {
     return null;
   }
 }
+
+/** Returns the active notes folder path for display, or null if none is chosen yet. */
+export async function getNotesRoot(): Promise<string | null> {
+  return invoke<string | null>("get_notes_root");
+}
+
+/** Returns the legacy `<app data>/notes` folder path if it exists and has pages (desktop only). */
+export async function getLegacyNotesRoot(): Promise<string | null> {
+  return invoke<string | null>("get_legacy_notes_root");
+}
+
+/** Validates, persists, and activates a new notes folder; returns its display path. */
+export async function setNotesRoot(path: string): Promise<string> {
+  return invoke<string>("set_notes_root", { path });
+}
+
+/** Opens the native desktop folder picker, returning the chosen display path or null if cancelled. */
+export async function pickNotesFolder(
+  initialDir?: string | null,
+): Promise<string | null> {
+  return invoke<string | null>("pick_notes_folder", {
+    initialDir: initialDir ?? null,
+  });
+}

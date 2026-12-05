@@ -27,6 +27,7 @@ import {
   setPageFolds,
 } from "../core/fold-state";
 import type { FileSystem } from "../core/fs";
+import { longPaths } from "../core/long-paths";
 import { NavHistory } from "../core/nav-history";
 import {
   countSubPages,
@@ -67,11 +68,21 @@ import {
 } from "../core/shortcuts";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
-import { deviceFileSystem, notesFileSystem, onAppClosing } from "../platform";
+import {
+  deviceFileSystem,
+  getLegacyNotesRoot,
+  getNotesRoot,
+  notesFileSystem,
+  onAppClosing,
+  pickNotesFolder,
+  setNotesRoot,
+} from "../platform";
+import { ChooseFolderScreen } from "./ChooseFolderScreen";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { EditorHandle, EditorMatchHighlight } from "./Editor";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
+import { NotesFolderDialog } from "./NotesFolderDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
 import { QuickSwitcher } from "./QuickSwitcher";
@@ -127,6 +138,29 @@ function treeContains(nodes: TreeNode[], target: string): boolean {
     }
   }
   return false;
+}
+
+function findNodeByPath(nodes: TreeNode[], target: string): TreeNode | null {
+  for (const node of nodes) {
+    if (node.path === target) return node;
+    if (node.children.length > 0) {
+      const found = findNodeByPath(node.children, target);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function collectSubtreeRels(nodes: TreeNode[], targetPath: string): string[] {
+  const node = findNodeByPath(nodes, targetPath);
+  if (!node) return [`${targetPath}.md`];
+  return flattenTreePaths([node]).map((p) => `${p}.md`);
+}
+
+function errorText(err: unknown, fallback: string): string {
+  if (typeof err === "string" && err.trim().length > 0) return err;
+  if (err instanceof Error && err.message.trim().length > 0) return err.message;
+  return fallback;
 }
 
 interface MenuState {
@@ -265,6 +299,17 @@ export default function App() {
   const [canNavForward, setCanNavForward] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const platform: Platform = isAndroidPlatform();
+  const [notesRoot, setNotesRootState] = useState<string | null>(null);
+  const [rootReady, setRootReady] = useState(false);
+  const [legacyNotesRoot, setLegacyNotesRoot] = useState<string | null>(null);
+  const [rootGeneration, setRootGeneration] = useState(0);
+  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const notesRootRef = useRef<string | null>(notesRoot);
+  notesRootRef.current = notesRoot;
+  const folderDialogOpenRef = useRef(folderDialogOpen);
+  folderDialogOpenRef.current = folderDialogOpen;
   const [settings, setSettings] = useState<Settings>(() => defaultSettings());
   const [resolvedShortcuts, setResolvedShortcuts] = useState<ResolvedShortcuts>(
     () => resolveShortcuts({}, platform),
@@ -984,6 +1029,103 @@ export default function App() {
     setToast({ key: ++toastSeqRef.current, message });
   }, []);
 
+  const warnIfLongPath = useCallback(
+    (nextTree: TreeNode[], pagePath: string) => {
+      if (platform !== "desktop") return;
+      const root = notesRootRef.current;
+      if (!root) return;
+      const over = longPaths(root, collectSubtreeRels(nextTree, pagePath));
+      if (over.length > 0) {
+        showNoticeToast(
+          `This page's file path is ${over[0].length} characters. Other Windows programs may not open it.`,
+        );
+      }
+    },
+    [platform, showNoticeToast],
+  );
+
+  const handleChooseNotesFolder = useCallback(
+    async (initialDir?: string | null) => {
+      if (folderBusy) return;
+      setFolderBusy(true);
+      setFolderError(null);
+      try {
+        const picked = await pickNotesFolder(initialDir ?? null);
+        if (!picked) return;
+
+        if (notesRootRef.current !== null) {
+          captureCurrentPlace();
+          await autosaverRef.current!.flush();
+          await Promise.all([
+            flushDeviceState(),
+            flushFoldState(),
+            flushPeekState(),
+          ]);
+        }
+
+        const chosen = await setNotesRoot(picked);
+
+        // Reset view state cleanly so the startup loader reloads everything from the new folder
+        readSeqRef.current++;
+        searchLoadSeqRef.current++;
+        searchCorpusRef.current = null;
+        navHistoryRef.current = new NavHistory();
+        syncNavFlags();
+        lastWarningSigRef.current = "";
+        deviceLoadedRef.current = false;
+        foldLoadedRef.current = false;
+        peekLoadedRef.current = false;
+
+        setMenuState(null);
+        setNameEdit(null);
+        setNameError(null);
+        setConfirmState(null);
+        setConfirmError(null);
+        setMovePath(null);
+        setMoveError(null);
+        setSwitcherOpen(false);
+        setSearchOpen(false);
+        setSearchViewingPage(false);
+        setSearchResults([]);
+        setFindOpen(false);
+        setFindMatchesList([]);
+        setFindActiveIndex(-1);
+        setPageMatches(null);
+        setTrashOpen(false);
+        setTrashItems([]);
+        setTrashError(null);
+        setOpenPath(null);
+        setSelectedPath(null);
+        setPageContent(null);
+        setPageInitialPlace(null);
+        setPageError(null);
+        setSaveError(null);
+        setTree([]);
+        setTreeError(null);
+        setExpanded(new Set());
+        setToast(null);
+
+        setNotesRootState(chosen);
+        setLegacyNotesRoot(null);
+        setFolderDialogOpen(false);
+        setFolderError(null);
+        setRootGeneration((g) => g + 1);
+      } catch (err: unknown) {
+        setFolderError(errorText(err, "Couldn't use that folder."));
+      } finally {
+        setFolderBusy(false);
+      }
+    },
+    [
+      captureCurrentPlace,
+      flushDeviceState,
+      flushFoldState,
+      flushPeekState,
+      folderBusy,
+      syncNavFlags,
+    ],
+  );
+
   const loadSettingsFromDisk = useCallback(async () => {
     const fs = fsRef.current!;
     let rawText: string | null = null;
@@ -1350,6 +1492,7 @@ export default function App() {
         updatePeekState((s) => remapFolds(s, moving, newPath));
         setMovePath(null);
         setMoveError(null);
+        warnIfLongPath(nextTree, newPath);
       } catch (err: unknown) {
         setMoveError(pageErrorMessage(err));
       } finally {
@@ -1363,6 +1506,7 @@ export default function App() {
       updateDeviceState,
       updateFoldState,
       updatePeekState,
+      warnIfLongPath,
     ],
   );
 
@@ -1515,6 +1659,7 @@ export default function App() {
           setNameEdit(null);
           setNameError(null);
           openPage(newPath);
+          warnIfLongPath(nextTree, newPath);
         } else {
           captureCurrentPlace();
           const newPath = await store.rename(edit.path, rawValue);
@@ -1535,6 +1680,7 @@ export default function App() {
           updatePeekState((s) => remapFolds(s, edit.path, newPath));
           setNameEdit(null);
           setNameError(null);
+          warnIfLongPath(nextTree, newPath);
         }
       } catch (err: unknown) {
         setNameError(pageErrorMessage(err));
@@ -1550,6 +1696,7 @@ export default function App() {
       updateDeviceState,
       updateFoldState,
       updatePeekState,
+      warnIfLongPath,
     ],
   );
 
@@ -1641,7 +1788,14 @@ export default function App() {
   // Global shortcuts routed through the single resolved shortcut table (plus built-in F3 / Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (confirmStateRef.current !== null || movePathRef.current !== null) return;
+      if (
+        notesRootRef.current === null ||
+        folderDialogOpenRef.current ||
+        confirmStateRef.current !== null ||
+        movePathRef.current !== null
+      ) {
+        return;
+      }
 
       if (
         e.key === "F3" &&
@@ -1948,8 +2102,40 @@ export default function App() {
     };
   }, [captureCurrentPlace, flushDeviceState, flushFoldState, flushPeekState]);
 
+  // Check configured notes folder at startup
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const root = await getNotesRoot();
+        if (cancelled) return;
+        if (root !== null) {
+          setNotesRootState(root);
+          setLegacyNotesRoot(null);
+        } else {
+          const legacy =
+            platform === "desktop" ? await getLegacyNotesRoot() : null;
+          if (cancelled) return;
+          setNotesRootState(null);
+          setLegacyNotesRoot(legacy);
+        }
+      } catch (err: unknown) {
+        console.error("Failed to check notes folder:", err);
+      } finally {
+        if (!cancelled) {
+          setRootReady(true);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platform]);
+
   // Initial load: fixMissingPages(), listTree(), purgeExpired(), list trash, then restore device, fold & peek state
   useEffect(() => {
+    if (!rootReady || notesRoot === null) return;
+
     let cancelled = false;
     const store = storeRef.current!;
     const trash = trashRef.current!;
@@ -1999,6 +2185,20 @@ export default function App() {
         // Non-fatal on startup
       }
       if (cancelled) return;
+
+      if (treeLoaded && platform === "desktop") {
+        const over = longPaths(
+          notesRoot,
+          flattenTreePaths(nextTree).map((p) => `${p}.md`),
+        );
+        if (over.length > 0) {
+          showNoticeToast(
+            over.length === 1
+              ? "1 page has a file path over 259 characters. Other Windows programs may not open it."
+              : `${over.length} pages have file paths over 259 characters. Other Windows programs may not open them.`,
+          );
+        }
+      }
 
       const [loadedState, loadedFolds, loadedPeeks] = await Promise.all([
         loadedStatePromise,
@@ -2050,15 +2250,21 @@ export default function App() {
     };
   }, [
     loadSettingsFromDisk,
+    notesRoot,
     openPage,
+    platform,
+    rootGeneration,
+    rootReady,
     scheduleDeviceSave,
     scheduleFoldSave,
     schedulePeekSave,
+    showNoticeToast,
   ]);
 
   // Reload tree, settings, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
     const onFocus = () => {
+      if (notesRootRef.current === null) return;
       const store = storeRef.current!;
       (async () => {
         try {
@@ -2214,6 +2420,28 @@ export default function App() {
     }
   }
 
+  if (!rootReady) {
+    return <div className="app-layout" />;
+  }
+
+  if (notesRoot === null) {
+    return (
+      <div className="app-layout">
+        <ChooseFolderScreen
+          legacyRoot={legacyNotesRoot}
+          busy={folderBusy}
+          error={folderError}
+          onChooseFolder={() => void handleChooseNotesFolder(null)}
+          onUseLegacyFolder={
+            legacyNotesRoot
+              ? () => void handleChooseNotesFolder(legacyNotesRoot)
+              : undefined
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="app-layout">
       {showTree && (
@@ -2242,6 +2470,14 @@ export default function App() {
           onCancelInlineEdit={handleCancelNameEdit}
           onClearInlineError={() => setNameError(null)}
           onOpenTrash={openTrash}
+          onOpenNotesFolder={
+            platform === "desktop"
+              ? () => {
+                  setFolderError(null);
+                  setFolderDialogOpen(true);
+                }
+              : undefined
+          }
         />
       )}
       {showWideSearch && (
@@ -2435,6 +2671,18 @@ export default function App() {
           byCommand={resolvedShortcuts.byCommand}
           problems={settingsProblems}
           onClose={() => setCheatSheetOpen(false)}
+        />
+      )}
+      {folderDialogOpen && notesRoot !== null && (
+        <NotesFolderDialog
+          currentPath={notesRoot}
+          busy={folderBusy}
+          error={folderError}
+          onChangeFolder={() => void handleChooseNotesFolder(notesRoot)}
+          onClose={() => {
+            setFolderDialogOpen(false);
+            setFolderError(null);
+          }}
         />
       )}
       {toast && (

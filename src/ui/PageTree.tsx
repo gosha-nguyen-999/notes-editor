@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { APP_NAME } from "../core/app";
 import type { TreeNode } from "../core/pages";
 import { type NavKey, visibleRows } from "../core/tree-view";
@@ -45,6 +45,7 @@ interface PageTreeProps {
   onCancelInlineEdit: () => void;
   onClearInlineError: () => void;
   onOpenTrash: () => void;
+  onOpenNotesFolder?: () => void;
 }
 
 export function PageTree({
@@ -72,8 +73,16 @@ export function PageTree({
   onCancelInlineEdit,
   onClearInlineError,
   onOpenTrash,
+  onOpenNotesFolder,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
+  const appMenuRef = useRef<HTMLDivElement | null>(null);
+  const appMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [appMenuOpen, setAppMenuOpen] = useState(false);
+  const [appMenuAnchor, setAppMenuAnchor] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -91,6 +100,33 @@ export function PageTree({
   useEffect(() => {
     return () => clearLongPress();
   }, []);
+
+  useEffect(() => {
+    if (!appMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        appMenuRef.current?.contains(e.target as Node) ||
+        appMenuBtnRef.current?.contains(e.target as Node)
+      ) {
+        return;
+      }
+      setAppMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setAppMenuOpen(false);
+        appMenuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [appMenuOpen]);
 
   useEffect(() => {
     if (!selectedPath || !treeRef.current) return;
@@ -175,8 +211,54 @@ export function PageTree({
           >
             +
           </button>
+          {onOpenNotesFolder && (
+            <button
+              ref={appMenuBtnRef}
+              type="button"
+              className="sidebar-menu-button"
+              aria-label="App menu"
+              aria-haspopup="menu"
+              aria-expanded={appMenuOpen}
+              title="App menu"
+              onClick={(e) => {
+                if (appMenuOpen) {
+                  setAppMenuOpen(false);
+                } else {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setAppMenuAnchor({ x: rect.left, y: rect.bottom + 4 });
+                  setAppMenuOpen(true);
+                }
+              }}
+            >
+              ⋯
+            </button>
+          )}
         </div>
       </div>
+      {appMenuOpen && appMenuAnchor && onOpenNotesFolder && (
+        <div
+          ref={appMenuRef}
+          className="row-menu"
+          role="menu"
+          aria-label="App menu"
+          style={{
+            left: `${Math.max(8, Math.min(appMenuAnchor.x, window.innerWidth - 170))}px`,
+            top: `${appMenuAnchor.y}px`,
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="row-menu-item"
+            onClick={() => {
+              setAppMenuOpen(false);
+              onOpenNotesFolder();
+            }}
+          >
+            Notes folder…
+          </button>
+        </div>
+      )}
       <div
         ref={treeRef}
         className="tree-list"
