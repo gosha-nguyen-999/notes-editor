@@ -30,7 +30,13 @@ Merge a pull request per user's command/approval or having 1 other agent's appro
 
 ## Environment
 - Windows 11. The shell is PowerShell; use its syntax.
-- Commands (install, run, test, build) will be listed here after stage 0.
+- Install: `npm install`
+- Run (Windows): `npm run dev`
+- Test: `npm test` (single file: `npx vitest run tests/<name>.test.ts`)
+- Type-check: `npm run typecheck`
+- Build frontend: `npm run build`
+- Build Windows app: `npm run tauri build`
+- Build Android debug APK (`aarch64`): `npm run tauri android build -- --apk --debug --target aarch64`
 
 ## Pull request description
 ```
