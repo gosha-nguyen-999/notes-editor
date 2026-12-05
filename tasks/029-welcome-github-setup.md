@@ -1,6 +1,6 @@
 # Task 029: Welcome screen, GitHub token setup and secure token storage
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -97,7 +97,7 @@ Plain markdown notes, synced to your own GitHub.
 - Syncing, downloading or uploading (030–031), second-device detection and the import choices (036), Google (V2), the template repo itself (037).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/029/` and the checks described in the pull request.
-- [ ] No new dependencies except the `keyring` crate.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/029/` and the checks described in the pull request.
+- [x] No new dependencies except the `keyring` crate.
+- [x] Pull request opened with the description from `AGENTS.md`.

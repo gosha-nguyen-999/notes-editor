@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import type { Account } from "../core/account";
 import { APP_NAME } from "../core/app";
 import type { TreeNode } from "../core/pages";
 import { type NavKey, visibleRows } from "../core/tree-view";
@@ -45,6 +46,10 @@ interface PageTreeProps {
   onCancelInlineEdit: () => void;
   onClearInlineError: () => void;
   onOpenTrash: () => void;
+  account: Account | null;
+  onConnectGitHub: () => void;
+  onUpdateToken: () => void;
+  onSignOut: () => void;
   onOpenNotesFolder?: () => void;
 }
 
@@ -73,6 +78,10 @@ export function PageTree({
   onCancelInlineEdit,
   onClearInlineError,
   onOpenTrash,
+  account,
+  onConnectGitHub,
+  onUpdateToken,
+  onSignOut,
   onOpenNotesFolder,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
@@ -211,52 +220,98 @@ export function PageTree({
           >
             +
           </button>
-          {onOpenNotesFolder && (
-            <button
-              ref={appMenuBtnRef}
-              type="button"
-              className="sidebar-menu-button"
-              aria-label="App menu"
-              aria-haspopup="menu"
-              aria-expanded={appMenuOpen}
-              title="App menu"
-              onClick={(e) => {
-                if (appMenuOpen) {
-                  setAppMenuOpen(false);
-                } else {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setAppMenuAnchor({ x: rect.left, y: rect.bottom + 4 });
-                  setAppMenuOpen(true);
-                }
-              }}
-            >
-              ⋯
-            </button>
-          )}
+          <button
+            ref={appMenuBtnRef}
+            type="button"
+            className="sidebar-menu-button"
+            aria-label="App menu"
+            aria-haspopup="menu"
+            aria-expanded={appMenuOpen}
+            title="App menu"
+            onClick={(e) => {
+              if (appMenuOpen) {
+                setAppMenuOpen(false);
+              } else {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setAppMenuAnchor({ x: rect.left, y: rect.bottom + 4 });
+                setAppMenuOpen(true);
+              }
+            }}
+          >
+            ⋯
+          </button>
         </div>
       </div>
-      {appMenuOpen && appMenuAnchor && onOpenNotesFolder && (
+      {appMenuOpen && appMenuAnchor && (
         <div
           ref={appMenuRef}
-          className="row-menu"
+          className="row-menu app-menu"
           role="menu"
           aria-label="App menu"
           style={{
-            left: `${Math.max(8, Math.min(appMenuAnchor.x, window.innerWidth - 170))}px`,
+            left: `${Math.max(8, Math.min(appMenuAnchor.x, window.innerWidth - 260))}px`,
             top: `${appMenuAnchor.y}px`,
           }}
         >
-          <button
-            type="button"
-            role="menuitem"
-            className="row-menu-item"
-            onClick={() => {
-              setAppMenuOpen(false);
-              onOpenNotesFolder();
-            }}
-          >
-            Notes folder…
-          </button>
+          {account?.mode === "github" ? (
+            <>
+              <div className="app-menu-summary">
+                {account.owner}/{account.repo} · {account.branch} ·{" "}
+                {account.deviceName}
+              </div>
+              <div className="app-menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onUpdateToken();
+                }}
+              >
+                Update token…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item is-danger"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onSignOut();
+                }}
+              >
+                Sign out / clear token
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className="row-menu-item"
+              onClick={() => {
+                setAppMenuOpen(false);
+                onConnectGitHub();
+              }}
+            >
+              Connect GitHub…
+            </button>
+          )}
+          {onOpenNotesFolder && (
+            <>
+              <div className="app-menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onOpenNotesFolder();
+                }}
+              >
+                Notes folder…
+              </button>
+            </>
+          )}
         </div>
       )}
       <div
