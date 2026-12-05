@@ -1,6 +1,6 @@
 # Task 032: Three-way automatic merge
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -43,7 +43,7 @@ export function mergeText(base: string, local: string, remote: string): string |
 - Conflict screens and keep-both copies (033), word-level merging, merging pages that were renamed on one side.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] The checks described in the pull request.
-- [ ] No new dependencies except `node-diff3`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] The checks described in the pull request.
+- [x] No new dependencies except `node-diff3`.
+- [x] Pull request opened with the description from `AGENTS.md`.
