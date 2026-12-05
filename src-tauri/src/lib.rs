@@ -10,6 +10,8 @@ use std::sync::RwLock;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::sync::{atomic::AtomicBool, Mutex};
 use tauri::{AppHandle, Manager, State};
+#[cfg(target_os = "android")]
+use tauri::plugin::{Builder as PluginBuilder, PluginHandle};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri::{
@@ -799,11 +801,192 @@ async fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
     app.clipboard().read_text().map_err(|e| e.to_string())
 }
 
+fn validate_account_key(account_key: &str) -> Result<&str, String> {
+    let trimmed = account_key.trim();
+    if trimmed.is_empty()
+        || !trimmed.starts_with("github:")
+        || trimmed.len() > 200
+        || trimmed.bytes().any(|b| b < 0x21 || b == 0x7f)
+    {
+        return Err("Invalid account key.".to_string());
+    }
+    Ok(trimmed)
+}
+
+#[cfg(windows)]
+fn keyring_entry(account_key: &str) -> Result<keyring::Entry, String> {
+    let target = format!("notes-editor:{account_key}");
+    keyring::Entry::new_with_target(&target, "notes-editor", account_key)
+        .map_err(|_| "Couldn't access Windows Credential Manager.".to_string())
+}
+
+#[cfg(target_os = "android")]
+struct AndroidTokenStore<R: tauri::Runtime>(PluginHandle<R>);
+
+#[cfg(target_os = "android")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AndroidTokenSaveArgs<'a> {
+    account_key: &'a str,
+    token: &'a str,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AndroidTokenKeyArgs<'a> {
+    account_key: &'a str,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Deserialize)]
+struct AndroidTokenLoadResult {
+    token: Option<String>,
+}
+
+#[tauri::command]
+async fn token_save(
+    app: AppHandle,
+    account_key: String,
+    token: String,
+) -> Result<(), String> {
+    let key = validate_account_key(&account_key)?;
+    let secret = token.trim();
+    if secret.is_empty() {
+        return Err("Token can't be empty.".to_string());
+    }
+
+    #[cfg(windows)]
+    {
+        let _ = app;
+        let entry = keyring_entry(key)?;
+        entry
+            .set_password(secret)
+            .map_err(|_| "Couldn't save the token to Windows Credential Manager.".to_string())
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let store = app.state::<AndroidTokenStore<tauri::Wry>>();
+        store
+            .0
+            .run_mobile_plugin::<()>(
+                "save",
+                AndroidTokenSaveArgs {
+                    account_key: key,
+                    token: secret,
+                },
+            )
+            .map_err(|_| "Couldn't save the token securely.".to_string())
+    }
+
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        let _ = (app, key, secret);
+        Err("Secure token storage is not supported on this platform.".to_string())
+    }
+}
+
+#[tauri::command]
+async fn token_load(app: AppHandle, account_key: String) -> Result<Option<String>, String> {
+    let key = validate_account_key(&account_key)?;
+
+    #[cfg(windows)]
+    {
+        let _ = app;
+        let entry = keyring_entry(key)?;
+        match entry.get_password() {
+            Ok(pw) => Ok(Some(pw)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err("Couldn't read the token from Windows Credential Manager.".to_string()),
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let store = app.state::<AndroidTokenStore<tauri::Wry>>();
+        let res = store
+            .0
+            .run_mobile_plugin::<AndroidTokenLoadResult>(
+                "load",
+                AndroidTokenKeyArgs { account_key: key },
+            )
+            .map_err(|_| "Couldn't read the token securely.".to_string())?;
+        Ok(res.token)
+    }
+
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        let _ = (app, key);
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+async fn token_clear(app: AppHandle, account_key: String) -> Result<(), String> {
+    let key = validate_account_key(&account_key)?;
+
+    #[cfg(windows)]
+    {
+        let _ = app;
+        let entry = keyring_entry(key)?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => {
+                Err("Couldn't remove the token from Windows Credential Manager.".to_string())
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let store = app.state::<AndroidTokenStore<tauri::Wry>>();
+        store
+            .0
+            .run_mobile_plugin::<()>("clear", AndroidTokenKeyArgs { account_key: key })
+            .map_err(|_| "Couldn't remove the token securely.".to_string())
+    }
+
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        let _ = (app, key);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+async fn get_device_hostname() -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        let name = std::env::var("COMPUTERNAME")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        Ok(name)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(None)
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init());
+
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(
+        PluginBuilder::<tauri::Wry>::new("token-store")
+            .setup(|app, api| {
+                let handle =
+                    api.register_android_plugin("com.noteseditor.app", "TokenStorePlugin")?;
+                app.manage(AndroidTokenStore(handle));
+                Ok(())
+            })
+            .build(),
+    );
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder
@@ -894,6 +1077,10 @@ pub fn run() {
             fs_remove,
             open_external,
             read_clipboard_text,
+            token_save,
+            token_load,
+            token_clear,
+            get_device_hostname,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -1116,6 +1303,36 @@ mod tests {
         assert!(parse_global_shortcut("").is_err());
         assert!(parse_global_shortcut("Ctrl+").is_err());
         assert!(parse_global_shortcut("Ctrl+NotAKey").is_err());
+    }
+
+    #[test]
+    fn account_key_validation_accepts_github_and_rejects_bad_keys() {
+        assert_eq!(
+            validate_account_key("github:alice/my-notes"),
+            Ok("github:alice/my-notes")
+        );
+        assert!(validate_account_key("").is_err());
+        assert!(validate_account_key("other:alice/notes").is_err());
+        assert!(validate_account_key("github:alice/my notes").is_err());
+        assert!(validate_account_key("github:alice/notes\n").is_ok()); // trimmed
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn windows_keyring_round_trip() {
+        let key = "github:notes-editor-test/keyring-round-trip";
+        let entry = keyring_entry(key).unwrap();
+        let _ = entry.delete_credential();
+
+        assert!(matches!(entry.get_password(), Err(keyring::Error::NoEntry)));
+
+        let dummy_secret = "github_pat_dummy_keyring_check_value_only_not_a_real_token_1234567890";
+        entry.set_password(dummy_secret).unwrap();
+        assert_eq!(entry.get_password().unwrap(), dummy_secret);
+
+        entry.delete_credential().unwrap();
+        assert!(matches!(entry.get_password(), Err(keyring::Error::NoEntry)));
     }
 
     #[test]
