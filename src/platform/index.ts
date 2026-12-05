@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
 import type { FileSystem } from "../core/fs";
 import { isBlockedLink } from "../editor/links";
 import { TauriFileSystem } from "./tauri-fs";
@@ -17,22 +17,46 @@ export function deviceFileSystem(): FileSystem {
   return sharedDeviceFs;
 }
 
-/** Runs `handler` before the desktop window closes, then lets the window close. */
+/** Runs `handler` before the desktop window hides to tray or quits. */
 export async function onAppClosing(
   handler: () => Promise<void>,
 ): Promise<() => void> {
+  const unlisteners: (() => void)[] = [];
   try {
-    return await getCurrentWindow().onCloseRequested(async () => {
-      try {
-        await handler();
-      } catch (err: unknown) {
-        console.error("Failed during app close handler:", err);
-      }
-    });
-  } catch (err: unknown) {
-    console.error("Could not register window close handler:", err);
-    return () => {};
+    unlisteners.push(
+      await listen("main-window-hidden", () => {
+        void handler().catch((err: unknown) => {
+          console.error("Failed during hide flush handler:", err);
+        });
+      }),
+    );
+  } catch {
+    // Ignore outside Tauri
   }
+  try {
+    unlisteners.push(
+      await listen("app-quit-requested", async () => {
+        try {
+          await handler();
+        } catch (err: unknown) {
+          console.error("Failed during quit flush handler:", err);
+        } finally {
+          try {
+            await invoke("confirm_quit");
+          } catch {
+            // Rust fallback timer will exit if invoke fails
+          }
+        }
+      }),
+    );
+  } catch {
+    // Ignore outside Tauri
+  }
+  return () => {
+    for (const unlisten of unlisteners) {
+      unlisten();
+    }
+  };
 }
 
 /** Opens an external URL in the default browser or system app. Blocks file:, javascript: and data: links. */
@@ -99,4 +123,59 @@ export async function pickNotesFolder(
   return invoke<string | null>("pick_notes_folder", {
     initialDir: initialDir ?? null,
   });
+}
+
+/** Registers (or unregisters when null) the global instant-capture shortcut on desktop. */
+export async function registerCaptureShortcut(
+  key: string | null,
+): Promise<void> {
+  await invoke("register_capture_shortcut", { key });
+}
+
+/** Shows the desktop instant-capture box. */
+export async function openCaptureWindow(): Promise<void> {
+  await invoke("open_capture_window");
+}
+
+/** Hides the desktop instant-capture box. */
+export async function hideCaptureWindow(): Promise<void> {
+  await invoke("hide_capture_window");
+}
+
+/** Brings the main window to the foreground (unhiding from tray if needed). */
+export async function openMainWindow(): Promise<void> {
+  await invoke("open_main_window");
+}
+
+/** Notifies the main window that a capture was appended to `pagePath` (e.g. "Inbox" or "Work/Inbox"). */
+export async function notifyInboxCaptured(pagePath: string): Promise<void> {
+  await invoke("notify_inbox_captured", { pagePath });
+}
+
+/** Listens for capture-open events in the capture window. */
+export async function onCaptureOpen(
+  handler: (triggeredMs: number) => void,
+): Promise<() => void> {
+  try {
+    return await listen<number>("capture-open", (ev) => {
+      handler(typeof ev.payload === "number" ? ev.payload : Date.now());
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+/** Listens for inbox-captured events in the main window. */
+export async function onInboxCaptured(
+  handler: (pagePath: string) => void,
+): Promise<() => void> {
+  try {
+    return await listen<string>("inbox-captured", (ev) => {
+      if (typeof ev.payload === "string") {
+        handler(ev.payload);
+      }
+    });
+  } catch {
+    return () => {};
+  }
 }

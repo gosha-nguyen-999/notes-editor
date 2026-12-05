@@ -74,7 +74,9 @@ import {
   getNotesRoot,
   notesFileSystem,
   onAppClosing,
+  onInboxCaptured,
   pickNotesFolder,
+  registerCaptureShortcut,
   setNotesRoot,
 } from "../platform";
 import { ChooseFolderScreen } from "./ChooseFolderScreen";
@@ -2260,6 +2262,77 @@ export default function App() {
     schedulePeekSave,
     showNoticeToast,
   ]);
+
+  // Register global instant-capture shortcut on desktop whenever the resolved capture key changes
+  const captureKey =
+    platform === "desktop"
+      ? (resolvedShortcuts.byCommand.capture ?? null)
+      : null;
+
+  useEffect(() => {
+    if (platform !== "desktop") return;
+    let cancelled = false;
+    void registerCaptureShortcut(captureKey).catch(() => {
+      if (!cancelled && captureKey) {
+        showNoticeToast(
+          `${captureKey} is used by another app; change \`capture\` in settings.`,
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [captureKey, platform, showNoticeToast]);
+
+  // Live-update tree and open Inbox page immediately when instant capture writes a note
+  useEffect(() => {
+    if (platform !== "desktop") return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    void onInboxCaptured((pagePath) => {
+      if (notesRootRef.current === null) return;
+      const store = storeRef.current!;
+      (async () => {
+        try {
+          const nextTree = await store.listTree();
+          setTree(nextTree);
+          setTreeError(null);
+
+          if (openPathRef.current !== pagePath) return;
+          if (autosaverRef.current!.hasPending(pagePath)) return;
+
+          const seq = ++readSeqRef.current;
+          const diskText = await store.read(pagePath);
+          if (readSeqRef.current !== seq) return;
+          if (autosaverRef.current!.hasPending(pagePath)) return;
+
+          const currentEditorText = editorRef.current?.getText();
+          if (currentEditorText !== null && currentEditorText !== undefined) {
+            if (diskText !== currentEditorText) {
+              editorRef.current?.replaceExternalText(diskText);
+            }
+          } else {
+            setPageContent(diskText);
+            setLoadVersion((v) => v + 1);
+          }
+        } catch (err: unknown) {
+          console.error("Failed to refresh after instant capture:", err);
+        }
+      })();
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [platform]);
 
   // Reload tree, settings, trash count, and (if no unsaved changes) open page when window regains focus
   useEffect(() => {
