@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { describeTrashItem, type TrashItem } from "../core/trash";
+import { NavButtons } from "./NavButtons";
 
 interface TrashViewProps {
   items: TrashItem[];
   error: string | null;
   narrow: boolean;
   busy: boolean;
+  canNavBack: boolean;
+  canNavForward: boolean;
+  onNavBack: () => void;
+  onNavForward: () => void;
   onBack: () => void;
   onRestore: (item: TrashItem) => void;
   onDeleteForever: (item: TrashItem) => void;
@@ -17,6 +22,10 @@ export function TrashView({
   error,
   narrow,
   busy,
+  canNavBack,
+  canNavForward,
+  onNavBack,
+  onNavForward,
   onBack,
   onRestore,
   onDeleteForever,
@@ -43,7 +52,7 @@ export function TrashView({
   return (
     <main className="page-area">
       <header className="page-header">
-        {narrow && (
+        {narrow ? (
           <button
             type="button"
             className="back-button"
@@ -52,6 +61,13 @@ export function TrashView({
           >
             ‹
           </button>
+        ) : (
+          <NavButtons
+            canBack={canNavBack}
+            canForward={canNavForward}
+            onBack={onNavBack}
+            onForward={onNavForward}
+          />
         )}
         <div className="trash-header-title">Trash</div>
         {narrow ? (

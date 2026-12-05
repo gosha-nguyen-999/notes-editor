@@ -7,6 +7,7 @@ interface BreadcrumbProps {
   onOpenPage: (path: string) => void;
   onBack?: () => void;
   onOpenMenu?: () => void;
+  leftSlot?: ReactNode;
   rightSlot?: ReactNode;
 }
 
@@ -16,6 +17,7 @@ export function Breadcrumb({
   onOpenPage,
   onBack,
   onOpenMenu,
+  leftSlot,
   rightSlot,
 }: BreadcrumbProps) {
   const parts = breadcrumb(path);
@@ -39,6 +41,7 @@ export function Breadcrumb({
           ‹
         </button>
       )}
+      {!narrow && leftSlot}
       <nav className="breadcrumb" aria-label="Breadcrumb">
         {collapsedNarrow ? (
           <>

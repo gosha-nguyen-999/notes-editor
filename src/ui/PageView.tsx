@@ -6,6 +6,7 @@ import {
   type EditorHandle,
   type EditorMatchHighlight,
 } from "./Editor";
+import { NavButtons } from "./NavButtons";
 
 interface PageViewProps {
   openPath: string | null;
@@ -15,6 +16,10 @@ interface PageViewProps {
   error: string | null;
   saveError: string | null;
   narrow: boolean;
+  canNavBack: boolean;
+  canNavForward: boolean;
+  onNavBack: () => void;
+  onNavForward: () => void;
   editorRef: RefObject<EditorHandle | null>;
   matchHighlight: EditorMatchHighlight | null;
   onPrevMatch: () => void;
@@ -35,6 +40,10 @@ export function PageView({
   error,
   saveError,
   narrow,
+  canNavBack,
+  canNavForward,
+  onNavBack,
+  onNavForward,
   editorRef,
   matchHighlight,
   onPrevMatch,
@@ -46,10 +55,22 @@ export function PageView({
   onBack,
   onOpenPageMenu,
 }: PageViewProps) {
+  const navButtons = !narrow ? (
+    <NavButtons
+      canBack={canNavBack}
+      canForward={canNavForward}
+      onBack={onNavBack}
+      onForward={onNavForward}
+    />
+  ) : null;
+
   if (openPath === null) {
     return (
-      <main className="page-area page-empty">
-        <div className="page-empty-text">Choose a page</div>
+      <main className="page-area">
+        {!narrow && <header className="page-header">{navButtons}</header>}
+        <div className="page-empty">
+          <div className="page-empty-text">Choose a page</div>
+        </div>
       </main>
     );
   }
@@ -122,6 +143,7 @@ export function PageView({
         onOpenPage={onOpenPage}
         onBack={onBack}
         onOpenMenu={() => onOpenPageMenu(openPath)}
+        leftSlot={navButtons}
         rightSlot={matchBar}
       />
       {narrow && matchBar}

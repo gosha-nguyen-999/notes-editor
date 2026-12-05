@@ -15,6 +15,7 @@ import {
   setLastPage as setDeviceLastPage,
 } from "../core/device-state";
 import type { FileSystem } from "../core/fs";
+import { NavHistory } from "../core/nav-history";
 import {
   countSubPages,
   dropInside,
@@ -170,6 +171,8 @@ export default function App() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchFocusTrigger, setSearchFocusTrigger] = useState(0);
   const [pageMatches, setPageMatches] = useState<PageMatchesState | null>(null);
+  const [canNavBack, setCanNavBack] = useState(false);
+  const [canNavForward, setCanNavForward] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const editorRef = useRef<EditorHandle | null>(null);
@@ -212,6 +215,12 @@ export default function App() {
   const searchCorpusRef = useRef<PageText[] | null>(null);
   const searchLoadSeqRef = useRef(0);
   const matchJumpSeqRef = useRef(0);
+  const navHistoryRef = useRef<NavHistory>(new NavHistory());
+
+  const syncNavFlags = useCallback(() => {
+    setCanNavBack(navHistoryRef.current.canBack());
+    setCanNavForward(navHistoryRef.current.canForward());
+  }, []);
 
   const readSeqRef = useRef(0);
   const toastSeqRef = useRef(0);
@@ -436,6 +445,8 @@ export default function App() {
           setPageContent(text);
           setPageInitialPlace(place);
           setLoadVersion((v) => v + 1);
+          navHistoryRef.current.visit(path);
+          syncNavFlags();
           if (opts?.recordLastPage !== false) {
             updateDeviceState((s) =>
               rememberPlace(
@@ -479,8 +490,86 @@ export default function App() {
         }
       })();
     },
-    [captureCurrentPlace, updateDeviceState],
+    [captureCurrentPlace, syncNavFlags, updateDeviceState],
   );
+
+  const navigateHistory = useCallback(
+    (direction: "back" | "forward") => {
+      const history = navHistoryRef.current;
+      if (direction === "back" && !history.canBack()) return;
+      if (direction === "forward" && !history.canForward()) return;
+
+      captureCurrentPlace();
+      const seq = ++readSeqRef.current;
+
+      (async () => {
+        await autosaverRef.current!.flush();
+        if (readSeqRef.current !== seq) return;
+
+        const store = storeRef.current!;
+        let target: string | null =
+          direction === "back" ? history.back() : history.forward();
+        syncNavFlags();
+
+        while (target !== null) {
+          try {
+            const text = await store.read(target);
+            if (readSeqRef.current !== seq) return;
+
+            const place = placeOf(deviceStateRef.current, target);
+            setSelectedPath(target);
+            setExpanded((prev) => expandTo(target!, prev));
+            setPageMatches(null);
+            setTrashOpen(false);
+            setOpenPath(target);
+            setPageError(null);
+            setPageContent(text);
+            setPageInitialPlace(place);
+            setLoadVersion((v) => v + 1);
+            updateDeviceState((s) =>
+              rememberPlace(
+                setDeviceLastPage(s, target),
+                target!,
+                place ?? { cursor: 0, scrollTop: 0 },
+              ),
+            );
+            return;
+          } catch (err: unknown) {
+            if (readSeqRef.current !== seq) return;
+            if (err instanceof PageError && err.code === "not-found") {
+              const hadEarlier = history.canBack();
+              history.forget(target);
+              syncNavFlags();
+              if (direction === "back") {
+                target = hadEarlier ? history.current() : null;
+              } else {
+                target = history.forward();
+                syncNavFlags();
+              }
+              continue;
+            }
+            console.error("Failed to open page from history:", err);
+            setPageMatches(null);
+            setTrashOpen(false);
+            setOpenPath(target);
+            setPageContent(null);
+            setPageInitialPlace(null);
+            setPageError("Couldn't open this page.");
+            return;
+          }
+        }
+      })();
+    },
+    [captureCurrentPlace, syncNavFlags, updateDeviceState],
+  );
+
+  const handleNavBack = useCallback(() => {
+    navigateHistory("back");
+  }, [navigateHistory]);
+
+  const handleNavForward = useCallback(() => {
+    navigateHistory("forward");
+  }, [navigateHistory]);
 
   const openSearch = useCallback(
     (initialQuery?: string, opts?: { replaceHistory?: boolean }) => {
@@ -790,6 +879,8 @@ export default function App() {
         setOpenPath((prev) =>
           prev === null ? null : remapPath(prev, moving, newPath),
         );
+        navHistoryRef.current.remap(moving, newPath);
+        syncNavFlags();
         updateDeviceState((s) => remapInside(s, moving, newPath));
         setMovePath(null);
         setMoveError(null);
@@ -799,7 +890,7 @@ export default function App() {
         setMoveBusy(false);
       }
     },
-    [captureCurrentPlace, flushBeforeAction, updateDeviceState],
+    [captureCurrentPlace, flushBeforeAction, syncNavFlags, updateDeviceState],
   );
 
   const handleCancelMove = useCallback(() => {
@@ -827,6 +918,8 @@ export default function App() {
       setSelectedPath((prev) =>
         prev !== null && isSameOrInside(prev, path) ? null : prev,
       );
+      navHistoryRef.current.forget(path);
+      syncNavFlags();
       updateDeviceState((s) => forgetInside(s, path));
 
       if (
@@ -851,7 +944,7 @@ export default function App() {
 
       return true;
     },
-    [flushBeforeAction, updateDeviceState],
+    [flushBeforeAction, syncNavFlags, updateDeviceState],
   );
 
   const startDelete = useCallback(
@@ -960,6 +1053,8 @@ export default function App() {
           setOpenPath((prev) =>
             prev === null ? null : remapPath(prev, edit.path, newPath),
           );
+          navHistoryRef.current.remap(edit.path, newPath);
+          syncNavFlags();
           updateDeviceState((s) => remapInside(s, edit.path, newPath));
           setNameEdit(null);
           setNameError(null);
@@ -970,7 +1065,13 @@ export default function App() {
         setNameBusy(false);
       }
     },
-    [captureCurrentPlace, flushBeforeAction, openPage, updateDeviceState],
+    [
+      captureCurrentPlace,
+      flushBeforeAction,
+      openPage,
+      syncNavFlags,
+      updateDeviceState,
+    ],
   );
 
   const handleCancelNameEdit = useCallback(() => {
@@ -1127,6 +1228,36 @@ export default function App() {
         e.altKey &&
         !e.ctrlKey &&
         !e.metaKey &&
+        !e.shiftKey &&
+        (e.key === "[" || e.code === "BracketLeft")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!narrowRef.current) {
+          handleNavBack();
+        }
+        return;
+      }
+
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        (e.key === "]" || e.code === "BracketRight")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!narrowRef.current) {
+          handleNavForward();
+        }
+        return;
+      }
+
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
         (e.key.toLowerCase() === "n" || e.code === "KeyN")
       ) {
         e.preventDefault();
@@ -1144,12 +1275,48 @@ export default function App() {
   }, [
     closeSwitcher,
     handleCloseMatches,
+    handleNavBack,
+    handleNavForward,
     handleNextMatch,
     handlePrevMatch,
     openSearch,
     openSwitcher,
     startCreate,
   ]);
+
+  // Mouse back / forward buttons (buttons 3 / 4) on desktop; prevent native WebView navigation
+  useEffect(() => {
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault();
+      }
+    };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (
+          narrowRef.current ||
+          confirmStateRef.current !== null ||
+          movePathRef.current !== null
+        ) {
+          return;
+        }
+        if (e.button === 3) {
+          handleNavBack();
+        } else {
+          handleNavForward();
+        }
+      }
+    };
+
+    window.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("mouseup", onMouseUp, true);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("mouseup", onMouseUp, true);
+    };
+  }, [handleNavBack, handleNavForward]);
 
   // Android back gesture / browser history back
   useEffect(() => {
@@ -1522,6 +1689,10 @@ export default function App() {
           error={trashError}
           narrow={narrow}
           busy={trashBusy}
+          canNavBack={canNavBack}
+          canNavForward={canNavForward}
+          onNavBack={handleNavBack}
+          onNavForward={handleNavForward}
           onBack={handleBack}
           onRestore={(item) => void handleRestore(item.id)}
           onDeleteForever={(item) => {
@@ -1544,6 +1715,10 @@ export default function App() {
           error={pageError}
           saveError={saveError}
           narrow={narrow}
+          canNavBack={canNavBack}
+          canNavForward={canNavForward}
+          onNavBack={handleNavBack}
+          onNavForward={handleNavForward}
           editorRef={editorRef}
           matchHighlight={
             pageMatches && pageMatches.path === openPath ? pageMatches : null
