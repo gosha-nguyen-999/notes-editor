@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { APP_NAME } from "../core/app";
 import type { TreeNode } from "../core/pages";
 import { type NavKey, visibleRows } from "../core/tree-view";
+import { NameBox } from "./NameBox";
 
 const NAV_KEYS = new Set<string>([
   "ArrowUp",
@@ -12,16 +13,34 @@ const NAV_KEYS = new Set<string>([
   "End",
 ]);
 
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_MOVE_PX = 10;
+
+export type InlineNameEdit =
+  | { mode: "create"; parent: string }
+  | { mode: "rename"; path: string; currentName: string };
+
 interface PageTreeProps {
   tree: TreeNode[];
   expanded: ReadonlySet<string>;
   openPath: string | null;
   selectedPath: string | null;
+  narrow: boolean;
   error: string | null;
+  inlineEdit: InlineNameEdit | null;
+  inlineError: string | null;
+  menuTargetPath: string | null;
   onToggleExpand: (path: string) => void;
   onOpenPage: (path: string) => void;
   onSelectPath: (path: string | null) => void;
   onNavigate: (key: NavKey) => void;
+  onNewTopLevel: () => void;
+  onOpenRowMenu: (path: string, anchor: { x: number; y: number } | null) => void;
+  onStartRename: (path: string) => void;
+  onStartDelete: (path: string) => void;
+  onSubmitInlineEdit: (value: string) => Promise<void>;
+  onCancelInlineEdit: () => void;
+  onClearInlineError: () => void;
 }
 
 export function PageTree({
@@ -29,14 +48,41 @@ export function PageTree({
   expanded,
   openPath,
   selectedPath,
+  narrow,
   error,
+  inlineEdit,
+  inlineError,
+  menuTargetPath,
   onToggleExpand,
   onOpenPage,
   onSelectPath,
   onNavigate,
+  onNewTopLevel,
+  onOpenRowMenu,
+  onStartRename,
+  onStartDelete,
+  onSubmitInlineEdit,
+  onCancelInlineEdit,
+  onClearInlineError,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
   const rows = visibleRows(tree, expanded);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => clearLongPress();
+  }, []);
 
   useEffect(() => {
     if (!selectedPath || !treeRef.current) return;
@@ -47,6 +93,9 @@ export function PageTree({
   }, [selectedPath]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (inlineEdit !== null || e.target instanceof HTMLInputElement) {
+      return;
+    }
     if (NAV_KEYS.has(e.key)) {
       e.preventDefault();
       onNavigate(e.key as NavKey);
@@ -55,12 +104,36 @@ export function PageTree({
     if (e.key === "Enter" && selectedPath !== null) {
       e.preventDefault();
       onOpenPage(selectedPath);
+      return;
+    }
+    if (e.key === "F2" && selectedPath !== null) {
+      e.preventDefault();
+      onStartRename(selectedPath);
+      return;
+    }
+    if (e.key === "Delete" && selectedPath !== null) {
+      e.preventDefault();
+      onStartDelete(selectedPath);
     }
   };
 
+  const showTopCreate =
+    !narrow && inlineEdit?.mode === "create" && inlineEdit.parent === "";
+
   return (
     <aside className="sidebar">
-      <div className="sidebar-header">{APP_NAME}</div>
+      <div className="sidebar-header">
+        <span className="sidebar-title">{APP_NAME}</span>
+        <button
+          type="button"
+          className="sidebar-add-button"
+          aria-label="New page"
+          title="New page (Alt+N)"
+          onClick={onNewTopLevel}
+        >
+          +
+        </button>
+      </div>
       <div
         ref={treeRef}
         className="tree-list"
@@ -69,61 +142,169 @@ export function PageTree({
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >
+        {showTopCreate && (
+          <NameBox
+            key="create-root"
+            initialValue=""
+            selectAll={false}
+            depth={0}
+            error={inlineError}
+            onClearError={onClearInlineError}
+            onSubmit={onSubmitInlineEdit}
+            onCancel={onCancelInlineEdit}
+          />
+        )}
         {error ? (
           <div className="tree-message tree-error">{error}</div>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && !showTopCreate ? (
           <div className="tree-message">No pages yet</div>
         ) : (
           rows.map((row) => {
             const isOpen = row.path === openPath;
-            const isKeyboardSelected =
-              row.path === selectedPath && row.path !== openPath;
+            const isSelected = row.path === selectedPath;
+            const isKeyboardSelected = isSelected && !isOpen;
+            const isMenuOpen = row.path === menuTargetPath;
+            const isRenaming =
+              !narrow &&
+              inlineEdit?.mode === "rename" &&
+              inlineEdit.path === row.path;
+            const isCreatingChild =
+              !narrow &&
+              inlineEdit?.mode === "create" &&
+              inlineEdit.parent === row.path;
+
+            const arrowSlot = row.hasChildren ? (
+              <button
+                type="button"
+                className="tree-arrow"
+                tabIndex={-1}
+                aria-label={row.expanded ? "Collapse" : "Expand"}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  treeRef.current?.focus();
+                  onToggleExpand(row.path);
+                }}
+              >
+                {row.expanded ? "▾" : "▸"}
+              </button>
+            ) : (
+              <span className="tree-arrow-spacer" aria-hidden="true" />
+            );
 
             const className = [
               "tree-row",
               isOpen ? "is-open" : "",
               isKeyboardSelected ? "is-selected" : "",
+              isSelected ? "has-selection" : "",
+              isMenuOpen ? "is-menu-open" : "",
             ]
               .filter(Boolean)
               .join(" ");
 
             return (
-              <div
-                key={row.path}
-                data-path={row.path}
-                role="treeitem"
-                aria-level={row.depth + 1}
-                aria-expanded={row.hasChildren ? row.expanded : undefined}
-                aria-selected={isOpen || row.path === selectedPath}
-                className={className}
-                style={{
-                  paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--indent))`,
-                }}
-                onClick={() => {
-                  treeRef.current?.focus();
-                  onSelectPath(row.path);
-                  onOpenPage(row.path);
-                }}
-              >
-                {row.hasChildren ? (
-                  <button
-                    type="button"
-                    className="tree-arrow"
-                    tabIndex={-1}
-                    aria-label={row.expanded ? "Collapse" : "Expand"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      treeRef.current?.focus();
-                      onToggleExpand(row.path);
-                    }}
-                  >
-                    {row.expanded ? "▾" : "▸"}
-                  </button>
+              <Fragment key={row.path}>
+                {isRenaming ? (
+                  <NameBox
+                    key={`rename-${row.path}`}
+                    initialValue={row.name}
+                    selectAll={true}
+                    depth={row.depth}
+                    leadingSlot={arrowSlot}
+                    error={inlineError}
+                    onClearError={onClearInlineError}
+                    onSubmit={onSubmitInlineEdit}
+                    onCancel={onCancelInlineEdit}
+                  />
                 ) : (
-                  <span className="tree-arrow-spacer" aria-hidden="true" />
+                  <div
+                    data-path={row.path}
+                    role="treeitem"
+                    aria-level={row.depth + 1}
+                    aria-expanded={row.hasChildren ? row.expanded : undefined}
+                    aria-selected={isOpen || isSelected}
+                    className={className}
+                    style={{
+                      paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--indent))`,
+                    }}
+                    onClick={() => {
+                      if (longPressTriggeredRef.current) {
+                        longPressTriggeredRef.current = false;
+                        return;
+                      }
+                      treeRef.current?.focus();
+                      onSelectPath(row.path);
+                      onOpenPage(row.path);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      if (!narrow) {
+                        onSelectPath(row.path);
+                        onOpenRowMenu(row.path, { x: e.clientX, y: e.clientY });
+                      }
+                    }}
+                    onPointerDown={(e) => {
+                      if (!narrow) return;
+                      if (e.pointerType === "mouse" && e.button !== 0) return;
+                      clearLongPress();
+                      longPressTriggeredRef.current = false;
+                      longPressOriginRef.current = { x: e.clientX, y: e.clientY };
+                      longPressTimerRef.current = setTimeout(() => {
+                        longPressTimerRef.current = null;
+                        longPressTriggeredRef.current = true;
+                        onOpenRowMenu(row.path, null);
+                      }, LONG_PRESS_MS);
+                    }}
+                    onPointerMove={(e) => {
+                      if (!longPressOriginRef.current) return;
+                      const dx = e.clientX - longPressOriginRef.current.x;
+                      const dy = e.clientY - longPressOriginRef.current.y;
+                      if (
+                        Math.abs(dx) > LONG_PRESS_MOVE_PX ||
+                        Math.abs(dy) > LONG_PRESS_MOVE_PX
+                      ) {
+                        clearLongPress();
+                      }
+                    }}
+                    onPointerUp={clearLongPress}
+                    onPointerCancel={clearLongPress}
+                  >
+                    {arrowSlot}
+                    <span className="tree-label">{row.name}</span>
+                    {!narrow && (
+                      <button
+                        type="button"
+                        className="tree-row-menu-btn"
+                        tabIndex={-1}
+                        aria-label={`Actions for ${row.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectPath(row.path);
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          onOpenRowMenu(row.path, {
+                            x: rect.left,
+                            y: rect.bottom + 2,
+                          });
+                        }}
+                      >
+                        ⋯
+                      </button>
+                    )}
+                  </div>
                 )}
-                <span className="tree-label">{row.name}</span>
-              </div>
+                {isCreatingChild && (
+                  <NameBox
+                    key={`create-child-${row.path}`}
+                    initialValue=""
+                    selectAll={false}
+                    depth={row.depth + 1}
+                    error={inlineError}
+                    onClearError={onClearInlineError}
+                    onSubmit={onSubmitInlineEdit}
+                    onCancel={onCancelInlineEdit}
+                  />
+                )}
+              </Fragment>
             );
           })
         )}

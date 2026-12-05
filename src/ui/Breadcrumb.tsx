@@ -6,6 +6,7 @@ interface BreadcrumbProps {
   narrow: boolean;
   onOpenPage: (path: string) => void;
   onBack?: () => void;
+  onOpenMenu?: () => void;
 }
 
 export function Breadcrumb({
@@ -13,6 +14,7 @@ export function Breadcrumb({
   narrow,
   onOpenPage,
   onBack,
+  onOpenMenu,
 }: BreadcrumbProps) {
   const parts = breadcrumb(path);
   const [expanded, setExpanded] = useState(false);
@@ -79,6 +81,16 @@ export function Breadcrumb({
           })
         )}
       </nav>
+      {narrow && onOpenMenu && (
+        <button
+          type="button"
+          className="page-menu-button"
+          aria-label="Page actions"
+          onClick={onOpenMenu}
+        >
+          ⋯
+        </button>
+      )}
     </header>
   );
 }
