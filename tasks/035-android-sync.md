@@ -1,6 +1,6 @@
 # Task 035: Android: sync when leaving the app, reminder notification
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
