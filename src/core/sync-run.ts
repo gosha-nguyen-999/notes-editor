@@ -124,6 +124,30 @@ function omitPaths(map: ShaMap, exclude: ReadonlySet<string>): ShaMap {
   return out;
 }
 
+async function pruneEmptyParents(
+  fs: FileSystem,
+  deletedPaths: Iterable<string>,
+): Promise<void> {
+  for (const filePath of deletedPaths) {
+    let idx = filePath.lastIndexOf("/");
+    while (idx > 0) {
+      const dir = filePath.slice(0, idx);
+      if ((await fs.exists(dir)) === "dir") {
+        const entries = await fs.list(dir);
+        if (entries.length > 0) {
+          break;
+        }
+        try {
+          await fs.remove(dir);
+        } catch {
+          break;
+        }
+      }
+      idx = dir.lastIndexOf("/");
+    }
+  }
+}
+
 export async function runSync(o: {
   fs: FileSystem;
   store: SyncStoreLike;
@@ -436,6 +460,8 @@ export async function runSync(o: {
         }
         deletedLocal.push(path);
       }
+
+      await pruneEmptyParents(fs, deletedLocal);
 
       // 8. Commit updated sync state and bases
       const isClean =
