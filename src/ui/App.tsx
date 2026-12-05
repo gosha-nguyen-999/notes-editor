@@ -33,6 +33,7 @@ import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
+import { QuickSwitcher } from "./QuickSwitcher";
 import { RowMenu } from "./RowMenu";
 import { Toast } from "./Toast";
 import { TrashView } from "./TrashView";
@@ -137,6 +138,7 @@ export default function App() {
   const [movePath, setMovePath] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveBusy, setMoveBusy] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const editorRef = useRef<EditorHandle | null>(null);
@@ -160,6 +162,9 @@ export default function App() {
 
   const movePathRef = useRef<string | null>(movePath);
   movePathRef.current = movePath;
+
+  const switcherOpenRef = useRef<boolean>(switcherOpen);
+  switcherOpenRef.current = switcherOpen;
 
   const readSeqRef = useRef(0);
   const toastSeqRef = useRef(0);
@@ -292,7 +297,11 @@ export default function App() {
   const openPage = useCallback(
     (
       path: string,
-      opts?: { initialPlace?: PagePlace | null; recordLastPage?: boolean },
+      opts?: {
+        initialPlace?: PagePlace | null;
+        recordLastPage?: boolean;
+        replaceHistory?: boolean;
+      },
     ) => {
       if (opts?.recordLastPage !== false) {
         captureCurrentPlace();
@@ -316,8 +325,12 @@ export default function App() {
           const text = await storeRef.current!.read(path);
           if (readSeqRef.current !== seq) return;
 
-          if (narrowRef.current && wasOnTree) {
-            window.history.pushState({ pageOpen: true, path }, "");
+          if (narrowRef.current) {
+            if (opts?.replaceHistory) {
+              window.history.replaceState({ pageOpen: true, path }, "");
+            } else if (wasOnTree) {
+              window.history.pushState({ pageOpen: true, path }, "");
+            }
           }
 
           setTrashOpen(false);
@@ -327,7 +340,13 @@ export default function App() {
           setPageInitialPlace(place);
           setLoadVersion((v) => v + 1);
           if (opts?.recordLastPage !== false) {
-            updateDeviceState((s) => setDeviceLastPage(s, path));
+            updateDeviceState((s) =>
+              rememberPlace(
+                setDeviceLastPage(s, path),
+                path,
+                place ?? { cursor: 0, scrollTop: 0 },
+              ),
+            );
           }
         } catch (err: unknown) {
           if (readSeqRef.current !== seq) return;
@@ -341,8 +360,12 @@ export default function App() {
             return;
           }
           console.error("Failed to open page:", err);
-          if (narrowRef.current && wasOnTree) {
-            window.history.pushState({ pageOpen: true, path }, "");
+          if (narrowRef.current) {
+            if (opts?.replaceHistory) {
+              window.history.replaceState({ pageOpen: true, path }, "");
+            } else if (wasOnTree) {
+              window.history.pushState({ pageOpen: true, path }, "");
+            }
           }
           setTrashOpen(false);
           setOpenPath(path);
@@ -353,6 +376,35 @@ export default function App() {
       })();
     },
     [captureCurrentPlace, updateDeviceState],
+  );
+
+  const openSwitcher = useCallback(() => {
+    setMenuState(null);
+    setNameEdit(null);
+    setNameError(null);
+    if (narrowRef.current && !switcherOpenRef.current) {
+      window.history.pushState({ switcherOpen: true }, "");
+    }
+    setSwitcherOpen(true);
+  }, []);
+
+  const closeSwitcher = useCallback(() => {
+    if (!switcherOpenRef.current) return;
+    if (narrowRef.current && window.history.state?.switcherOpen) {
+      window.history.back();
+    } else {
+      setSwitcherOpen(false);
+    }
+  }, []);
+
+  const handleSwitcherSelect = useCallback(
+    (path: string) => {
+      const fromNarrowSwitcher =
+        narrowRef.current && !!window.history.state?.switcherOpen;
+      setSwitcherOpen(false);
+      openPage(path, { replaceHistory: fromNarrowSwitcher });
+    },
+    [openPage],
   );
 
   const openTrash = useCallback(() => {
@@ -716,10 +768,29 @@ export default function App() {
     }
   }, [captureCurrentPlace, updateDeviceState]);
 
-  // Global shortcuts: Alt+N (new top-level page), Alt+Shift+N (new sub-page of open page)
+  // Global shortcuts: Ctrl+P (quick switcher), Alt+N (new top-level page), Alt+Shift+N (new sub-page)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (confirmStateRef.current !== null || movePathRef.current !== null) return;
+
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (e.key.toLowerCase() === "p" || e.code === "KeyP")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (switcherOpenRef.current) {
+          closeSwitcher();
+        } else {
+          openSwitcher();
+        }
+        return;
+      }
+
+      if (switcherOpenRef.current) return;
+
       if (
         e.altKey &&
         !e.ctrlKey &&
@@ -738,11 +809,15 @@ export default function App() {
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [startCreate]);
+  }, [closeSwitcher, openSwitcher, startCreate]);
 
   // Android back gesture / browser history back returns to tree on narrow layout
   useEffect(() => {
     const onPopState = () => {
+      if (switcherOpenRef.current) {
+        setSwitcherOpen(false);
+        return;
+      }
       if (openPathRef.current !== null || trashOpenRef.current) {
         captureCurrentPlace();
         void autosaverRef.current!.flush();
@@ -1052,6 +1127,7 @@ export default function App() {
           onSelectPath={setSelectedPath}
           onNavigate={handleNavigate}
           onNewTopLevel={() => startCreate("")}
+          onOpenSwitcher={openSwitcher}
           onOpenRowMenu={handleOpenRowMenu}
           onStartRename={startRename}
           onStartDelete={startDelete}
@@ -1145,6 +1221,16 @@ export default function App() {
           busy={confirmBusy}
           onConfirm={handleConfirmDialog}
           onCancel={handleCancelConfirm}
+        />
+      )}
+      {switcherOpen && (
+        <QuickSwitcher
+          tree={tree}
+          recent={deviceStateRef.current.places.map((p) => p.path)}
+          currentPath={trashOpen ? null : openPath}
+          narrow={narrow}
+          onSelect={handleSwitcherSelect}
+          onClose={closeSwitcher}
         />
       )}
       {toast && (

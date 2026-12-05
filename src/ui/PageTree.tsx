@@ -37,6 +37,7 @@ interface PageTreeProps {
   onSelectPath: (path: string | null) => void;
   onNavigate: (key: NavKey) => void;
   onNewTopLevel: () => void;
+  onOpenSwitcher: () => void;
   onOpenRowMenu: (path: string, anchor: { x: number; y: number } | null) => void;
   onStartRename: (path: string) => void;
   onStartDelete: (path: string) => void;
@@ -63,6 +64,7 @@ export function PageTree({
   onSelectPath,
   onNavigate,
   onNewTopLevel,
+  onOpenSwitcher,
   onOpenRowMenu,
   onStartRename,
   onStartDelete,
@@ -130,15 +132,50 @@ export function PageTree({
     <aside className="sidebar">
       <div className="sidebar-header">
         <span className="sidebar-title">{APP_NAME}</span>
-        <button
-          type="button"
-          className="sidebar-add-button"
-          aria-label="New page"
-          title="New page (Alt+N)"
-          onClick={onNewTopLevel}
-        >
-          +
-        </button>
+        <div className="sidebar-header-actions">
+          {narrow && (
+            <button
+              type="button"
+              className="sidebar-search-button"
+              aria-label="Go to page"
+              onClick={onOpenSwitcher}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="7"
+                  cy="7"
+                  r="4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+                <line
+                  x1="10.4"
+                  y1="10.4"
+                  x2="14"
+                  y2="14"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          )}
+          <button
+            type="button"
+            className="sidebar-add-button"
+            aria-label="New page"
+            title="New page (Alt+N)"
+            onClick={onNewTopLevel}
+          >
+            +
+          </button>
+        </div>
       </div>
       <div
         ref={treeRef}
