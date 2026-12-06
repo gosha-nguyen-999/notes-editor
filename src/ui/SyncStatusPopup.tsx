@@ -7,6 +7,7 @@ interface SyncStatusPopupProps {
   conflictCount: number;
   logCount: number;
   remindersOff?: boolean;
+  folderChangedPaused?: boolean;
   narrow: boolean;
   anchor: { left: number; top: number; bottom: number };
   onSyncNow: () => void;
@@ -15,6 +16,7 @@ interface SyncStatusPopupProps {
   onConnectGitHub: () => void;
   onOpenSyncLog: () => void;
   onOpenNotificationSettings?: () => void;
+  onSetupSyncForFolder?: () => void;
   onClose: () => void;
 }
 
@@ -49,6 +51,7 @@ export function SyncStatusPopup({
   conflictCount,
   logCount,
   remindersOff = false,
+  folderChangedPaused = false,
   narrow,
   anchor,
   onSyncNow,
@@ -57,6 +60,7 @@ export function SyncStatusPopup({
   onConnectGitHub,
   onOpenSyncLog,
   onOpenNotificationSettings,
+  onSetupSyncForFolder,
   onClose,
 }: SyncStatusPopupProps) {
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -122,7 +126,19 @@ export function SyncStatusPopup({
       )}
       {status.kind === "error" && (
         <div className="sync-popup-error" role="alert">
-          {status.message}
+          <div>{status.message}</div>
+          {folderChangedPaused && onSetupSyncForFolder && (
+            <button
+              type="button"
+              className="dialog-btn dialog-btn-primary sync-popup-folder-btn"
+              onClick={() => {
+                onClose();
+                onSetupSyncForFolder();
+              }}
+            >
+              Set up sync for this folder
+            </button>
+          )}
         </div>
       )}
       {connected && remindersOff && (

@@ -155,8 +155,18 @@ export async function runSync(o: {
   branch: string;
   merge: MergeFn;
   allowMassDelete?: boolean;
+  /** Included in the commit only when this sync already has other changes to send. */
+  extraFileOnPush?: { path: string; text: string };
 }): Promise<SyncResult> {
-  const { fs, store, remote, branch, merge, allowMassDelete = false } = o;
+  const {
+    fs,
+    store,
+    remote,
+    branch,
+    merge,
+    allowMassDelete = false,
+    extraFileOnPush,
+  } = o;
 
   try {
     let bootstrapFile: { path: string; message: string } | null = null;
@@ -392,8 +402,22 @@ export async function runSync(o: {
       // 6. Push one commit to GitHub if there are tree changes; retry safely on non-fast-forward
       let finalCommit = head.commit;
       let finalMessage: string | null = null;
+      let pushedExtraFile: { path: string; text: string } | null = null;
 
       if (treeChanges.length > 0) {
+        if (
+          extraFileOnPush &&
+          isSyncedPath(extraFileOnPush.path) &&
+          !treeChanges.some((c) => c.path === extraFileOnPush.path)
+        ) {
+          const extraSha = await remote.createBlob(extraFileOnPush.text);
+          treeChanges.push({ path: extraFileOnPush.path, sha: extraSha });
+          nextFiles[extraFileOnPush.path] = extraSha;
+          changedBases[extraFileOnPush.path] = extraFileOnPush.text;
+          toDeleteLocal.delete(extraFileOnPush.path);
+          toWriteLocal.delete(extraFileOnPush.path);
+          pushedExtraFile = extraFileOnPush;
+        }
         const msg = commitMessage(effectivePlan, baseView, localView);
         const newTree = await remote.createTree(head.tree, treeChanges);
         const newCommit = await remote.createCommit(msg, newTree, head.commit);
@@ -403,6 +427,9 @@ export async function runSync(o: {
         }
         finalCommit = newCommit;
         finalMessage = msg;
+        if (pushedExtraFile !== null) {
+          await fs.writeText(pushedExtraFile.path, pushedExtraFile.text);
+        }
       }
 
       // 7. Apply local writes and deletes, re-hashing first so concurrent user edits are never overwritten

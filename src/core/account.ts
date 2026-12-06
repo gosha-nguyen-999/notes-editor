@@ -204,15 +204,18 @@ export function interpretRepoResponse(r: RepoResponse | null): AccessResult {
 }
 
 export type Account =
-  | { version: 1; mode: "device"; deviceName: string }
+  | { version: 1; mode: "device"; deviceName: string; deviceId?: string }
   | {
       version: 1;
       mode: "github";
       deviceName: string;
+      deviceId?: string;
       owner: string;
       repo: string;
       branch: string;
     };
+
+const DEVICE_ID_RE = /^[a-z0-9]{12}$/;
 
 /** Follows git's branch ref-name rules (`git check-ref-format`). */
 export function isValidBranch(b: string): boolean {
@@ -257,8 +260,15 @@ export function parseAccount(text: string | null): Account | null {
   const deviceName = obj.deviceName.trim();
   if (!deviceName) return null;
 
+  const deviceId =
+    typeof obj.deviceId === "string" && DEVICE_ID_RE.test(obj.deviceId)
+      ? obj.deviceId
+      : undefined;
+
   if (obj.mode === "device") {
-    return { version: 1, mode: "device", deviceName };
+    return deviceId
+      ? { version: 1, mode: "device", deviceName, deviceId }
+      : { version: 1, mode: "device", deviceName };
   }
 
   if (obj.mode === "github") {
@@ -275,14 +285,24 @@ export function parseAccount(text: string | null): Account | null {
     if (!isValidBranch(obj.branch)) {
       return null;
     }
-    return {
-      version: 1,
-      mode: "github",
-      deviceName,
-      owner: obj.owner,
-      repo: obj.repo,
-      branch: obj.branch,
-    };
+    return deviceId
+      ? {
+          version: 1,
+          mode: "github",
+          deviceName,
+          deviceId,
+          owner: obj.owner,
+          repo: obj.repo,
+          branch: obj.branch,
+        }
+      : {
+          version: 1,
+          mode: "github",
+          deviceName,
+          owner: obj.owner,
+          repo: obj.repo,
+          branch: obj.branch,
+        };
   }
 
   return null;
@@ -290,32 +310,28 @@ export function parseAccount(text: string | null): Account | null {
 
 export function serializeAccount(a: Account): string {
   if (a.mode === "device") {
-    return (
-      JSON.stringify(
-        {
-          version: 1,
-          mode: "device",
-          deviceName: a.deviceName,
-        },
-        null,
-        2,
-      ) + "\n"
-    );
+    const out: Record<string, unknown> = {
+      version: 1,
+      mode: "device",
+      deviceName: a.deviceName,
+    };
+    if (a.deviceId) {
+      out.deviceId = a.deviceId;
+    }
+    return JSON.stringify(out, null, 2) + "\n";
   }
-  return (
-    JSON.stringify(
-      {
-        version: 1,
-        mode: "github",
-        deviceName: a.deviceName,
-        owner: a.owner,
-        repo: a.repo,
-        branch: a.branch,
-      },
-      null,
-      2,
-    ) + "\n"
-  );
+  const out: Record<string, unknown> = {
+    version: 1,
+    mode: "github",
+    deviceName: a.deviceName,
+  };
+  if (a.deviceId) {
+    out.deviceId = a.deviceId;
+  }
+  out.owner = a.owner;
+  out.repo = a.repo;
+  out.branch = a.branch;
+  return JSON.stringify(out, null, 2) + "\n";
 }
 
 export function defaultDeviceName(

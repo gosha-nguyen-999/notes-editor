@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { Account } from "../core/account";
 import { APP_NAME } from "../core/app";
 import type { TreeNode } from "../core/pages";
+import type { StoredDeviceEntry } from "../core/second-device";
 import { statusLabel, type SyncStatus } from "../core/sync-status";
 import { type NavKey, visibleRows } from "../core/tree-view";
 import { NameBox } from "./NameBox";
@@ -18,6 +19,15 @@ const NAV_KEYS = new Set<string>([
 
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_MOVE_PX = 10;
+
+function formatDeviceSyncDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const yyyy = String(d.getFullYear()).padStart(4, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 export type InlineNameEdit =
   | { mode: "create"; parent: string }
@@ -49,8 +59,11 @@ interface PageTreeProps {
   onClearInlineError: () => void;
   onOpenTrash: () => void;
   account: Account | null;
+  devices?: StoredDeviceEntry[];
+  onOpenAppMenu?: () => void;
   onConnectGitHub: () => void;
   onUpdateToken: () => void;
+  onResetSyncData: () => void;
   onSignOut: () => void;
   onOpenNotesFolder?: () => void;
   conflictPaths?: ReadonlySet<string>;
@@ -59,10 +72,12 @@ interface PageTreeProps {
   conflictCount: number;
   syncLogCount: number;
   remindersOff?: boolean;
+  folderChangedPaused?: boolean;
   onSyncNow: () => void;
   onShowConflicts: () => void;
   onOpenSyncLog: () => void;
   onOpenNotificationSettings?: () => void;
+  onSetupSyncForFolder?: () => void;
 }
 
 export function PageTree({
@@ -91,8 +106,11 @@ export function PageTree({
   onClearInlineError,
   onOpenTrash,
   account,
+  devices = [],
+  onOpenAppMenu,
   onConnectGitHub,
   onUpdateToken,
+  onResetSyncData,
   onSignOut,
   onOpenNotesFolder,
   conflictPaths,
@@ -101,10 +119,12 @@ export function PageTree({
   conflictCount,
   syncLogCount,
   remindersOff = false,
+  folderChangedPaused = false,
   onSyncNow,
   onShowConflicts,
   onOpenSyncLog,
   onOpenNotificationSettings,
+  onSetupSyncForFolder,
 }: PageTreeProps) {
   const treeRef = useRef<HTMLDivElement | null>(null);
   const appMenuRef = useRef<HTMLDivElement | null>(null);
@@ -291,6 +311,7 @@ export function PageTree({
               } else {
                 const rect = e.currentTarget.getBoundingClientRect();
                 setAppMenuAnchor({ x: rect.left, y: rect.bottom + 4 });
+                onOpenAppMenu?.();
                 setAppMenuOpen(true);
               }
             }}
@@ -317,6 +338,41 @@ export function PageTree({
                 {account.owner}/{account.repo} · {account.branch} ·{" "}
                 {account.deviceName}
               </div>
+              {devices.length > 0 && (
+                <>
+                  <div className="app-menu-divider" role="separator" />
+                  <div className="app-menu-section-label">Devices</div>
+                  <div
+                    className="app-menu-devices"
+                    role="group"
+                    aria-label="Devices"
+                  >
+                    {devices.map(({ id, entry }) => {
+                      const isThis = account.deviceId === id;
+                      const plat =
+                        entry.platform === "windows" ? "Windows" : "Android";
+                      const date = formatDeviceSyncDate(entry.lastSync);
+                      return (
+                        <div key={id} className="app-menu-device">
+                          <div className="app-menu-device-name">
+                            {entry.name}
+                            {isThis && (
+                              <span className="app-menu-device-this">
+                                {" "}
+                                (this device)
+                              </span>
+                            )}
+                          </div>
+                          <div className="app-menu-device-meta">
+                            {plat}
+                            {date ? ` · ${date}` : ""}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
               <div className="app-menu-divider" role="separator" />
               <button
                 type="button"
@@ -328,6 +384,17 @@ export function PageTree({
                 }}
               >
                 Update token…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onResetSyncData();
+                }}
+              >
+                Reset sync data…
               </button>
               <button
                 type="button"
@@ -576,6 +643,7 @@ export function PageTree({
           conflictCount={conflictCount}
           logCount={syncLogCount}
           remindersOff={remindersOff}
+          folderChangedPaused={folderChangedPaused}
           narrow={narrow}
           anchor={statusPopupAnchor}
           onSyncNow={onSyncNow}
@@ -584,6 +652,7 @@ export function PageTree({
           onConnectGitHub={onConnectGitHub}
           onOpenSyncLog={onOpenSyncLog}
           onOpenNotificationSettings={onOpenNotificationSettings}
+          onSetupSyncForFolder={onSetupSyncForFolder}
           onClose={() => setStatusPopupOpen(false)}
         />
       )}
