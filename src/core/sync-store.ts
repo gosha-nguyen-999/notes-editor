@@ -16,6 +16,20 @@ function baseFilePath(relPath: string): string {
   return `${SYNC_BASE_DIR}/${relPath}`;
 }
 
+async function removeRecursive(fs: FileSystem, path: string): Promise<void> {
+  const kind = await fs.exists(path);
+  if (kind === null) return;
+  if (kind === "file") {
+    await fs.remove(path);
+    return;
+  }
+  const entries = await fs.list(path);
+  for (const entry of entries) {
+    await removeRecursive(fs, `${path}/${entry.name}`);
+  }
+  await fs.remove(path);
+}
+
 async function tidyEmptyBaseDirs(
   deviceFs: FileSystem,
   fullBasePath: string,
@@ -125,5 +139,15 @@ export class SyncStore {
       },
     };
     await this.commit(nextState, { [path]: text });
+  }
+
+  /** Deletes `sync-state.json` and `sync-base/` so the next sync starts from an empty base. */
+  async reset(): Promise<void> {
+    if ((await this.deviceFs.exists(SYNC_STATE_PATH)) !== null) {
+      await removeRecursive(this.deviceFs, SYNC_STATE_PATH);
+    }
+    if ((await this.deviceFs.exists(SYNC_BASE_DIR)) !== null) {
+      await removeRecursive(this.deviceFs, SYNC_BASE_DIR);
+    }
   }
 }
