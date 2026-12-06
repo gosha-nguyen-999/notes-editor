@@ -69,6 +69,22 @@ import {
   reminderAfterLeave,
 } from "../core/reminder";
 import {
+  classifyRepo,
+  deviceEntryDue,
+  deviceEntryPath,
+  discardLocalPages,
+  importFolderName,
+  newDeviceId,
+  parseDeviceEntry,
+  planImport,
+  purgeExpiredDiscarded,
+  readDeviceEntries,
+  serializeDeviceEntry,
+  topLevelNamesFromPaths,
+  type DeviceEntry,
+  type StoredDeviceEntry,
+} from "../core/second-device";
+import {
   findMatches,
   type PageText,
   type Range,
@@ -148,6 +164,10 @@ import { PageView } from "./PageView";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { QuitOverlay } from "./QuitOverlay";
 import { RowMenu } from "./RowMenu";
+import {
+  SecondDeviceDialog,
+  type SecondDeviceChoice,
+} from "./SecondDeviceDialog";
 import { SearchPanel } from "./SearchPanel";
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { SyncLogDialog } from "./SyncLogDialog";
@@ -239,8 +259,41 @@ type ConfirmState =
   | { kind: "delete-forever"; item: TrashItem }
   | { kind: "empty-trash"; count: number }
   | { kind: "sign-out"; owner: string; repo: string; deviceName: string }
+  | { kind: "reset-sync" }
   | { kind: "mass-delete"; message: string }
   | { kind: "take-theirs"; conflict: StoredConflict };
+
+type SecondDeviceOrigin = "connect" | "reset" | "folder-changed";
+
+interface PendingGitHubConnect {
+  account: Extract<Account, { mode: "github" }>;
+  previousAccount: Account | null;
+}
+
+type SecondDeviceFlow =
+  | {
+      stage: "checking";
+      origin: SecondDeviceOrigin;
+      candidate: Extract<Account, { mode: "github" }>;
+      previousAccount: Account | null;
+    }
+  | {
+      stage: "foreign";
+      origin: SecondDeviceOrigin;
+      candidate: Extract<Account, { mode: "github" }>;
+      previousAccount: Account | null;
+      remotePaths: string[];
+      localPagePaths: string[];
+    }
+  | {
+      stage: "choice";
+      origin: SecondDeviceOrigin;
+      candidate: Extract<Account, { mode: "github" }>;
+      previousAccount: Account | null;
+      remotePaths: string[];
+      localPagePaths: string[];
+      importFolder: string;
+    };
 
 type SetupStep =
   | "none"
@@ -414,6 +467,22 @@ export default function App() {
   >(null);
   const [quitBusy, setQuitBusy] = useState(false);
   const [remindersOff, setRemindersOff] = useState(false);
+  const [devices, setDevices] = useState<StoredDeviceEntry[]>([]);
+  const [folderChangedPaused, setFolderChangedPaused] = useState(false);
+  const [secondDeviceFlow, setSecondDeviceFlow] =
+    useState<SecondDeviceFlow | null>(null);
+  const secondDeviceFlowRef = useRef<SecondDeviceFlow | null>(secondDeviceFlow);
+  secondDeviceFlowRef.current = secondDeviceFlow;
+  const [secondDeviceBusy, setSecondDeviceBusy] = useState(false);
+  const [secondDeviceError, setSecondDeviceError] = useState<string | null>(
+    null,
+  );
+  const pendingConnectRef = useRef<PendingGitHubConnect | null>(null);
+  const gitHubSetupActiveRef = useRef(false);
+  const skipNextStartupSyncRef = useRef(false);
+  const handleSetupSyncForFolderRef = useRef<() => Promise<void>>(
+    async () => {},
+  );
   const reminderAskedRef = useRef(false);
   const androidLeaveRunningRef = useRef(false);
   const manualSyncPendingRef = useRef(false);
@@ -1203,6 +1272,13 @@ export default function App() {
     setAccount(next);
   }, []);
 
+  const beginGitHubSetupRef = useRef<
+    (
+      candidate: Extract<Account, { mode: "github" }>,
+      opts: { origin: SecondDeviceOrigin; previousAccount: Account | null },
+    ) => Promise<void>
+  >(async () => {});
+
   const handleChooseDeviceOnly = useCallback(async () => {
     const devAccount: Account = {
       version: 1,
@@ -1233,25 +1309,48 @@ export default function App() {
   const handleGitHubConnected = useCallback(
     async (nextAccount: Extract<Account, { mode: "github" }>) => {
       const wasUpdate = setupStepRef.current === "update-token";
-      await saveAccountToDisk(nextAccount);
-      setPendingDeviceMode(false);
-      setLastError(null);
-      if (schedulerRef.current) {
-        schedulerRef.current.paused = false;
-        const isOnline =
-          typeof navigator === "undefined" ? true : navigator.onLine;
-        schedulerRef.current.online = isOnline;
-        setOnline(isOnline);
-      }
-      if (notesRootRef.current === null && platform === "desktop") {
-        setFolderError(null);
-        setSetupStep("choose-folder");
-      } else {
-        setSetupStep("none");
-        if (wasUpdate) {
+      const prevAccount = accountRef.current;
+      const withId: Extract<Account, { mode: "github" }> = prevAccount?.deviceId
+        ? { ...nextAccount, deviceId: prevAccount.deviceId }
+        : nextAccount;
+
+      if (wasUpdate) {
+        await saveAccountToDisk(withId);
+        accountRef.current = withId;
+        setPendingDeviceMode(false);
+        setLastError(null);
+        if (schedulerRef.current) {
+          schedulerRef.current.paused = false;
+          const isOnline =
+            typeof navigator === "undefined" ? true : navigator.onLine;
+          schedulerRef.current.online = isOnline;
+          setOnline(isOnline);
+        }
+        if (notesRootRef.current === null && platform === "desktop") {
+          setFolderError(null);
+          setSetupStep("choose-folder");
+        } else {
+          setSetupStep("none");
           showNoticeToast("GitHub token updated.");
           schedulerRef.current?.trigger("start");
         }
+        return;
+      }
+
+      setPendingDeviceMode(false);
+      setLastError(null);
+      if (notesRootRef.current === null && platform === "desktop") {
+        pendingConnectRef.current = {
+          account: withId,
+          previousAccount: prevAccount,
+        };
+        setFolderError(null);
+        setSetupStep("choose-folder");
+      } else {
+        await beginGitHubSetupRef.current(withId, {
+          origin: "connect",
+          previousAccount: prevAccount,
+        });
       }
     },
     [platform, saveAccountToDisk, showNoticeToast],
@@ -1329,12 +1428,26 @@ export default function App() {
         setCompareOpen(false);
         setConflictListOpen(false);
 
+        const pendingConnect = pendingConnectRef.current;
+        if (pendingConnect !== null) {
+          pendingConnectRef.current = null;
+          gitHubSetupActiveRef.current = true;
+        }
+
         setNotesRootState(chosen);
+        notesRootRef.current = chosen;
         setLegacyNotesRoot(null);
         setFolderDialogOpen(false);
         setFolderError(null);
         setSetupStep("none");
         setRootGeneration((g) => g + 1);
+
+        if (pendingConnect !== null) {
+          void beginGitHubSetupRef.current(pendingConnect.account, {
+            origin: "connect",
+            previousAccount: pendingConnect.previousAccount,
+          });
+        }
       } catch (err: unknown) {
         setFolderError(errorText(err, "Couldn't use that folder."));
       } finally {
@@ -1397,6 +1510,34 @@ export default function App() {
 
   const accountRef = useRef<Account | null>(account);
   accountRef.current = account;
+
+  const refreshDevicesFromDisk = useCallback(async () => {
+    const curAccount = accountRef.current;
+    if (
+      !curAccount ||
+      curAccount.mode !== "github" ||
+      notesRootRef.current === null
+    ) {
+      setDevices([]);
+      return;
+    }
+    try {
+      const list = await readDeviceEntries(fsRef.current!);
+      const myId = curAccount.deviceId;
+      list.sort((a, b) => {
+        if (myId) {
+          if (a.id === myId && b.id !== myId) return -1;
+          if (b.id === myId && a.id !== myId) return 1;
+        }
+        const diff = Date.parse(b.entry.lastSync) - Date.parse(a.entry.lastSync);
+        if (!Number.isNaN(diff) && diff !== 0) return diff;
+        return a.entry.name.localeCompare(b.entry.name);
+      });
+      setDevices(list);
+    } catch {
+      // Keep current list on transient read failure
+    }
+  }, []);
 
   const refreshPendingFromDisk = useCallback(async () => {
     const curAccount = accountRef.current;
@@ -1497,12 +1638,19 @@ export default function App() {
               ) {
                 const msg =
                   "The notes folder changed since the last sync. Sync is paused so nothing on GitHub gets deleted.";
+                setFolderChangedPaused(true);
                 setLastError({ message: msg, needsToken: false });
                 if (schedulerRef.current) {
                   schedulerRef.current.paused = true;
                 }
                 if (isManual) {
-                  showNoticeToast(msg);
+                  showNoticeToast(msg, {
+                    label: "Set up sync for this folder",
+                    onAction: () => {
+                      setToast(null);
+                      void handleSetupSyncForFolderRef.current();
+                    },
+                  });
                 }
                 return;
               }
@@ -1539,10 +1687,49 @@ export default function App() {
           return;
         }
 
+        let activeAccount = curAccount;
+        if (!activeAccount.deviceId) {
+          activeAccount = { ...activeAccount, deviceId: newDeviceId() };
+          try {
+            skipNextStartupSyncRef.current = true;
+            await saveAccountToDisk(activeAccount);
+            accountRef.current = activeAccount;
+          } catch {
+            // Non-fatal
+          }
+        }
+
+        let extraFileOnPush: { path: string; text: string } | undefined;
+        if (activeAccount.deviceId) {
+          const entryPath = deviceEntryPath(activeAccount.deviceId);
+          let existingEntry: DeviceEntry | null = null;
+          try {
+            if ((await fsRef.current!.exists(entryPath)) === "file") {
+              existingEntry = parseDeviceEntry(
+                await fsRef.current!.readText(entryPath),
+              );
+            }
+          } catch {
+            existingEntry = null;
+          }
+
+          const now = new Date();
+          if (deviceEntryDue(existingEntry, now)) {
+            extraFileOnPush = {
+              path: entryPath,
+              text: serializeDeviceEntry({
+                name: activeAccount.deviceName,
+                platform: devicePlatform,
+                lastSync: now.toISOString(),
+              }),
+            };
+          }
+        }
+
         const remote = new GitHubRemote({
-          owner: curAccount.owner,
-          repo: curAccount.repo,
-          branch: curAccount.branch,
+          owner: activeAccount.owner,
+          repo: activeAccount.repo,
+          branch: activeAccount.branch,
           token,
         });
 
@@ -1550,9 +1737,10 @@ export default function App() {
           fs: fsRef.current!,
           store: syncStoreRef.current!,
           remote,
-          branch: curAccount.branch,
+          branch: activeAccount.branch,
           merge: mergeText,
           allowMassDelete,
+          extraFileOnPush,
         });
 
         const finishedAt = new Date();
@@ -1600,6 +1788,7 @@ export default function App() {
         }
 
         // Sync succeeded
+        setFolderChangedPaused(false);
         setLastError(null);
         if (schedulerRef.current) {
           schedulerRef.current.online = true;
@@ -1634,6 +1823,7 @@ export default function App() {
         }
 
         await refreshTrashList();
+        await refreshDevicesFromDisk();
         try {
           await loadSettingsFromDisk();
         } catch {
@@ -1734,17 +1924,437 @@ export default function App() {
     activeSyncPromiseRef.current = p;
     await p;
   }, [
+    devicePlatform,
     flushBeforeAction,
     loadSettingsFromDisk,
     platform,
     recordSyncResult,
+    refreshDevicesFromDisk,
     refreshPendingFromDisk,
     refreshTrashList,
+    saveAccountToDisk,
     showNoticeToast,
     updateDeviceState,
   ]);
 
   runAppSyncRef.current = runAppSync;
+
+  const finalizeAndSync = useCallback(
+    async (
+      candidate: Extract<Account, { mode: "github" }>,
+      opts: { origin: SecondDeviceOrigin; banner: string | null },
+    ) => {
+      const deviceFs = deviceFileSystem();
+      const deviceId =
+        candidate.deviceId ?? accountRef.current?.deviceId ?? newDeviceId();
+      const finalAccount: Extract<Account, { mode: "github" }> = {
+        ...candidate,
+        deviceId,
+      };
+
+      await syncStoreRef.current!.reset();
+      try {
+        if ((await deviceFs.exists(CONFLICTS_PATH)) === "file") {
+          await deviceFs.remove(CONFLICTS_PATH);
+        }
+      } catch {
+        // Non-fatal
+      }
+      setConflicts([]);
+      setCompareOpen(false);
+      setConflictListOpen(false);
+
+      skipNextStartupSyncRef.current = true;
+      await saveAccountToDisk(finalAccount);
+      accountRef.current = finalAccount;
+
+      await fsRef.current!.writeText(
+        deviceEntryPath(deviceId),
+        serializeDeviceEntry({
+          name: finalAccount.deviceName,
+          platform: devicePlatform,
+          lastSync: new Date().toISOString(),
+        }),
+      );
+      await refreshDevicesFromDisk();
+
+      if (platform === "desktop" && notesRootRef.current !== null) {
+        try {
+          await deviceFs.writeText(
+            SYNC_ROOT_PATH,
+            `${displayRoot(notesRootRef.current)}\n`,
+          );
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      setFolderChangedPaused(false);
+      setLastError(null);
+      setSecondDeviceFlow(null);
+      setSecondDeviceError(null);
+      setSecondDeviceBusy(false);
+      setSetupStep("none");
+      gitHubSetupActiveRef.current = false;
+
+      if (schedulerRef.current) {
+        schedulerRef.current.paused = false;
+        const isOnline =
+          typeof navigator === "undefined" ? true : navigator.onLine;
+        schedulerRef.current.online = isOnline;
+        setOnline(isOnline);
+      }
+
+      if (opts.banner) {
+        showNoticeToast(opts.banner);
+      }
+
+      schedulerRef.current?.trigger("start");
+    },
+    [
+      devicePlatform,
+      platform,
+      refreshDevicesFromDisk,
+      saveAccountToDisk,
+      showNoticeToast,
+    ],
+  );
+
+  const beginGitHubSetup = useCallback(
+    async (
+      candidate: Extract<Account, { mode: "github" }>,
+      opts: { origin: SecondDeviceOrigin; previousAccount: Account | null },
+    ) => {
+      gitHubSetupActiveRef.current = true;
+      if (schedulerRef.current) {
+        schedulerRef.current.paused = true;
+        schedulerRef.current.cancelTimer();
+      }
+      if (activeSyncPromiseRef.current) {
+        try {
+          await activeSyncPromiseRef.current;
+        } catch {
+          // Proceed once in-flight sync finishes
+        }
+      }
+
+      setSecondDeviceError(null);
+      setSecondDeviceBusy(true);
+      setSecondDeviceFlow({
+        stage: "checking",
+        origin: opts.origin,
+        candidate,
+        previousAccount: opts.previousAccount,
+      });
+
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) {
+          throw new Error(SAVE_ERROR_MESSAGE);
+        }
+
+        const key = accountKey(candidate.owner, candidate.repo);
+        const token = await loadToken(key);
+        if (!token) {
+          throw new Error("No GitHub token saved. Update it to sync.");
+        }
+
+        const remote = new GitHubRemote({
+          owner: candidate.owner,
+          repo: candidate.repo,
+          branch: candidate.branch,
+          token,
+        });
+
+        const head = await remote.getHead();
+        const remoteFiles = head === null ? {} : await remote.getFiles(head.tree);
+        const remotePaths = Object.keys(remoteFiles);
+        const kind = classifyRepo(remotePaths);
+
+        await storeRef.current!.fixMissingPages();
+        const localMap = await scanLocal(fsRef.current!);
+        const localPagePaths = Object.keys(localMap).filter(isPagePath);
+
+        if (kind === "fresh") {
+          await finalizeAndSync(candidate, {
+            origin: opts.origin,
+            banner: "Your notes are being uploaded",
+          });
+          return;
+        }
+
+        if (kind === "foreign") {
+          setSecondDeviceFlow({
+            stage: "foreign",
+            origin: opts.origin,
+            candidate,
+            previousAccount: opts.previousAccount,
+            remotePaths,
+            localPagePaths,
+          });
+          setSecondDeviceBusy(false);
+          return;
+        }
+
+        // kind === "existing"
+        if (localPagePaths.length === 0) {
+          await finalizeAndSync(candidate, {
+            origin: opts.origin,
+            banner: "Your notes are being downloaded",
+          });
+          return;
+        }
+
+        const localTop = await listSiblingNames(fsRef.current!, "");
+        const remoteTop = topLevelNamesFromPaths(remotePaths);
+        const existingTopNames = [...new Set([...localTop, ...remoteTop])];
+        const importFolder = importFolderName(
+          candidate.deviceName,
+          existingTopNames,
+        );
+
+        setSecondDeviceFlow({
+          stage: "choice",
+          origin: opts.origin,
+          candidate,
+          previousAccount: opts.previousAccount,
+          remotePaths,
+          localPagePaths,
+          importFolder,
+        });
+        setSecondDeviceBusy(false);
+      } catch (err: unknown) {
+        const msg = errorText(
+          err,
+          "Couldn't check the repository. Please try again.",
+        );
+        setSecondDeviceFlow(null);
+        setSecondDeviceError(null);
+        setSecondDeviceBusy(false);
+        gitHubSetupActiveRef.current = false;
+
+        if (opts.origin === "connect") {
+          const prev = opts.previousAccount;
+          const sameRepo =
+            prev?.mode === "github" &&
+            prev.owner === candidate.owner &&
+            prev.repo === candidate.repo;
+          if (!sameRepo) {
+            void clearToken(accountKey(candidate.owner, candidate.repo)).catch(
+              () => {},
+            );
+          }
+          setSetupStep("connect-github");
+          showNoticeToast(msg);
+        } else {
+          setLastError({ message: msg, needsToken: false });
+          showNoticeToast(msg);
+        }
+      }
+    },
+    [finalizeAndSync, flushBeforeAction, showNoticeToast],
+  );
+
+  beginGitHubSetupRef.current = beginGitHubSetup;
+
+  const handleUseForeignRepo = useCallback(async () => {
+    const flow = secondDeviceFlowRef.current;
+    if (!flow || flow.stage !== "foreign" || secondDeviceBusy) return;
+    setSecondDeviceBusy(true);
+    setSecondDeviceError(null);
+    try {
+      if (flow.localPagePaths.length === 0) {
+        await finalizeAndSync(flow.candidate, {
+          origin: flow.origin,
+          banner: "Your notes are being downloaded",
+        });
+        return;
+      }
+      const localTop = await listSiblingNames(fsRef.current!, "");
+      const remoteTop = topLevelNamesFromPaths(flow.remotePaths);
+      const existingTopNames = [...new Set([...localTop, ...remoteTop])];
+      const importFolder = importFolderName(
+        flow.candidate.deviceName,
+        existingTopNames,
+      );
+      setSecondDeviceFlow({
+        stage: "choice",
+        origin: flow.origin,
+        candidate: flow.candidate,
+        previousAccount: flow.previousAccount,
+        remotePaths: flow.remotePaths,
+        localPagePaths: flow.localPagePaths,
+        importFolder,
+      });
+      setSecondDeviceBusy(false);
+    } catch (err: unknown) {
+      setSecondDeviceError(errorText(err, "Couldn't continue setup."));
+      setSecondDeviceBusy(false);
+    }
+  }, [finalizeAndSync, secondDeviceBusy]);
+
+  const handleChooseAnotherRepo = useCallback(async () => {
+    const flow = secondDeviceFlowRef.current;
+    if (!flow || flow.stage !== "foreign" || secondDeviceBusy) return;
+    if (flow.origin === "connect") {
+      const prev = flow.previousAccount;
+      const sameRepo =
+        prev?.mode === "github" &&
+        prev.owner === flow.candidate.owner &&
+        prev.repo === flow.candidate.repo;
+      if (!sameRepo) {
+        try {
+          await clearToken(
+            accountKey(flow.candidate.owner, flow.candidate.repo),
+          );
+        } catch {
+          // Non-fatal
+        }
+      }
+    }
+    setSecondDeviceFlow(null);
+    setSecondDeviceError(null);
+    setSecondDeviceBusy(false);
+    gitHubSetupActiveRef.current = false;
+    setSetupStep("connect-github");
+  }, [secondDeviceBusy]);
+
+  const handleSecondDeviceChoice = useCallback(
+    async (choice: SecondDeviceChoice) => {
+      const flow = secondDeviceFlowRef.current;
+      if (!flow || flow.stage !== "choice" || secondDeviceBusy) return;
+      setSecondDeviceBusy(true);
+      setSecondDeviceError(null);
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) {
+          throw new Error(SAVE_ERROR_MESSAGE);
+        }
+
+        if (choice === "merge") {
+          await finalizeAndSync(flow.candidate, {
+            origin: flow.origin,
+            banner: null,
+          });
+          return;
+        }
+
+        const store = storeRef.current!;
+
+        if (choice === "import") {
+          const plan = planImport(flow.localPagePaths, flow.importFolder);
+          await store.createPage("", flow.importFolder);
+          const movedTops = new Set<string>();
+          for (const item of plan) {
+            const topName = item.from.slice(0, -3).split("/")[0];
+            if (movedTops.has(topName)) continue;
+            movedTops.add(topName);
+            const newPath = await store.move(topName, flow.importFolder);
+            setExpanded((prev) => remapPaths(prev, topName, newPath));
+            setSelectedPath((prev) =>
+              prev === null ? null : remapPath(prev, topName, newPath),
+            );
+            setOpenPath((prev) =>
+              prev === null ? null : remapPath(prev, topName, newPath),
+            );
+            navHistoryRef.current.remap(topName, newPath);
+            updateDeviceState((s) => remapInside(s, topName, newPath));
+            updateFoldState((s) => remapFolds(s, topName, newPath));
+            updatePeekState((s) => remapFolds(s, topName, newPath));
+          }
+          syncNavFlags();
+          const nextTree = await store.listTree();
+          setTree(nextTree);
+          setTreeError(null);
+          await finalizeAndSync(flow.candidate, {
+            origin: flow.origin,
+            banner: null,
+          });
+          return;
+        }
+
+        // choice === "discard"
+        await discardLocalPages(
+          fsRef.current!,
+          deviceFileSystem(),
+          flow.localPagePaths,
+          new Date(),
+        );
+        readSeqRef.current++;
+        navHistoryRef.current = new NavHistory();
+        syncNavFlags();
+        setOpenPath(null);
+        setSelectedPath(null);
+        setPageContent(null);
+        setPageInitialPlace(null);
+        setPageError(null);
+        setExpanded(new Set());
+        updateDeviceState((s) => setDeviceLastPage(s, null));
+        const nextTree = await store.listTree();
+        setTree(nextTree);
+        setTreeError(null);
+
+        await finalizeAndSync(flow.candidate, {
+          origin: flow.origin,
+          banner: "Your notes are being downloaded",
+        });
+      } catch (err: unknown) {
+        setSecondDeviceError(
+          errorText(err, "Couldn't finish setting up sync. Please try again."),
+        );
+        setSecondDeviceBusy(false);
+      }
+    },
+    [
+      finalizeAndSync,
+      flushBeforeAction,
+      secondDeviceBusy,
+      syncNavFlags,
+      updateDeviceState,
+      updateFoldState,
+      updatePeekState,
+    ],
+  );
+
+  const clearLocalSyncData = useCallback(async () => {
+    if (schedulerRef.current) {
+      schedulerRef.current.paused = true;
+      schedulerRef.current.cancelTimer();
+    }
+    if (activeSyncPromiseRef.current) {
+      try {
+        await activeSyncPromiseRef.current;
+      } catch {
+        // Proceed once in-flight sync finishes
+      }
+    }
+    await syncStoreRef.current!.reset();
+    try {
+      const deviceFs = deviceFileSystem();
+      if ((await deviceFs.exists(CONFLICTS_PATH)) === "file") {
+        await deviceFs.remove(CONFLICTS_PATH);
+      }
+    } catch {
+      // Non-fatal
+    }
+    setConflicts([]);
+    setCompareOpen(false);
+    setConflictListOpen(false);
+    setLastError(null);
+    setFolderChangedPaused(false);
+  }, []);
+
+  const handleSetupSyncForFolder = useCallback(async () => {
+    const curAccount = accountRef.current;
+    if (!curAccount || curAccount.mode !== "github") return;
+    await clearLocalSyncData();
+    await beginGitHubSetup(curAccount, {
+      origin: "folder-changed",
+      previousAccount: curAccount,
+    });
+  }, [beginGitHubSetup, clearLocalSyncData]);
+
+  handleSetupSyncForFolderRef.current = handleSetupSyncForFolder;
 
   const triggerSync = useCallback(
     (
@@ -2526,18 +3136,41 @@ export default function App() {
         pendingPathsRef.current = new Set();
         setPendingCount(0);
         setLastError(null);
+        setFolderChangedPaused(false);
         setLastSyncedAt(null);
         setConflicts([]);
+        setDevices([]);
         setCompareOpen(false);
         setConflictListOpen(false);
-        await saveAccountToDisk({
-          version: 1,
-          mode: "device",
-          deviceName: dialog.deviceName,
-        });
+        const keptDeviceId = accountRef.current?.deviceId;
+        await saveAccountToDisk(
+          keptDeviceId
+            ? {
+                version: 1,
+                mode: "device",
+                deviceName: dialog.deviceName,
+                deviceId: keptDeviceId,
+              }
+            : {
+                version: 1,
+                mode: "device",
+                deviceName: dialog.deviceName,
+              },
+        );
         setConfirmState(null);
         setConfirmError(null);
         showNoticeToast("Signed out of GitHub.");
+      } else if (dialog.kind === "reset-sync") {
+        const curAccount = accountRef.current;
+        setConfirmState(null);
+        setConfirmError(null);
+        if (curAccount && curAccount.mode === "github") {
+          await clearLocalSyncData();
+          void beginGitHubSetup(curAccount, {
+            origin: "reset",
+            previousAccount: curAccount,
+          });
+        }
       } else if (dialog.kind === "mass-delete") {
         setConfirmState(null);
         setConfirmError(null);
@@ -2580,9 +3213,12 @@ export default function App() {
     }
   }, [
     applyConflictResolution,
+    beginGitHubSetup,
+    clearLocalSyncData,
     flushBeforeAction,
     movePathToTrash,
     notifyStructuralChange,
+    platform,
     saveAccountToDisk,
     showNoticeToast,
     triggerSync,
@@ -2619,6 +3255,7 @@ export default function App() {
         conflictListOpenRef.current ||
         syncLogOpenRef.current ||
         confirmStateRef.current !== null ||
+        secondDeviceFlowRef.current !== null ||
         movePathRef.current !== null
       ) {
         return;
@@ -3263,6 +3900,12 @@ export default function App() {
       }
 
       try {
+        await purgeExpiredDiscarded(deviceFileSystem());
+      } catch {
+        // Carry on silently if purge fails
+      }
+
+      try {
         const items = await trash.list();
         if (!cancelled) {
           setTrashItems(items);
@@ -3335,10 +3978,15 @@ export default function App() {
           schedulePeekSave();
         }
         if (account.mode === "github") {
+          await refreshDevicesFromDisk();
           await refreshPendingFromDisk();
-          if (!cancelled) {
+          if (skipNextStartupSyncRef.current) {
+            skipNextStartupSyncRef.current = false;
+          } else if (!cancelled && !gitHubSetupActiveRef.current) {
             schedulerRef.current?.trigger("start");
           }
+        } else {
+          setDevices([]);
         }
       }
     })();
@@ -3352,6 +4000,7 @@ export default function App() {
     notesRoot,
     openPage,
     platform,
+    refreshDevicesFromDisk,
     refreshPendingFromDisk,
     rootGeneration,
     rootReady,
@@ -3628,6 +4277,13 @@ export default function App() {
         muted: null,
         confirmLabel: "Sign out",
       };
+    } else if (confirmState.kind === "reset-sync") {
+      confirmProps = {
+        title: "Reset sync data?",
+        body: "This clears the sync history on this device and reconnects to GitHub. Nothing will be deleted on either side; any pages that differ will appear as conflicts.",
+        muted: null,
+        confirmLabel: "Reset sync data",
+      };
     } else if (confirmState.kind === "mass-delete") {
       confirmProps = {
         title: "Delete pages on GitHub?",
@@ -3668,6 +4324,34 @@ export default function App() {
 
   const defaultName = defaultDeviceName(devicePlatform, deviceHostname);
 
+  const secondDeviceDialogNode = secondDeviceFlow ? (
+    secondDeviceFlow.stage === "checking" ? (
+      <SecondDeviceDialog
+        stage="checking"
+        repoLabel={`${secondDeviceFlow.candidate.owner}/${secondDeviceFlow.candidate.repo}`}
+      />
+    ) : secondDeviceFlow.stage === "foreign" ? (
+      <SecondDeviceDialog
+        stage="foreign"
+        repoLabel={`${secondDeviceFlow.candidate.owner}/${secondDeviceFlow.candidate.repo}`}
+        busy={secondDeviceBusy}
+        error={secondDeviceError}
+        onUseForeign={() => void handleUseForeignRepo()}
+        onChooseAnotherRepo={() => void handleChooseAnotherRepo()}
+      />
+    ) : (
+      <SecondDeviceDialog
+        stage="choice"
+        repoLabel={`${secondDeviceFlow.candidate.owner}/${secondDeviceFlow.candidate.repo}`}
+        localPageCount={secondDeviceFlow.localPagePaths.length}
+        importFolder={secondDeviceFlow.importFolder}
+        busy={secondDeviceBusy}
+        error={secondDeviceError}
+        onChoose={(choice) => void handleSecondDeviceChoice(choice)}
+      />
+    )
+  ) : null;
+
   if (setupStep === "welcome") {
     return (
       <div className="app-layout">
@@ -3693,6 +4377,8 @@ export default function App() {
           onConnected={handleGitHubConnected}
           onBack={() => setSetupStep(account === null ? "welcome" : "none")}
         />
+        {secondDeviceDialogNode}
+        {toast && <Toast message={toast.message} />}
       </div>
     );
   }
@@ -3711,8 +4397,28 @@ export default function App() {
               : undefined
           }
           onBack={
-            account === null
+            account === null || pendingConnectRef.current !== null
               ? () => {
+                  const pending = pendingConnectRef.current;
+                  pendingConnectRef.current = null;
+                  if (pending) {
+                    const prev = pending.previousAccount;
+                    const sameRepo =
+                      prev?.mode === "github" &&
+                      prev.owner === pending.account.owner &&
+                      prev.repo === pending.account.repo;
+                    if (!sameRepo) {
+                      void clearToken(
+                        accountKey(
+                          pending.account.owner,
+                          pending.account.repo,
+                        ),
+                      ).catch(() => {});
+                    }
+                    setFolderError(null);
+                    setSetupStep("connect-github");
+                    return;
+                  }
                   setPendingDeviceMode(false);
                   setFolderError(null);
                   setSetupStep("welcome");
@@ -3753,8 +4459,15 @@ export default function App() {
           onClearInlineError={() => setNameError(null)}
           onOpenTrash={openTrash}
           account={account}
+          devices={devices}
+          onOpenAppMenu={() => void refreshDevicesFromDisk()}
           onConnectGitHub={() => setSetupStep("connect-github")}
           onUpdateToken={() => setSetupStep("update-token")}
+          onResetSyncData={() => {
+            if (account?.mode !== "github") return;
+            setConfirmError(null);
+            setConfirmState({ kind: "reset-sync" });
+          }}
           onSignOut={() => {
             if (account?.mode !== "github") return;
             setConfirmError(null);
@@ -3779,6 +4492,7 @@ export default function App() {
           conflictCount={conflicts.length}
           syncLogCount={syncLog.length}
           remindersOff={remindersOff}
+          folderChangedPaused={folderChangedPaused}
           onSyncNow={() => triggerSync("manual")}
           onShowConflicts={() => setConflictListOpen(true)}
           onOpenSyncLog={() => setSyncLogOpen(true)}
@@ -3789,6 +4503,7 @@ export default function App() {
                 }
               : undefined
           }
+          onSetupSyncForFolder={() => void handleSetupSyncForFolder()}
         />
       )}
       {showWideSearch && (
@@ -3979,6 +4694,7 @@ export default function App() {
           onCancel={handleCancelNameEdit}
         />
       )}
+      {secondDeviceDialogNode}
       {confirmState && confirmProps && (
         <ConfirmDialog
           title={confirmProps.title}

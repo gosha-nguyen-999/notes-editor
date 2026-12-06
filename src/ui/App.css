@@ -2989,3 +2989,111 @@ html.is-capture #root {
 .quit-syncing-title {
   margin-bottom: 0;
 }
+
+.app-menu {
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+
+.app-menu-section-label {
+  padding: var(--space-1) var(--space-3) 2px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.app-menu-devices {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 var(--space-1);
+}
+
+.app-menu-device {
+  padding: 4px var(--space-3);
+  line-height: 1.35;
+}
+
+.app-menu-device-name {
+  font-size: var(--text-size-small);
+  color: var(--text);
+  word-break: break-word;
+}
+
+.app-menu-device-this {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.app-menu-device-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sync-popup-folder-btn {
+  margin-top: var(--space-2);
+  width: 100%;
+}
+
+.second-device-dialog {
+  width: min(460px, calc(100vw - var(--space-6)));
+}
+
+.second-device-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.second-device-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.second-device-choice:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.second-device-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.second-device-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.second-device-choice-title {
+  font-size: var(--text-size);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.second-device-choice.is-danger .second-device-choice-title {
+  color: var(--error);
+}
+
+.second-device-choice.is-danger:hover:not(:disabled) {
+  border-color: var(--error);
+}
+
+.second-device-choice-desc {
+  font-size: var(--text-size-small);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
