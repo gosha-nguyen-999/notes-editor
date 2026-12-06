@@ -161,8 +161,12 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 
 ### V2
 Exactly these 7 features, built in this order. Everything else waits on the Wishlist.
-1. **Duplicate page** and **copying a page out as formatted text** (for pasting into Slack or email).
-2. **`[[Page links]]`** between pages, kept correct on rename and move.
+1. **Duplicate page** (prompts whether to include sub-pages when a page has children; one-click otherwise) and **copying a page out as formatted text** (for pasting into Slack or email).
+2. **`[[Page links]]`** between pages, kept correct on rename and move:
+   - Stored in `.md` as the full page path from the notes root, with an optional display label (`[[Work/Week 2]]` or `[[Work/Week 2|Sprint]]`). Shown in the editor as the page's short name (`Week 2`) or custom label when the cursor is outside `[[…]]`, expanding when the cursor is inside.
+   - Inserted by typing `[[` (inline accent-insensitive page picker) or by choosing **Copy link** in a note's menu (`⋯` / right-click / phone sheet) and pasting.
+   - Clicking/tapping opens a popup (**Open** or **Create page** if missing · **Edit** · **Remove link**); `Ctrl+click` opens (or creates and opens) directly.
+   - Kept updated across all notes on rename and move (preserving any custom `|label`). When duplicating a page *with* sub-pages, `[[…]]` links inside the copied subtree that point within that subtree remap to the new copies; duplicating *this page only* leaves links pointing to the originals.
 3. **Page history** inside the app: read-only, from the GitHub commits.
 4. **Images and attachments**: images first (paste or drop, shown in the page, kept next to the page and moved with it), other attachments after. Needs a size limit, since GitHub rejects files over 100 MB.
 5. **Notion importer** for everyone, replacing the private migration script. Comes after image support, so images are imported too. Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
@@ -281,6 +285,7 @@ Exactly these 7 features, built in this order. Everything else waits on the Wish
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 7 Dec 2026 (page links and duplicate): agreed `[[Page links]]` rules: full path stored in `.md` (`[[Work/Week 2]]` or `[[Work/Week 2|label]]`), short title/label shown when the cursor is outside, **Copy link** in the note menu plus `[[` inline picker, click popup (**Open**/**Create page** · **Edit** · **Remove link**) and `Ctrl+click` direct open. Duplicate asks **This page only** vs **With N sub-pages** when a page has children (converting internal subtree links when sub-pages are included).
 - 7 Dec 2026 (V2 scope): V2 trimmed to 7 features, in order: duplicate page + copy as formatted text, `[[Page links]]`, page history, images and attachments, Notion importer, web version + demo, Google sign-in + Drive. Spell check, agent access, Android capture tile, share-into-app, settings screen, in-app updates, better onboarding and token-free GitHub sign-in moved to the Wishlist. Two roles from now on: Claude (Antigravity) plans, writes tasks and tests, and reviews; Gemini (Antigravity) implements. Only the user merges.
 - 6 Dec 2026 (migration): Notion migration is secondary: only a few main pages, after v1 works. Roadmap to v1 in `tasks/ROADMAP.md`.
 - 5 Dec 2026 (folders): a folder with pages inside but no matching .md gets an empty one created automatically, so the tree only ever shows notes. Folders with no pages inside are ignored. Wrote task 004 (page store).
