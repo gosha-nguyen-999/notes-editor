@@ -160,26 +160,27 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 ## 2. Later
 
 ### V2
-- **Web version** (Mac fallback and public demo). Demo mode uses a public demo repo with sample notes; edits stay in browser storage, with "Reset demo" and "Connect my repo" actions.
-- **Images and attachments**: images first (paste or drop, shown in the page, kept next to the page and moved with it), other attachments after. Needs a size limit, since GitHub rejects files over 100 MB.
-- **Spell check** (moved from v1 after stage 0): the web view never underlines misspellings inside CodeMirror on Chromium 152, though a plain text box works ([open CodeMirror thread](https://discuss.codemirror.net/t/native-spellcheck-is-never-applied-to-a-codemirror-6-editing-host-on-chromium-152-electron-44/9886)). Use the system's spell check if an update fixes it; otherwise our own checker (Hunspell dictionary, CodeMirror underlines, right-click suggestions; English, Vietnamese optional). It can be turned off.
-- **Agent access:** AI agents can read and edit notes through the notes repo; the app treats their commits like another device syncing.
+Exactly these 7 features, built in this order. Everything else waits on the Wishlist.
+1. **Duplicate page** and **copying a page out as formatted text** (for pasting into Slack or email).
+2. **`[[Page links]]`** between pages, kept correct on rename and move.
+3. **Page history** inside the app: read-only, from the GitHub commits.
+4. **Images and attachments**: images first (paste or drop, shown in the page, kept next to the page and moved with it), other attachments after. Needs a size limit, since GitHub rejects files over 100 MB.
+5. **Notion importer** for everyone, replacing the private migration script. Comes after image support, so images are imported too. Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
+6. **Web version** (Mac fallback and public demo). Demo mode uses a public demo repo with sample notes; edits stay in browser storage, with "Reset demo" and "Connect my repo" actions. Starts with a throwaway prototype (browser storage, token safety), like stage 0.
+7. **Google sign-in and Google Drive**: "Continue with Google" on first launch, with a hidden app folder (`drive.appdata`) holding the device list and repo choice; the sync setup triggers when a second device signs in (the first device uploads first). Drive becomes a second sync provider, the easy default for non-developers; GitHub stays the advanced option. Needs a Google Cloud project, consent screen, leaving Testing mode (sign-ins expire after 7 days otherwise), a privacy page, and a mini stage 0 on Android (community `tauri-plugin-google-auth`, and file visibility across devices with `drive.file`). Drive limits to design for: no all-or-nothing moves (needs a move journal), no "save only if unchanged" (check versions before and after), duplicate names, per-file history only.
+
+### Wishlist
+- **Spell check** (moved from v1 after stage 0, then from V2): the web view never underlines misspellings inside CodeMirror on Chromium 152, though a plain text box works ([open CodeMirror thread](https://discuss.codemirror.net/t/native-spellcheck-is-never-applied-to-a-codemirror-6-editing-host-on-chromium-152-electron-44/9886)). Use the system's spell check if an update fixes it; otherwise our own checker (Hunspell dictionary, CodeMirror underlines, right-click suggestions; English, Vietnamese optional). It can be turned off.
+- **Agent access** (moved from V2): AI agents can read and edit notes through the notes repo; the app treats their commits like another device syncing.
   - A coding agent on the PC (Claude Code, Antigravity) clones the notes repo and pushes. An assistant elsewhere (phone, web) connects to GitHub with its own token, limited to the notes repo and read-only unless editing is wanted.
   - `NOTES-FORMAT.md` in the notes repo (and in the template repo) tells agents the rules: `X.md` plus `X/` for child pages, name rules, `<details>` toggles, checkboxes, don't touch `.notes-editor/` or `.trash/`, quick notes go to `Inbox.md`.
   - **Clear warning to the user**, in the README's agent section and in the template repo's README, before any setup steps: giving an agent access sends your note contents to that AI provider. Use a separate token per agent so each can be revoked on its own, start read-only, and keep passwords and other secrets out of notes.
-- **Google sign-in and Google Drive** (planned after v1): "Continue with Google" on first launch, with a hidden app folder (`drive.appdata`) holding the device list and repo choice; the sync setup triggers when a second device signs in (the first device uploads first). Drive becomes a second sync provider, the easy default for non-developers; GitHub stays the advanced option. Needs a Google Cloud project, consent screen, leaving Testing mode (sign-ins expire after 7 days otherwise), a privacy page, and a mini stage 0 on Android (community `tauri-plugin-google-auth`, and file visibility across devices with `drive.file`). Drive limits to design for: no all-or-nothing moves (needs a move journal), no "save only if unchanged" (check versions before and after), duplicate names, per-file history only. GitHub sign-in without tokens (GitHub App, device flow) also comes here.
-- **Notion importer** for everyone, replacing the private migration script. Comes after image support, so images are imported too. Imports a Notion export (zip) into the notes repo keeping the structure: nested pages, toggles as `<details>`, checkboxes, links, titles cleaned for file names (NFC, forbidden characters, 255-byte limit). I'm its first user.
-- **Instant capture on Android:** a Quick Settings tile or home-screen widget that opens straight into a capture box, writing to the same Inbox page.
-- Settings screen for shortcuts and for the other repo settings (notes folder, indent size, capture folder). In v1 these are set on the setup screen or in the settings file.
-- Duplicate page.
-- Copying out as formatted text (for pasting into Slack or email).
-- App updates: the app checks for a new version and offers to install it.
-- Better onboarding (beyond the template repo).
-- `[[Page links]]` between pages, updated on rename and move.
-- History of a page inside the app.
-- Android: sharing text into the app from other apps (lands in the Inbox page).
-
-### Wishlist
+- GitHub sign-in without tokens (GitHub App, device flow) (moved from V2).
+- **Instant capture on Android** (moved from V2): a Quick Settings tile or home-screen widget that opens straight into a capture box, writing to the same Inbox page.
+- Settings screen for shortcuts and for the other repo settings (notes folder, indent size, capture folder). In v1 these are set on the setup screen or in the settings file. (Moved from V2.)
+- App updates: the app checks for a new version and offers to install it. (Moved from V2.)
+- Better onboarding (beyond the template repo). (Moved from V2.)
+- Android: sharing text into the app from other apps (lands in the Inbox page). (Moved from V2.)
 - Native Mac app (Tauri can build one; needs a Mac or a GitHub Actions Mac machine, and signing). Until then the web version is the Mac fallback.
 - Tabs on Windows (5–6 open).
 - Built-in agent tool (our own MCP server with actions like "search notes" and "add to Inbox"), only if agent access through the repo feels clumsy.
@@ -262,7 +263,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
    If 1, 3 or 4 fail, try known workarounds first, then the Android fallbacks in section 3. If 5–8 fail, look for another plugin.
 1. **Windows app:** editor, local files, nested pages, toggle blocks, GitHub sync, conflicts, search, setup screen, storage layer. The main work.
 2. **Android app:** same code, phone layout, menu, keyboard toolbar, recent list. Stages 1 and 2 together are v1.
-3. **V2:** web version and demo, then images, then migration, then the rest of the V2 list.
+3. **V2:** the 7 features in the order of the V2 list (section 2), one small task each or more.
 
 ## 5. Risks
 - Tauri on Android may need workarounds (hence stage 0).
@@ -280,6 +281,7 @@ Android: a toolbar above the keyboard with indent, outdent, checkbox, bold, link
 - What I cut and why (see Out of scope).
 
 ## Change log
+- 7 Dec 2026 (V2 scope): V2 trimmed to 7 features, in order: duplicate page + copy as formatted text, `[[Page links]]`, page history, images and attachments, Notion importer, web version + demo, Google sign-in + Drive. Spell check, agent access, Android capture tile, share-into-app, settings screen, in-app updates, better onboarding and token-free GitHub sign-in moved to the Wishlist. Two roles from now on: Claude (Antigravity) plans, writes tasks and tests, and reviews; Gemini (Antigravity) implements. Only the user merges.
 - 6 Dec 2026 (migration): Notion migration is secondary: only a few main pages, after v1 works. Roadmap to v1 in `tasks/ROADMAP.md`.
 - 5 Dec 2026 (folders): a folder with pages inside but no matching .md gets an empty one created automatically, so the tree only ever shows notes. Folders with no pages inside are ignored. Wrote task 004 (page store).
 - 5 Dec 2026 (stage 1 starts): existing-notes detection agreed. Control characters added to forbidden name characters. Wrote task 002 (project skeleton) and task 003 (page name rules) with their tests.

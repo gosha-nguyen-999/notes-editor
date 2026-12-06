@@ -1,12 +1,25 @@
-# Roadmap to v1
+# Roadmap
 
-Claude keeps this list. One task at a time; each task file is written after the previous one is merged. Order can change. Look and feel can be adjusted later.
+Claude (planner and reviewer) keeps this list. One task at a time; each task file is written after the previous one is merged. Order can change. Look and feel can be adjusted later.
 
 ## Done
 001 Stage 0 gate · 002 Project skeleton · 003 Page names · 004 Page store · 005 Real files · 006 Page tree · 007 Editor with autosave · 008 Create, rename, delete · 009 Trash · 010 Move to… · 011 Device state · 012 Quick switcher · 013 Search · 014 Back / forward · 015 Markdown styling · 016 Lists · 017 Checkboxes · 018 Formatting shortcuts · 019 Folding · 020 Toggle blocks 1 · 021 Toggle blocks 2 · 022 Links · 023 Paste formatted text · 024 Find and replace · 025 Android toolbar · 026 Settings and shortcuts · 027 Notes folder and long paths · 028 Instant capture · 029 Welcome screen and GitHub setup · 030 Sync state and change detection · 031 GitHub client and sync run · 032 Three-way automatic merge · 033 Conflict screen · 034 Sync triggers, status, sync log · 035 Android sync on leave and reminder · 036 Second device · 037 Template repo and README · 038 Polish, performance check, release builds
 
 ## v1 complete (2026-12-06)
 All v1 tasks are merged. Release builds: Windows NSIS installer and signed Android APK (see PR #38).
+
+## V2
+The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers continue at 039; each feature may take more than one task.
+
+| # | Feature | Tasks | Status |
+|---|---|---|---|
+| 1 | Duplicate page + copy page out as formatted text | – | Next |
+| 2 | `[[Page links]]`, kept correct on rename and move | – | |
+| 3 | Page history (read-only, from GitHub commits) | – | |
+| 4 | Images and attachments (images first; size limit) | – | |
+| 5 | Notion importer (after images) | – | |
+| 6 | Web version + public demo (prototype task first) | – | |
+| 7 | Google sign-in + Google Drive (prototype task first) | – | |
 
 ## Later (small polish, from the PR #38 review)
 - `PageStore.readMany`: skip missing pages in the batch path too (now they become empty text).
