@@ -7,6 +7,7 @@ interface RowMenuProps {
   onKeyboardShortcuts?: () => void;
   onNewSubPage: () => void;
   onRename: () => void;
+  onDuplicate: () => void;
   onMoveTo: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -19,6 +20,7 @@ export function RowMenu({
   onKeyboardShortcuts,
   onNewSubPage,
   onRename,
+  onDuplicate,
   onMoveTo,
   onDelete,
   onClose,
@@ -118,6 +120,14 @@ export function RowMenu({
             type="button"
             className="sheet-item"
             role="menuitem"
+            onClick={onDuplicate}
+          >
+            Duplicate
+          </button>
+          <button
+            type="button"
+            className="sheet-item"
+            role="menuitem"
             onClick={onMoveTo}
           >
             Move to…
@@ -166,6 +176,14 @@ export function RowMenu({
         onClick={onRename}
       >
         Rename
+      </button>
+      <button
+        type="button"
+        className="row-menu-item"
+        role="menuitem"
+        onClick={onDuplicate}
+      >
+        Duplicate
       </button>
       <button
         type="button"
