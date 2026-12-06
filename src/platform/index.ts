@@ -103,6 +103,63 @@ export async function copyText(text: string): Promise<void> {
   }
 }
 
+/** Copies both HTML (`text/html`) and readable plain text (`text/plain`) to the system clipboard. */
+export async function copyFormatted(html: string, text: string): Promise<void> {
+  if (html === "" && text === "") {
+    await copyText("");
+    return;
+  }
+
+  // 1. Native Tauri clipboard manager (works on Windows and Android even after async reads)
+  try {
+    await invoke("write_clipboard_html", { html, altText: text });
+    return;
+  } catch {
+    // Fall through to browser clipboard APIs
+  }
+
+  // 2. Async Clipboard API
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.clipboard?.write &&
+    typeof ClipboardItem !== "undefined"
+  ) {
+    try {
+      const item = new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([text], { type: "text/plain" }),
+      });
+      await navigator.clipboard.write([item]);
+      return;
+    } catch {
+      // Fall through to execCommand copy event
+    }
+  }
+
+  // 3. Fallback: document copy listener + execCommand("copy")
+  if (typeof document !== "undefined") {
+    let copied = false;
+    const onCopy = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+      e.clipboardData.setData("text/html", html);
+      e.clipboardData.setData("text/plain", text);
+      e.preventDefault();
+      copied = true;
+    };
+    document.addEventListener("copy", onCopy, true);
+    try {
+      const ok = document.execCommand("copy");
+      if (ok && copied) {
+        return;
+      }
+    } finally {
+      document.removeEventListener("copy", onCopy, true);
+    }
+  }
+
+  throw new Error("Couldn't copy to the clipboard.");
+}
+
 /** Reads plain text from the system clipboard via the native layer, or null if unavailable. */
 export async function readClipboardText(): Promise<string | null> {
   try {

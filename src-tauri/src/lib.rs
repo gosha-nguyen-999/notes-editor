@@ -851,6 +851,17 @@ async fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
     app.clipboard().read_text().map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn write_clipboard_html(
+    app: AppHandle,
+    html: String,
+    alt_text: String,
+) -> Result<(), String> {
+    app.clipboard()
+        .write_html(html, Some(alt_text))
+        .map_err(|e| e.to_string())
+}
+
 fn validate_account_key(account_key: &str) -> Result<&str, String> {
     let trimmed = account_key.trim();
     if trimmed.is_empty()
@@ -1293,6 +1304,7 @@ pub fn run() {
             fs_remove,
             open_external,
             read_clipboard_text,
+            write_clipboard_html,
             token_save,
             token_load,
             token_clear,
