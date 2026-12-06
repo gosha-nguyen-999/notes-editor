@@ -14,7 +14,7 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 | # | Feature | Tasks | Status |
 |---|---|---|---|
 | 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page · 040 Copy as formatted text | Done |
-| 2 | `[[Page links]]`, kept correct on rename and move | – | Next |
+| 2 | `[[Page links]]`, kept correct on rename and move | 041 `[[Page links]]` core & duplicate options | 041 To do |
 | 3 | Page history (read-only, from GitHub commits) | – | |
 | 4 | Images and attachments (images first; size limit) | – | |
 | 5 | Notion importer (after images) | – | |
