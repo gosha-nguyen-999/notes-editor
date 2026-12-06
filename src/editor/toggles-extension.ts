@@ -393,13 +393,23 @@ function buildToggleDecorations(
     decos.push(emptyReplace.range(r.from, r.to));
   }
 
-  // Style visible body lines inside open toggles with nesting depth guide
+  // Style visible body lines inside open toggles with nesting depth guide,
+  // skipping trailing blank lines immediately before </details> so no empty guide stub appears.
   const bodyDepthByLine = new Map<number, number>();
   for (let i = 0; i < toggles.length; i++) {
     if (hiddenByAncestor[i] || !openFlags[i]) continue;
     const t = toggles[i];
     const bodyDepth = t.depth + 1;
-    for (let ln = t.summaryLine + 1; ln < t.closeLine; ln++) {
+    let lastBodyLine = t.closeLine - 1;
+    while (
+      lastBodyLine > t.summaryLine &&
+      !hiddenLines.has(lastBodyLine) &&
+      !summaryStartLines.has(lastBodyLine) &&
+      doc.line(lastBodyLine).text.trim() === ""
+    ) {
+      lastBodyLine--;
+    }
+    for (let ln = t.summaryLine + 1; ln <= lastBodyLine; ln++) {
       if (hiddenLines.has(ln) || summaryStartLines.has(ln)) continue;
       bodyDepthByLine.set(ln, bodyDepth);
     }

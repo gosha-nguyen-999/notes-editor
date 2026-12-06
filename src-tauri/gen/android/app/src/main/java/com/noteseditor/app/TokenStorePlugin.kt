@@ -2,6 +2,7 @@ package com.noteseditor.app
 
 import android.app.Activity
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -12,6 +13,8 @@ import app.tauri.plugin.Plugin
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -94,11 +97,31 @@ class TokenStorePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private fun isUnrecoverableTokenError(ex: Throwable): Boolean {
+        var cur: Throwable? = ex
+        while (cur != null) {
+            if (
+                cur is AEADBadTagException ||
+                cur is KeyPermanentlyInvalidatedException ||
+                cur is UnrecoverableKeyException
+            ) {
+                return true
+            }
+            cur = cur.cause
+        }
+        return false
+    }
+
     @Command
     fun load(invoke: Invoke) {
+        val args = try {
+            invoke.parseArgs(TokenKeyArgs::class.java)
+        } catch (_: Exception) {
+            invoke.reject("Invalid token request.")
+            return
+        }
+        val target = tokenFile(args.accountKey)
         try {
-            val args = invoke.parseArgs(TokenKeyArgs::class.java)
-            val target = tokenFile(args.accountKey)
             val result = JSObject()
             if (!target.isFile) {
                 result.put("token", org.json.JSONObject.NULL)
@@ -130,16 +153,20 @@ class TokenStorePlugin(private val activity: Activity) : Plugin(activity) {
             val plaintext = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
             result.put("token", plaintext)
             invoke.resolve(result)
-        } catch (_: Exception) {
-            // Key invalid or ciphertext corrupted after backup restore: treat as missing.
-            try {
-                val args = invoke.parseArgs(TokenKeyArgs::class.java)
-                tokenFile(args.accountKey).delete()
-            } catch (_: Exception) {
+        } catch (ex: Exception) {
+            if (isUnrecoverableTokenError(ex)) {
+                // Key invalidated or ciphertext corrupted (e.g. after backup restore): delete and treat as missing.
+                try {
+                    target.delete()
+                } catch (_: Exception) {
+                }
+                val result = JSObject()
+                result.put("token", org.json.JSONObject.NULL)
+                invoke.resolve(result)
+            } else {
+                // One-off Keystore failure: keep the saved token file and report the error.
+                invoke.reject("Couldn't read saved token.")
             }
-            val result = JSObject()
-            result.put("token", org.json.JSONObject.NULL)
-            invoke.resolve(result)
         }
     }
 
