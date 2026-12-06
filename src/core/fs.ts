@@ -19,4 +19,8 @@ export interface FileSystem {
   rename(from: string, to: string): Promise<void>;
   /** Removes a file or an empty folder. Throws if the folder is not empty or nothing is there. */
   remove(path: string): Promise<void>;
+  /** Optional batch listing of "" and all non-hidden subfolders in one call. */
+  listAll?(): Promise<Record<string, DirEntry[]>>;
+  /** Optional batch UTF-8 read of many relative paths in one call. Missing files are omitted. */
+  readManyText?(paths: string[]): Promise<Record<string, string>>;
 }

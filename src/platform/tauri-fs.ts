@@ -33,4 +33,17 @@ export class TauriFileSystem implements FileSystem {
   remove(path: string): Promise<void> {
     return invoke<void>("fs_remove", { root: this.root, path });
   }
+
+  listAll(): Promise<Record<string, DirEntry[]>> {
+    return invoke<Record<string, DirEntry[]>>("fs_list_all", {
+      root: this.root,
+    });
+  }
+
+  readManyText(paths: string[]): Promise<Record<string, string>> {
+    return invoke<Record<string, string>>("fs_read_many_text", {
+      root: this.root,
+      paths,
+    });
+  }
 }

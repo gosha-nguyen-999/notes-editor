@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
@@ -89,6 +90,78 @@ impl NotesFs {
     pub fn read_text(&self, path: &str) -> Result<String, String> {
         let full = self.resolve(path, false)?;
         fs::read_to_string(&full).map_err(|e| format!("Failed to read \"{path}\": {e}"))
+    }
+
+    /// Recursively lists `""` and all non-hidden subfolders in a single call.
+    pub fn list_all(&self) -> Result<HashMap<String, Vec<DirEntry>>, String> {
+        let mut out = HashMap::new();
+        let mut stack = vec![String::new()];
+        while let Some(dir) = stack.pop() {
+            let entries = self.list(&dir)?;
+            for entry in &entries {
+                if entry.kind == EntryKind::Dir && !entry.name.starts_with('.') {
+                    let child = if dir.is_empty() {
+                        entry.name.clone()
+                    } else {
+                        format!("{dir}/{}", entry.name)
+                    };
+                    stack.push(child);
+                }
+            }
+            out.insert(dir, entries);
+        }
+        Ok(out)
+    }
+
+    /// Reads many UTF-8 text files in one call. Missing files are omitted; invalid paths fail.
+    pub fn read_many_text(&self, paths: &[String]) -> Result<HashMap<String, String>, String> {
+        let mut resolved = Vec::with_capacity(paths.len());
+        for path in paths {
+            resolved.push((path.as_str(), self.resolve(path, false)?));
+        }
+
+        if resolved.len() < 32 {
+            let mut out = HashMap::with_capacity(resolved.len());
+            for (path, full) in resolved {
+                if let Ok(text) = fs::read_to_string(&full) {
+                    out.insert(path.to_string(), text);
+                }
+            }
+            return Ok(out);
+        }
+
+        let workers = std::thread::available_parallelism()
+            .map(|n| n.get().clamp(2, 6))
+            .unwrap_or(4);
+        let chunk_size = resolved.len().div_ceil(workers);
+        let partial: Vec<Vec<(String, String)>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = resolved
+                .chunks(chunk_size)
+                .map(|chunk| {
+                    scope.spawn(move || {
+                        let mut local = Vec::with_capacity(chunk.len());
+                        for (path, full) in chunk {
+                            if let Ok(text) = fs::read_to_string(full) {
+                                local.push(((*path).to_string(), text));
+                            }
+                        }
+                        local
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .filter_map(|h| h.join().ok())
+                .collect()
+        });
+
+        let mut out = HashMap::with_capacity(resolved.len());
+        for batch in partial {
+            for (k, v) in batch {
+                out.insert(k, v);
+            }
+        }
+        Ok(out)
     }
 
     pub fn write_text(&self, path: &str, text: &str) -> Result<(), String> {
@@ -319,6 +392,39 @@ mod tests {
         assert!(nfs.rename("work.md", "Work.md").is_err());
         assert_eq!(nfs.read_text("work.md").unwrap(), "lower");
         assert_eq!(nfs.read_text("Work.md").unwrap(), "upper");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn list_all_and_read_many_text_batch_safely() {
+        let root = fresh_dir("batch");
+        let nfs = NotesFs::new(root.clone());
+
+        nfs.write_text("Top.md", "top body").unwrap();
+        nfs.write_text("Top/Child.md", "child body").unwrap();
+        nfs.write_text(".hidden/Secret.md", "hidden").unwrap();
+
+        let tree = nfs.list_all().unwrap();
+        assert!(tree.contains_key(""));
+        assert!(tree.contains_key("Top"));
+        assert!(!tree.contains_key(".hidden"));
+
+        let texts = nfs
+            .read_many_text(&[
+                "Top.md".to_string(),
+                "Top/Child.md".to_string(),
+                "Missing.md".to_string(),
+            ])
+            .unwrap();
+        assert_eq!(texts.get("Top.md").map(String::as_str), Some("top body"));
+        assert_eq!(
+            texts.get("Top/Child.md").map(String::as_str),
+            Some("child body")
+        );
+        assert!(!texts.contains_key("Missing.md"));
+
+        assert!(nfs.read_many_text(&["../escape.md".to_string()]).is_err());
 
         let _ = fs::remove_dir_all(&root);
     }

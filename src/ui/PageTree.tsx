@@ -66,6 +66,8 @@ interface PageTreeProps {
   onResetSyncData: () => void;
   onSignOut: () => void;
   onOpenNotesFolder?: () => void;
+  onFillSampleNotes?: () => void;
+  canFillSampleNotes?: boolean;
   conflictPaths?: ReadonlySet<string>;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
@@ -113,6 +115,8 @@ export function PageTree({
   onResetSyncData,
   onSignOut,
   onOpenNotesFolder,
+  onFillSampleNotes,
+  canFillSampleNotes = false,
   conflictPaths,
   syncStatus,
   lastSyncedAt,
@@ -434,6 +438,28 @@ export function PageTree({
                 }}
               >
                 Notes folder…
+              </button>
+            </>
+          )}
+          {import.meta.env.DEV && onFillSampleNotes && (
+            <>
+              <div className="app-menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                disabled={!canFillSampleNotes}
+                title={
+                  canFillSampleNotes
+                    ? "Fill this empty folder with 450 sample pages"
+                    : "Only available on an empty notes folder"
+                }
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onFillSampleNotes();
+                }}
+              >
+                Fill with sample notes
               </button>
             </>
           )}

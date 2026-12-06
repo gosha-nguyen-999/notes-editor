@@ -1112,25 +1112,33 @@ export default function App() {
             ? editorRef.current?.getText()
             : null;
 
-        const loaded: PageText[] = [];
-        await Promise.all(
-          paths.map(async (path, idx) => {
-            try {
-              const text =
-                path === liveOpenPath &&
-                liveOpenText !== null &&
-                liveOpenText !== undefined
-                  ? liveOpenText
-                  : await store.read(path);
-              loaded[idx] = { path, text };
-            } catch {
-              // Skip unreadable or vanished pages
-            }
-          }),
+        const toRead = paths.filter(
+          (path) =>
+            !(
+              path === liveOpenPath &&
+              liveOpenText !== null &&
+              liveOpenText !== undefined
+            ),
         );
+        const diskTexts = await store.readMany(toRead);
+
+        const corpus: PageText[] = [];
+        for (const path of paths) {
+          if (
+            path === liveOpenPath &&
+            liveOpenText !== null &&
+            liveOpenText !== undefined
+          ) {
+            corpus.push({ path, text: liveOpenText });
+          } else {
+            const text = diskTexts.get(path);
+            if (text !== undefined) {
+              corpus.push({ path, text });
+            }
+          }
+        }
 
         if (searchLoadSeqRef.current !== seq || !searchOpenRef.current) return;
-        const corpus = loaded.filter(Boolean);
         searchCorpusRef.current = corpus;
         setSearchLoading(false);
         setSearchResults(
@@ -1664,7 +1672,24 @@ export default function App() {
         if (!flushed) return;
 
         const key = accountKey(curAccount.owner, curAccount.repo);
-        const token = await loadToken(key);
+        let token: string | null;
+        try {
+          token = await loadToken(key);
+        } catch (err: unknown) {
+          const msg = errorText(
+            err,
+            "Couldn't read the saved GitHub token. Please try syncing again.",
+          );
+          setLastError({ message: msg, needsToken: false });
+          await recordSyncResult(
+            { ok: false, error: "other", message: msg },
+            new Date(),
+          );
+          if (isManual) {
+            showNoticeToast(msg);
+          }
+          return;
+        }
         if (!token) {
           const msg = "No GitHub token saved. Update it to sync.";
           if (schedulerRef.current) {
@@ -3880,8 +3905,13 @@ export default function App() {
       let nextTree: TreeNode[] = [];
       let treeLoaded = false;
       try {
-        await store.fixMissingPages();
         nextTree = await store.listTree();
+        const hasMissing = (nodes: TreeNode[]): boolean =>
+          nodes.some((n) => !n.hasFile || hasMissing(n.children));
+        if (hasMissing(nextTree)) {
+          await store.fixMissingPages();
+          nextTree = await store.listTree();
+        }
         if (cancelled) return;
         treeLoaded = true;
         setTree(nextTree);
@@ -4176,6 +4206,30 @@ export default function App() {
     },
     [tree, expanded, selectedPath],
   );
+
+  const handleFillSampleNotes = useCallback(async () => {
+    if (!import.meta.env.DEV) return;
+    if (notesRootRef.current === null) return;
+    const fs = fsRef.current!;
+    const existing = await listSiblingNames(fs, "");
+    if (existing.length > 0) {
+      showNoticeToast("Fill with sample notes only works on an empty folder.");
+      return;
+    }
+    try {
+      const { generateSampleNotes } = await import("../core/sample-notes");
+      const files = generateSampleNotes();
+      for (const [rel, text] of Object.entries(files)) {
+        await fs.writeText(rel, text);
+      }
+      const nextTree = await storeRef.current!.listTree();
+      setTree(nextTree);
+      setTreeError(null);
+      showNoticeToast(`Created ${Object.keys(files).length} sample pages.`);
+    } catch (err: unknown) {
+      showNoticeToast(errorText(err, "Couldn't create sample notes."));
+    }
+  }, [showNoticeToast]);
 
   const handleOpenRowMenu = useCallback(
     (path: string, anchor: { x: number; y: number } | null) => {
@@ -4486,6 +4540,10 @@ export default function App() {
                 }
               : undefined
           }
+          onFillSampleNotes={
+            import.meta.env.DEV ? () => void handleFillSampleNotes() : undefined
+          }
+          canFillSampleNotes={import.meta.env.DEV && tree.length === 0}
           conflictPaths={conflictPaths}
           syncStatus={currentSyncStatus}
           lastSyncedAt={lastSyncedAt}

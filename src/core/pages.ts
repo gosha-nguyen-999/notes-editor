@@ -99,7 +99,37 @@ export class PageStore {
   }
 
   async listTree(): Promise<TreeNode[]> {
+    if (this.fs.listAll) {
+      const all = await this.fs.listAll();
+      return this.buildNodesFromMap("", all);
+    }
     return this.buildNodes("");
+  }
+
+  async readMany(paths: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    if (paths.length === 0) return out;
+
+    if (this.fs.readManyText) {
+      const mdPaths = paths.map(mdPath);
+      const texts = await this.fs.readManyText(mdPaths);
+      for (let i = 0; i < paths.length; i++) {
+        const text = texts[mdPaths[i]];
+        out.set(paths[i], text ?? "");
+      }
+      return out;
+    }
+
+    await Promise.all(
+      paths.map(async (path) => {
+        try {
+          out.set(path, await this.read(path));
+        } catch {
+          // Skip unreadable or vanished pages
+        }
+      }),
+    );
+    return out;
   }
 
   async read(path: string): Promise<string> {
@@ -245,8 +275,11 @@ export class PageStore {
     return created;
   }
 
-  private async buildNodes(dir: string): Promise<TreeNode[]> {
-    const entries = await this.fs.list(dir);
+  private buildNodesFromMap(
+    dir: string,
+    all: Record<string, { name: string; kind: "file" | "dir" }[]>,
+  ): TreeNode[] {
+    const entries = all[dir] ?? [];
     const mdNames = new Set<string>();
     const dirNames = new Set<string>();
 
@@ -268,7 +301,7 @@ export class PageStore {
       const pagePath = joinPath(dir, name);
       const hasFile = mdNames.has(name);
       const children = dirNames.has(name)
-        ? await this.buildNodes(pagePath)
+        ? this.buildNodesFromMap(pagePath, all)
         : [];
 
       if (!hasFile && children.length === 0) {
@@ -283,6 +316,49 @@ export class PageStore {
       });
     }
 
+    nodes.sort((a, b) => compareNatural(a.name, b.name));
+    return nodes;
+  }
+
+  private async buildNodes(dir: string): Promise<TreeNode[]> {
+    const entries = await this.fs.list(dir);
+    const mdNames = new Set<string>();
+    const dirNames = new Set<string>();
+
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      if (entry.kind === "file") {
+        if (entry.name.endsWith(".md")) {
+          mdNames.add(entry.name.slice(0, -3));
+        }
+      } else {
+        dirNames.add(entry.name);
+      }
+    }
+
+    const candidateNames = [...new Set<string>([...mdNames, ...dirNames])];
+    const resolved = await Promise.all(
+      candidateNames.map(async (name): Promise<TreeNode | null> => {
+        const pagePath = joinPath(dir, name);
+        const hasFile = mdNames.has(name);
+        const children = dirNames.has(name)
+          ? await this.buildNodes(pagePath)
+          : [];
+
+        if (!hasFile && children.length === 0) {
+          return null;
+        }
+
+        return {
+          name,
+          path: pagePath,
+          hasFile,
+          children,
+        };
+      }),
+    );
+
+    const nodes = resolved.filter((n): n is TreeNode => n !== null);
     nodes.sort((a, b) => compareNatural(a.name, b.name));
     return nodes;
   }
