@@ -13,7 +13,7 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 
 | # | Feature | Tasks | Status |
 |---|---|---|---|
-| 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page | To do |
+| 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page (Done) · 040 Copy as formatted text | 040 To do |
 | 2 | `[[Page links]]`, kept correct on rename and move | – | |
 | 3 | Page history (read-only, from GitHub commits) | – | |
 | 4 | Images and attachments (images first; size limit) | – | |
@@ -25,4 +25,5 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 - `PageStore.readMany`: skip missing pages in the batch path too (now they become empty text).
 - `read_many_text`: report an error if a worker thread panics instead of dropping its files.
 - Phone welcome screen: add space between the subtitle and the first option card.
+- `handleDuplicate` (`src/ui/App.tsx`): refresh `listTree()` if `duplicate` fails with `"not-found"` so any stale row disappears.
 
