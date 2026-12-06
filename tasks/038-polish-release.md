@@ -1,6 +1,6 @@
 # Task 038: Polish, performance check, and the v1 release builds
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -75,8 +75,8 @@ Fix each item. For each one, give a before/after pair of screenshots, or one scr
 - Code signing for Windows, the Play Store, auto-update, GitHub Actions builds, the web version (all V2 or later).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots, the performance table and the build paths in the pull request.
-- [ ] No keystore or password in the repo (`git log -p` checked).
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots, the performance table and the build paths in the pull request.
+- [x] No keystore or password in the repo (`git log -p` checked).
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
