@@ -66,27 +66,50 @@ function foldedRangeStartingOnLine(
   return found;
 }
 
+const ATX_HEADING_RE = /^(#{1,6})[ \t]+\S/;
+
+function headingLevelOf(lineText: string): 0 | 1 | 2 | 3 {
+  const m = ATX_HEADING_RE.exec(lineText);
+  if (!m) return 0;
+  const hashes = m[1].length;
+  if (hashes === 1) return 1;
+  if (hashes === 2) return 2;
+  return 3;
+}
+
 class FoldArrowMarker extends GutterMarker {
   readonly lineNumber: number;
   readonly folded: boolean;
+  readonly headingLevel: 0 | 1 | 2 | 3;
 
-  constructor(lineNumber: number, folded: boolean) {
+  constructor(
+    lineNumber: number,
+    folded: boolean,
+    headingLevel: 0 | 1 | 2 | 3 = 0,
+  ) {
     super();
     this.lineNumber = lineNumber;
     this.folded = folded;
+    this.headingLevel = headingLevel;
   }
 
   eq(other: FoldArrowMarker): boolean {
     return (
-      this.lineNumber === other.lineNumber && this.folded === other.folded
+      this.lineNumber === other.lineNumber &&
+      this.folded === other.folded &&
+      this.headingLevel === other.headingLevel
     );
   }
 
   toDOM(): HTMLElement {
     const el = document.createElement("span");
-    el.className = this.folded
-      ? "cm-fold-arrow is-folded"
-      : "cm-fold-arrow";
+    const classes = ["cm-fold-arrow"];
+    if (this.folded) classes.push("is-folded");
+    if (this.headingLevel === 1) classes.push("is-h1");
+    else if (this.headingLevel === 2) classes.push("is-h2");
+    else if (this.headingLevel === 3) classes.push("is-h3");
+    if (this.lineNumber === 1) classes.push("is-first-line");
+    el.className = classes.join(" ");
     el.dataset.line = String(this.lineNumber);
     el.setAttribute("role", "button");
     el.setAttribute("aria-label", this.folded ? "Unfold section" : "Fold section");
@@ -230,12 +253,13 @@ export function foldingExtension(): Extension {
       const isFolded =
         foldedRangeStartingOnLine(view.state, docLine.from, docLine.to) !==
         null;
+      const level = headingLevelOf(docLine.text);
       if (isFolded) {
-        return new FoldArrowMarker(docLine.number, true);
+        return new FoldArrowMarker(docLine.number, true, level);
       }
       const range = foldRangeAt(docText(view.state.doc), docLine.number);
       if (range !== null) {
-        return new FoldArrowMarker(docLine.number, false);
+        return new FoldArrowMarker(docLine.number, false, level);
       }
       return null;
     },

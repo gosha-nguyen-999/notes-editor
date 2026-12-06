@@ -750,6 +750,23 @@ async fn fs_read_text(
 }
 
 #[tauri::command]
+async fn fs_list_all(
+    roots: State<'_, FsRoots>,
+    root: String,
+) -> Result<std::collections::HashMap<String, Vec<DirEntry>>, String> {
+    roots.with_root(&root, |nfs| nfs.list_all())
+}
+
+#[tauri::command]
+async fn fs_read_many_text(
+    roots: State<'_, FsRoots>,
+    root: String,
+    paths: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    roots.with_root(&root, |nfs| nfs.read_many_text(&paths))
+}
+
+#[tauri::command]
 async fn fs_write_text(
     roots: State<'_, FsRoots>,
     root: String,
@@ -1084,6 +1101,7 @@ async fn reminder_schedule(app: AppHandle, at_iso: String, text: String) -> Resu
             .builder()
             .id(SYNC_REMINDER_ID)
             .channel_id(SYNC_REMINDER_CHANNEL_ID)
+            .icon("ic_stat_notes")
             .title("Notes Editor")
             .body(&text)
             .large_body(&text)
@@ -1266,8 +1284,10 @@ pub fn run() {
             cancel_quit,
             request_quit,
             fs_list,
+            fs_list_all,
             fs_exists,
             fs_read_text,
+            fs_read_many_text,
             fs_write_text,
             fs_rename,
             fs_remove,
