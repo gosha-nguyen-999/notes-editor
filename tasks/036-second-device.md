@@ -1,6 +1,6 @@
 # Task 036: Second device: detection, device entries, merge / import / discard local notes
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
