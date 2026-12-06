@@ -2,6 +2,7 @@ import type { FileSystem } from "./fs";
 import {
   cleanPageName,
   compareNatural,
+  copyName,
   findClash,
   type NameError,
 } from "./names";
@@ -252,6 +253,60 @@ export class PageStore {
 
     const { parent } = splitPath(path);
     await this.tidyParentFolder(parent);
+  }
+
+  /** Copies the page and every page below it next to the original, under copyName. Returns the copy's path. */
+  async duplicate(path: string): Promise<string> {
+    if (path === "") {
+      throw new PageError("not-found", "Page path cannot be empty");
+    }
+
+    const rootHasFile = (await this.fs.exists(mdPath(path))) === "file";
+    const rootHasDir = (await this.fs.exists(path)) === "dir";
+    if (!rootHasFile && !rootHasDir) {
+      throw new PageError("not-found", `Page not found: ${path}`);
+    }
+
+    const childNodes = rootHasDir ? await this.buildNodes(path) : [];
+    if (!rootHasFile && childNodes.length === 0) {
+      throw new PageError("not-found", `Page not found: ${path}`);
+    }
+
+    const { parent, name } = splitPath(path);
+    const siblings = await this.listSiblingNames(parent);
+    const destRoot = joinPath(parent, copyName(name, siblings));
+
+    const plan: Array<{ src: string; dest: string; hasFile: boolean }> = [
+      { src: path, dest: destRoot, hasFile: rootHasFile },
+    ];
+    const collect = (nodes: TreeNode[]) => {
+      for (const node of nodes) {
+        const rel = node.path.slice(path.length + 1);
+        plan.push({
+          src: node.path,
+          dest: `${destRoot}/${rel}`,
+          hasFile: node.hasFile,
+        });
+        if (node.children.length > 0) {
+          collect(node.children);
+        }
+      }
+    };
+    collect(childNodes);
+
+    // Read every source file first before writing anything. Do not use readMany (it hides read errors).
+    const toWrite = await Promise.all(
+      plan.map(async (entry) => ({
+        dest: entry.dest,
+        text: entry.hasFile ? await this.fs.readText(mdPath(entry.src)) : "",
+      })),
+    );
+
+    for (const file of toWrite) {
+      await this.fs.writeText(mdPath(file.dest), file.text);
+    }
+
+    return destRoot;
   }
 
   /** Creates the missing X.md for folder-only pages. Returns the paths of the pages it created. */

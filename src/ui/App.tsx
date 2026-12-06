@@ -2840,6 +2840,45 @@ export default function App() {
     });
   }, []);
 
+  const duplicatingRef = useRef(false);
+
+  const handleDuplicate = useCallback(
+    async (path: string) => {
+      if (duplicatingRef.current) return;
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      duplicatingRef.current = true;
+      try {
+        const flushed = await flushBeforeAction();
+        if (!flushed) {
+          return;
+        }
+        const store = storeRef.current!;
+        const newPath = await store.duplicate(path);
+        const nextTree = await store.listTree();
+        setTree(nextTree);
+        setTreeError(null);
+        const { parent } = splitPath(newPath);
+        setExpanded((prev) => {
+          const next = expandTo(newPath, prev);
+          if (parent !== "") {
+            next.add(parent);
+          }
+          return next;
+        });
+        openPage(newPath);
+        warnIfLongPath(nextTree, newPath);
+        notifyStructuralChange();
+      } catch (err: unknown) {
+        setTreeError(pageErrorMessage(err));
+      } finally {
+        duplicatingRef.current = false;
+      }
+    },
+    [flushBeforeAction, notifyStructuralChange, openPage, warnIfLongPath],
+  );
+
   const startMove = useCallback((path: string) => {
     setMenuState(null);
     setNameEdit(null);
@@ -4720,6 +4759,7 @@ export default function App() {
           }
           onNewSubPage={() => startCreate(menuState.path)}
           onRename={() => startRename(menuState.path)}
+          onDuplicate={() => void handleDuplicate(menuState.path)}
           onMoveTo={() => startMove(menuState.path)}
           onDelete={() => startDelete(menuState.path)}
           onClose={() => setMenuState(null)}
