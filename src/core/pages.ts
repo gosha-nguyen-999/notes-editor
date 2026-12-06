@@ -6,6 +6,7 @@ import {
   findClash,
   type NameError,
 } from "./names";
+import { remapPageLinks } from "./page-links";
 
 /** A page path is the page titles from the top joined with "/", e.g. "Work/Week 2". The top level's path is "". */
 export interface TreeNode {
@@ -197,6 +198,7 @@ export class PageStore {
       await this.fs.rename(path, newPath);
     }
 
+    await this.rewriteLinksAcrossAllPages(path, newPath);
     return newPath;
   }
 
@@ -238,6 +240,7 @@ export class PageStore {
     }
 
     await this.tidyParentFolder(oldParent);
+    await this.rewriteLinksAcrossAllPages(path, newPath);
     return newPath;
   }
 
@@ -255,8 +258,11 @@ export class PageStore {
     await this.tidyParentFolder(parent);
   }
 
-  /** Copies the page and every page below it next to the original, under copyName. Returns the copy's path. */
-  async duplicate(path: string): Promise<string> {
+  /** Copies the page (and optionally every page below it) next to the original, under copyName. Returns the copy's path. */
+  async duplicate(
+    path: string,
+    options?: { includeSubPages?: boolean },
+  ): Promise<string> {
     if (path === "") {
       throw new PageError("not-found", "Page path cannot be empty");
     }
@@ -275,6 +281,13 @@ export class PageStore {
     const { parent, name } = splitPath(path);
     const siblings = await this.listSiblingNames(parent);
     const destRoot = joinPath(parent, copyName(name, siblings));
+    const includeSubPages = options?.includeSubPages ?? true;
+
+    if (!includeSubPages) {
+      const text = rootHasFile ? await this.fs.readText(mdPath(path)) : "";
+      await this.fs.writeText(mdPath(destRoot), text);
+      return destRoot;
+    }
 
     const plan: Array<{ src: string; dest: string; hasFile: boolean }> = [
       { src: path, dest: destRoot, hasFile: rootHasFile },
@@ -296,10 +309,13 @@ export class PageStore {
 
     // Read every source file first before writing anything. Do not use readMany (it hides read errors).
     const toWrite = await Promise.all(
-      plan.map(async (entry) => ({
-        dest: entry.dest,
-        text: entry.hasFile ? await this.fs.readText(mdPath(entry.src)) : "",
-      })),
+      plan.map(async (entry) => {
+        const raw = entry.hasFile ? await this.fs.readText(mdPath(entry.src)) : "";
+        return {
+          dest: entry.dest,
+          text: remapPageLinks(raw, path, destRoot),
+        };
+      }),
     );
 
     for (const file of toWrite) {
@@ -307,6 +323,49 @@ export class PageStore {
     }
 
     return destRoot;
+  }
+
+  private async rewriteLinksAcrossAllPages(
+    fromPath: string,
+    toPath: string,
+  ): Promise<void> {
+    const tree = await this.listTree();
+    const filePaths: string[] = [];
+    const collect = (nodes: TreeNode[]) => {
+      for (const node of nodes) {
+        if (node.hasFile) {
+          filePaths.push(node.path);
+        }
+        if (node.children.length > 0) {
+          collect(node.children);
+        }
+      }
+    };
+    collect(tree);
+    if (filePaths.length === 0) return;
+
+    if (this.fs.readManyText) {
+      const mdPaths = filePaths.map(mdPath);
+      const texts = await this.fs.readManyText(mdPaths);
+      for (const file of mdPaths) {
+        const text = texts[file];
+        if (text === undefined) continue;
+        const next = remapPageLinks(text, fromPath, toPath);
+        if (next !== text) {
+          await this.fs.writeText(file, next);
+        }
+      }
+      return;
+    }
+
+    for (const pagePath of filePaths) {
+      const file = mdPath(pagePath);
+      const text = await this.fs.readText(file);
+      const next = remapPageLinks(text, fromPath, toPath);
+      if (next !== text) {
+        await this.fs.writeText(file, next);
+      }
+    }
   }
 
   /** Creates the missing X.md for folder-only pages. Returns the paths of the pages it created. */
