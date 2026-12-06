@@ -13,7 +13,7 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 
 | # | Feature | Tasks | Status |
 |---|---|---|---|
-| 1 | Duplicate page + copy page out as formatted text | – | Next |
+| 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page | To do |
 | 2 | `[[Page links]]`, kept correct on rename and move | – | |
 | 3 | Page history (read-only, from GitHub commits) | – | |
 | 4 | Images and attachments (images first; size limit) | – | |
