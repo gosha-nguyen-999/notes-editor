@@ -91,6 +91,7 @@ import {
   searchPages,
   type SearchResult,
 } from "../core/search";
+import { markdownToFormatted } from "../editor/copy-formatted";
 import {
   filterVisibleMatches,
   findInText,
@@ -133,6 +134,7 @@ import {
   cancelSyncReminder,
   clearToken,
   confirmQuit,
+  copyFormatted,
   deviceFileSystem,
   getDeviceHostname,
   getLegacyNotesRoot,
@@ -2879,6 +2881,34 @@ export default function App() {
     [flushBeforeAction, notifyStructuralChange, openPage, warnIfLongPath],
   );
 
+  const handleCopyFormatted = useCallback(
+    async (path: string) => {
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      const flushed = await flushBeforeAction();
+      if (!flushed) {
+        return;
+      }
+      let markdown: string;
+      try {
+        markdown = await storeRef.current!.read(path);
+      } catch (err: unknown) {
+        setTreeError(pageErrorMessage(err));
+        return;
+      }
+      const { html, text } = markdownToFormatted(markdown);
+      try {
+        await copyFormatted(html, text);
+        showNoticeToast("Copied as formatted text.");
+      } catch (err: unknown) {
+        console.error("Failed to copy formatted text:", err);
+        showNoticeToast("Couldn't copy to the clipboard.");
+      }
+    },
+    [flushBeforeAction, showNoticeToast],
+  );
+
   const startMove = useCallback((path: string) => {
     setMenuState(null);
     setNameEdit(null);
@@ -4760,6 +4790,7 @@ export default function App() {
           onNewSubPage={() => startCreate(menuState.path)}
           onRename={() => startRename(menuState.path)}
           onDuplicate={() => void handleDuplicate(menuState.path)}
+          onCopyFormatted={() => void handleCopyFormatted(menuState.path)}
           onMoveTo={() => startMove(menuState.path)}
           onDelete={() => startDelete(menuState.path)}
           onClose={() => setMenuState(null)}
