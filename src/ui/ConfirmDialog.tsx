@@ -5,8 +5,10 @@ interface ConfirmDialogProps {
   body?: string | null;
   muted?: string | null;
   confirmLabel: string;
+  confirmTone?: "danger" | "primary";
   secondaryAction?: {
     label: string;
+    tone?: "primary" | "neutral";
     onAction: () => Promise<void>;
   };
   error: string | null;
@@ -20,6 +22,7 @@ export function ConfirmDialog({
   body,
   muted,
   confirmLabel,
+  confirmTone = "danger",
   secondaryAction,
   error,
   busy,
@@ -90,7 +93,11 @@ export function ConfirmDialog({
           {secondaryAction && (
             <button
               type="button"
-              className="dialog-btn dialog-btn-primary"
+              className={
+                secondaryAction.tone === "neutral"
+                  ? "dialog-btn"
+                  : "dialog-btn dialog-btn-primary"
+              }
               disabled={busy}
               onClick={() => void secondaryAction.onAction()}
             >
@@ -99,7 +106,11 @@ export function ConfirmDialog({
           )}
           <button
             type="button"
-            className="dialog-btn dialog-btn-danger"
+            className={
+              confirmTone === "primary"
+                ? "dialog-btn dialog-btn-primary"
+                : "dialog-btn dialog-btn-danger"
+            }
             disabled={busy}
             onClick={() => void onConfirm()}
           >

@@ -8,6 +8,7 @@ interface RowMenuProps {
   onNewSubPage: () => void;
   onRename: () => void;
   onDuplicate: () => void;
+  onCopyLink: () => void;
   onCopyFormatted: () => void;
   onMoveTo: () => void;
   onDelete: () => void;
@@ -22,6 +23,7 @@ export function RowMenu({
   onNewSubPage,
   onRename,
   onDuplicate,
+  onCopyLink,
   onCopyFormatted,
   onMoveTo,
   onDelete,
@@ -130,6 +132,14 @@ export function RowMenu({
             type="button"
             className="sheet-item"
             role="menuitem"
+            onClick={onCopyLink}
+          >
+            Copy link
+          </button>
+          <button
+            type="button"
+            className="sheet-item"
+            role="menuitem"
             onClick={onCopyFormatted}
           >
             Copy as formatted text
@@ -194,6 +204,14 @@ export function RowMenu({
         onClick={onDuplicate}
       >
         Duplicate
+      </button>
+      <button
+        type="button"
+        className="row-menu-item"
+        role="menuitem"
+        onClick={onCopyLink}
+      >
+        Copy link
       </button>
       <button
         type="button"
