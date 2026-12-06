@@ -1,6 +1,6 @@
 # Task 038: Polish, performance check, and the v1 release builds
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
