@@ -1,6 +1,6 @@
 # Task 040: Copy page out as formatted text
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -74,7 +74,7 @@ Sample tree from task 006 only.
 - Keyboard shortcut for Copy as formatted text.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/040/` and the paste check described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/040/` and the paste check described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
