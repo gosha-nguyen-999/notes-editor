@@ -100,6 +100,44 @@ export function findClash(
   return null;
 }
 
+function fitPrefixToBytes(base: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  if (utf8ByteLength(base) <= maxBytes) {
+    return base.replace(TRAILING_DOTS_AND_SPACES_RE, "");
+  }
+
+  let fitted = "";
+  let bytes = 0;
+  for (const { segment } of graphemeSegmenter.segment(base)) {
+    const segmentBytes = utf8ByteLength(segment);
+    if (bytes + segmentBytes > maxBytes) {
+      break;
+    }
+    fitted += segment;
+    bytes += segmentBytes;
+  }
+
+  return fitted.replace(TRAILING_DOTS_AND_SPACES_RE, "");
+}
+
+/** The name for a copy of `name` among `siblings`: "<name> copy", then "<name> copy 2", "<name> copy 3", …
+ *  (the first free one). Taken means findClash finds it (capitals and NFC ignored).
+ *  If the result would be over MAX_NAME_BYTES, `name` is trimmed at a whole grapheme and its trailing dots
+ *  and spaces removed, never the suffix. The result always passes cleanPageName unchanged. */
+export function copyName(name: string, siblings: string[]): string {
+  const normalized = name.normalize("NFC");
+
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? " copy" : ` copy ${n}`;
+    const maxBaseBytes = MAX_NAME_BYTES - utf8ByteLength(suffix);
+    const prefix = fitPrefixToBytes(normalized, maxBaseBytes);
+    const candidate = prefix.length > 0 ? `${prefix}${suffix}` : suffix.trimStart();
+    if (findClash(candidate, siblings) === null) {
+      return candidate;
+    }
+  }
+}
+
 /** Natural, case-insensitive order: "Week 2" before "Week 10". */
 export function compareNatural(a: string, b: string): number {
   const cmp = naturalCollator.compare(a, b);
