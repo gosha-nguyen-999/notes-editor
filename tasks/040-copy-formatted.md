@@ -1,6 +1,6 @@
 # Task 040: Copy page out as formatted text
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

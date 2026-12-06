@@ -13,8 +13,8 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 
 | # | Feature | Tasks | Status |
 |---|---|---|---|
-| 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page (Done) · 040 Copy as formatted text | 040 To do |
-| 2 | `[[Page links]]`, kept correct on rename and move | – | |
+| 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page · 040 Copy as formatted text | Done |
+| 2 | `[[Page links]]`, kept correct on rename and move | – | Next |
 | 3 | Page history (read-only, from GitHub commits) | – | |
 | 4 | Images and attachments (images first; size limit) | – | |
 | 5 | Notion importer (after images) | – | |
@@ -26,4 +26,5 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 - `read_many_text`: report an error if a worker thread panics instead of dropping its files.
 - Phone welcome screen: add space between the subtitle and the first option card.
 - `handleDuplicate` (`src/ui/App.tsx`): refresh `listTree()` if `duplicate` fails with `"not-found"` so any stale row disappears.
+- `renderList` (`src/editor/copy-formatted.ts`): indent continuation lines of a multi-line list item in plain-text output.
 
