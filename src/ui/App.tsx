@@ -48,6 +48,7 @@ import { GitHubRemote } from "../core/github-remote";
 import { displayRoot, longPaths } from "../core/long-paths";
 import { mergeText } from "../core/merge";
 import { NavHistory } from "../core/nav-history";
+import { formatPageLink } from "../core/page-links";
 import {
   countSubPages,
   dropInside,
@@ -135,6 +136,7 @@ import {
   clearToken,
   confirmQuit,
   copyFormatted,
+  copyText,
   deviceFileSystem,
   getDeviceHostname,
   getLegacyNotesRoot,
@@ -393,6 +395,12 @@ export default function App() {
   const [movePath, setMovePath] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveBusy, setMoveBusy] = useState(false);
+  const [duplicateDialog, setDuplicateDialog] = useState<{
+    path: string;
+    subCount: number;
+  } | null>(null);
+  const [duplicateBusy, setDuplicateBusy] = useState(false);
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchViewingPage, setSearchViewingPage] = useState(false);
@@ -2844,20 +2852,46 @@ export default function App() {
 
   const duplicatingRef = useRef(false);
 
-  const handleDuplicate = useCallback(
-    async (path: string) => {
+  const refreshOpenPageFromDisk = useCallback(async (targetPath: string | null) => {
+    if (targetPath === null || trashOpenRef.current) return;
+    const seq = ++readSeqRef.current;
+    try {
+      const diskText = await storeRef.current!.read(targetPath);
+      if (readSeqRef.current !== seq) return;
+      const currentEditorText = editorRef.current?.getText();
+      if (currentEditorText !== null && currentEditorText !== undefined) {
+        if (diskText !== currentEditorText) {
+          editorRef.current?.replaceExternalText(diskText);
+          setPageContent(diskText);
+        }
+      } else {
+        setPageContent(diskText);
+        setLoadVersion((v) => v + 1);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  const runDuplicate = useCallback(
+    async (path: string, includeSubPages: boolean, fromDialog: boolean) => {
       if (duplicatingRef.current) return;
-      setMenuState(null);
-      setNameEdit(null);
-      setNameError(null);
       duplicatingRef.current = true;
+      if (fromDialog) {
+        setDuplicateBusy(true);
+        setDuplicateError(null);
+      }
       try {
         const flushed = await flushBeforeAction();
         if (!flushed) {
+          if (fromDialog) {
+            setDuplicateDialog(null);
+            setDuplicateError(null);
+          }
           return;
         }
         const store = storeRef.current!;
-        const newPath = await store.duplicate(path);
+        const newPath = await store.duplicate(path, { includeSubPages });
         const nextTree = await store.listTree();
         setTree(nextTree);
         setTreeError(null);
@@ -2869,16 +2903,58 @@ export default function App() {
           }
           return next;
         });
+        setDuplicateDialog(null);
+        setDuplicateError(null);
         openPage(newPath);
         warnIfLongPath(nextTree, newPath);
         notifyStructuralChange();
       } catch (err: unknown) {
-        setTreeError(pageErrorMessage(err));
+        const msg = pageErrorMessage(err);
+        if (fromDialog) {
+          setDuplicateError(msg);
+        } else {
+          setTreeError(msg);
+        }
       } finally {
         duplicatingRef.current = false;
+        if (fromDialog) {
+          setDuplicateBusy(false);
+        }
       }
     },
     [flushBeforeAction, notifyStructuralChange, openPage, warnIfLongPath],
+  );
+
+  const startDuplicate = useCallback(
+    (path: string) => {
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      const subCount = countSubPages(treeRef.current, path);
+      if (subCount > 0) {
+        setDuplicateError(null);
+        setDuplicateDialog({ path, subCount });
+      } else {
+        void runDuplicate(path, true, false);
+      }
+    },
+    [runDuplicate],
+  );
+
+  const handleCopyLink = useCallback(
+    async (path: string) => {
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      try {
+        await copyText(formatPageLink(path));
+        showNoticeToast("Copied link.");
+      } catch (err: unknown) {
+        console.error("Failed to copy link:", err);
+        showNoticeToast("Couldn't copy to the clipboard.");
+      }
+    },
+    [showNoticeToast],
   );
 
   const handleCopyFormatted = useCallback(
@@ -2943,9 +3019,11 @@ export default function App() {
         setSelectedPath((prev) =>
           prev === null ? null : remapPath(prev, moving, newPath),
         );
-        setOpenPath((prev) =>
-          prev === null ? null : remapPath(prev, moving, newPath),
-        );
+        const nextOpenPath =
+          openPathRef.current === null
+            ? null
+            : remapPath(openPathRef.current, moving, newPath);
+        setOpenPath(nextOpenPath);
         navHistoryRef.current.remap(moving, newPath);
         syncNavFlags();
         updateDeviceState((s) => remapInside(s, moving, newPath));
@@ -2953,6 +3031,7 @@ export default function App() {
         updatePeekState((s) => remapFolds(s, moving, newPath));
         setMovePath(null);
         setMoveError(null);
+        await refreshOpenPageFromDisk(nextOpenPath);
         warnIfLongPath(nextTree, newPath);
         notifyStructuralChange();
       } catch (err: unknown) {
@@ -2965,6 +3044,7 @@ export default function App() {
       captureCurrentPlace,
       flushBeforeAction,
       notifyStructuralChange,
+      refreshOpenPageFromDisk,
       syncNavFlags,
       updateDeviceState,
       updateFoldState,
@@ -3030,6 +3110,7 @@ export default function App() {
     [
       flushBeforeAction,
       notifyStructuralChange,
+      refreshOpenPageFromDisk,
       syncNavFlags,
       updateDeviceState,
       updateFoldState,
@@ -3143,9 +3224,11 @@ export default function App() {
           setSelectedPath((prev) =>
             prev === null ? null : remapPath(prev, edit.path, newPath),
           );
-          setOpenPath((prev) =>
-            prev === null ? null : remapPath(prev, edit.path, newPath),
-          );
+          const nextOpenPath =
+            openPathRef.current === null
+              ? null
+              : remapPath(openPathRef.current, edit.path, newPath);
+          setOpenPath(nextOpenPath);
           navHistoryRef.current.remap(edit.path, newPath);
           syncNavFlags();
           updateDeviceState((s) => remapInside(s, edit.path, newPath));
@@ -3153,6 +3236,7 @@ export default function App() {
           updatePeekState((s) => remapFolds(s, edit.path, newPath));
           setNameEdit(null);
           setNameError(null);
+          await refreshOpenPageFromDisk(nextOpenPath);
           warnIfLongPath(nextTree, newPath);
           notifyStructuralChange();
         }
@@ -4789,11 +4873,40 @@ export default function App() {
           }
           onNewSubPage={() => startCreate(menuState.path)}
           onRename={() => startRename(menuState.path)}
-          onDuplicate={() => void handleDuplicate(menuState.path)}
+          onDuplicate={() => startDuplicate(menuState.path)}
+          onCopyLink={() => void handleCopyLink(menuState.path)}
           onCopyFormatted={() => void handleCopyFormatted(menuState.path)}
           onMoveTo={() => startMove(menuState.path)}
           onDelete={() => startDelete(menuState.path)}
           onClose={() => setMenuState(null)}
+        />
+      )}
+      {duplicateDialog !== null && (
+        <ConfirmDialog
+          title={`Duplicate "${pageTitleFromPath(duplicateDialog.path)}"?`}
+          body={
+            duplicateDialog.subCount === 1
+              ? "Include its 1 sub-page?"
+              : `Include its ${duplicateDialog.subCount} sub-pages?`
+          }
+          confirmLabel={
+            duplicateDialog.subCount === 1
+              ? "With 1 sub-page"
+              : `With ${duplicateDialog.subCount} sub-pages`
+          }
+          confirmTone="primary"
+          secondaryAction={{
+            label: "This page only",
+            tone: "neutral",
+            onAction: () => runDuplicate(duplicateDialog.path, false, true),
+          }}
+          error={duplicateError}
+          busy={duplicateBusy}
+          onConfirm={() => runDuplicate(duplicateDialog.path, true, true)}
+          onCancel={() => {
+            setDuplicateDialog(null);
+            setDuplicateError(null);
+          }}
         />
       )}
       {movePath !== null && (
