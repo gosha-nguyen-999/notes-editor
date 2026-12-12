@@ -13,7 +13,8 @@ A light personal notes editor: plain markdown files with nested pages, synced to
 - **Guiding principle:** lightweight first. Add nothing the task doesn't ask for: no extra features, screens, settings or dependencies.
 
 ## Rules for both roles
-- **Quota cap (50% weekly limit):** stop all activities immediately (and cancel any scheduled/background watchers) if the weekly usage limit reaches 50%, and re-confirm with the user before doing anything further. Never leave unattended polling crons running while waiting on the user.
+- **Quota cap (50% weekly limit):** stop all activities immediately (and cancel any scheduled/background watchers) if the weekly usage limit reaches 50%, and re-confirm with the user before doing anything further.
+- **No agent-polling crons:** never use an agent cron or recurring `schedule` timer to poll. Any recurring watcher or cron must be a **non-agent script** (e.g., a PowerShell script or OS scheduled task) that checks cheaply outside the LLM and only triggers an action/agent when something actually changes.
 - **Only the user merges** pull requests. No agent merges, even with another agent's approval.
 - **The interface never calls Tauri directly.** All native calls (files, token, paths) go through the storage and platform layer in `src/platform/`.
 - **Notes are private.** Never use a real notes repo or a real token in code, tests, screenshots or logs. Use the test fixtures. Never log a token.
