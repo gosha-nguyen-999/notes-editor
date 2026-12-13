@@ -118,7 +118,9 @@ export class PageStore {
       const texts = await this.fs.readManyText(mdPaths);
       for (let i = 0; i < paths.length; i++) {
         const text = texts[mdPaths[i]];
-        out.set(paths[i], text ?? "");
+        if (text !== undefined) {
+          out.set(paths[i], text);
+        }
       }
       return out;
     }

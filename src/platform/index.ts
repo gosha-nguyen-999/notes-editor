@@ -92,6 +92,13 @@ export async function openAttachment(repoPath: string): Promise<void> {
 
 /** Copies plain text to the system clipboard. */
 export async function copyText(text: string): Promise<void> {
+  // 1. Native Tauri clipboard manager (works reliably without WebView focus/user activation)
+  try {
+    await invoke("write_clipboard_text", { text });
+    return;
+  } catch {
+    // Fall through to browser clipboard APIs
+  }
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

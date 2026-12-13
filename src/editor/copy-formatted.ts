@@ -593,6 +593,20 @@ function renderList(
     const ownText = inlinePartsText.join("\n");
     const indent = "  ".repeat(depth);
 
+    const formatListItemPlain = (prefix: string, body: string): string => {
+      if (!body) return prefix;
+      const lines = body.split("\n");
+      if (lines.length === 1) return `${prefix} ${lines[0]}`;
+      const contIndent = " ".repeat(prefix.length + 1);
+      return [
+        `${prefix} ${lines[0]}`,
+        ...lines.slice(1).map((line) => {
+          const stripped = line.replace(/^[ \t]+/, "");
+          return stripped.length > 0 ? `${contIndent}${stripped}` : "";
+        }),
+      ].join("\n");
+    };
+
     let liBodyHtml: string;
     let firstPlainLine: string;
 
@@ -605,11 +619,11 @@ function renderList(
         liBodyHtml = box;
       }
       const prefix = `${indent}- [${isChecked ? "x" : " "}]`;
-      firstPlainLine = ownText ? `${prefix} ${ownText}` : prefix;
+      firstPlainLine = formatListItemPlain(prefix, ownText);
     } else {
       liBodyHtml = ownHtml;
       const prefix = ordered ? `${indent}${startNum + i}.` : `${indent}-`;
-      firstPlainLine = ownText ? `${prefix} ${ownText}` : prefix;
+      firstPlainLine = formatListItemPlain(prefix, ownText);
     }
 
     htmlItems.push(`<li>${liBodyHtml}${nestedHtml.join("")}</li>`);
