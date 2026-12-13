@@ -1,6 +1,6 @@
 # Task 048: Notion importer core (zip extraction, HTML & Markdown conversion, assets & links)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -139,6 +139,6 @@ None (pure core logic and zip/HTML/Markdown importer; UI comes in task 049).
 - Notion API live sync (export zip only).
 
 ## Done when
-- [ ] `fflate` installed (`package.json` + `package-lock.json`); no other new dependencies.
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `fflate` installed (`package.json` + `package-lock.json`); no other new dependencies.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
