@@ -1,6 +1,6 @@
 # Task 042: `[[Page links]]` in the editor and formatted copy
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
