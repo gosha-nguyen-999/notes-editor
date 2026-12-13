@@ -1,6 +1,6 @@
 # Task 048: Notion importer core (zip extraction, HTML & Markdown conversion, assets & links)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
