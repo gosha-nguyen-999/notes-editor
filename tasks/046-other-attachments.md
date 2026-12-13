@@ -1,6 +1,6 @@
 # Task 046: Other attachments (non-image files)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

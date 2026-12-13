@@ -16,7 +16,7 @@ Features 1–4 from `docs/DECISIONS.md` section 2, ending with the V2 (`0.2.0`) 
 | 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page · 040 Copy as formatted text | Done |
 | 2 | `[[Page links]]`, kept correct on rename and move | 041 `[[Page links]]` core & duplicate options · 042 `[[Page links]]` editor & formatted copy | Done |
 | 3 | Page history (read-only, from GitHub commits) | 043 Page history | Done |
-| 4 | Images and attachments (images first; size limit) | 044 Binary files, page asset storage & binary GitHub sync · 045 Images in the editor · 046 Other attachments | 044–045 Done · 046 To do |
+| 4 | Images and attachments (images first; size limit) | 044 Binary files, page asset storage & binary GitHub sync · 045 Images in the editor · 046 Other attachments | Done |
 | – | V2 polish & release builds (`0.2.0`) | 047 V2 polish & release builds | 047 To do |
 
 ## V3 (not planned yet)
