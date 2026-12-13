@@ -315,6 +315,30 @@ export function insertImageMarkdown(
   };
 }
 
+/** Inserts one or more markdown image embeds as a block on their own line(s) and places the cursor
+ *  on the line immediately below the last embed (reusing an existing trailing newline if present).
+ *  Returns `s` unchanged when `embeds` is empty. */
+export function insertImageBlock(
+  s: TextState,
+  embeds: readonly string[],
+): TextState {
+  if (embeds.length === 0) return s;
+
+  const before = s.doc.slice(0, s.from);
+  const after = s.doc.slice(s.to);
+  const needLeading = before.length > 0 && !before.endsWith("\n");
+  const hasFollowingNl = after.startsWith("\n");
+  const body = embeds.join("\n");
+  const inserted = `${needLeading ? "\n" : ""}${body}${hasFollowingNl ? "" : "\n"}`;
+  const cursor = before.length + (needLeading ? 1 : 0) + body.length + 1;
+
+  return {
+    doc: before + inserted + after,
+    from: cursor,
+    to: cursor,
+  };
+}
+
 /** User-facing message for an error while adding an image. */
 export function formatAttachmentError(err: unknown): string {
   if (err instanceof AttachmentError) {

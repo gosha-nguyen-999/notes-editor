@@ -1,4 +1,5 @@
 import {
+  type EditorState,
   type Extension,
   Prec,
   type Range,
@@ -89,47 +90,55 @@ export function registerPageLinkUiHandlers(
   }
 }
 
-const pageLinkMarkDeco = Decoration.mark({ class: "md-page-link" });
-const missingPageLinkMarkDeco = Decoration.mark({
-  class: "md-page-link md-page-link-missing",
-});
-const symbolMarkDeco = Decoration.mark({ class: "md-symbol" });
+export interface PageLinkReplacementSpec {
+  from: number;
+  to: number;
+  label: string;
+  title: string;
+  missing: boolean;
+}
+
+export function pageLinkReplacementSpecs(
+  state: EditorState,
+): PageLinkReplacementSpec[] {
+  const links = state.field(pageLinksField);
+  const tree = state.field(pageLinksTreeField);
+  return links.map((link) => ({
+    from: link.from,
+    to: link.to,
+    label: link.displayText,
+    title: link.target,
+    missing: resolvePageTarget(tree, link.target) === null,
+  }));
+}
 
 class PageLinkWidget extends WidgetType {
-  readonly linkFrom: number;
-  readonly linkTo: number;
-  readonly target: string;
-  readonly displayText: string;
-  readonly missing: boolean;
+  readonly spec: PageLinkReplacementSpec;
 
-  constructor(link: PageLink, missing: boolean) {
+  constructor(spec: PageLinkReplacementSpec) {
     super();
-    this.linkFrom = link.from;
-    this.linkTo = link.to;
-    this.target = link.target;
-    this.displayText = link.displayText;
-    this.missing = missing;
+    this.spec = spec;
   }
 
   eq(other: PageLinkWidget): boolean {
     return (
-      this.linkFrom === other.linkFrom &&
-      this.linkTo === other.linkTo &&
-      this.target === other.target &&
-      this.displayText === other.displayText &&
-      this.missing === other.missing
+      this.spec.from === other.spec.from &&
+      this.spec.to === other.spec.to &&
+      this.spec.title === other.spec.title &&
+      this.spec.label === other.spec.label &&
+      this.spec.missing === other.spec.missing
     );
   }
 
   toDOM(): HTMLElement {
     const span = document.createElement("span");
-    span.className = this.missing
+    span.className = this.spec.missing
       ? "md-page-link md-page-link-widget md-page-link-missing"
       : "md-page-link md-page-link-widget";
-    span.dataset.pageLinkFrom = String(this.linkFrom);
-    span.dataset.pageLinkTo = String(this.linkTo);
-    span.title = this.target;
-    span.textContent = this.displayText;
+    span.dataset.pageLinkFrom = String(this.spec.from);
+    span.dataset.pageLinkTo = String(this.spec.to);
+    span.title = this.spec.title;
+    span.textContent = this.spec.label;
     return span;
   }
 
@@ -142,52 +151,19 @@ function buildPageLinkDecorations(view: EditorView): DecorationSet {
   const ranges = view.visibleRanges;
   if (ranges.length === 0) return Decoration.none;
 
-  const links = view.state.field(pageLinksField);
-  if (links.length === 0) return Decoration.none;
+  const specs = pageLinkReplacementSpecs(view.state);
+  if (specs.length === 0) return Decoration.none;
 
-  const tree = view.state.field(pageLinksTreeField);
-  const sel = view.state.selection.main;
   const decos: Range<Decoration>[] = [];
-
-  for (const link of links) {
-    const visible = ranges.some((r) => link.to >= r.from && link.from <= r.to);
+  for (const spec of specs) {
+    const visible = ranges.some((r) => spec.to >= r.from && spec.from <= r.to);
     if (!visible) continue;
 
-    const missing = resolvePageTarget(tree, link.target) === null;
-    const cursorOutside = sel.to < link.from || sel.from > link.to;
-
-    if (cursorOutside) {
-      decos.push(
-        Decoration.replace({
-          widget: new PageLinkWidget(link, missing),
-        }).range(link.from, link.to),
-      );
-    } else {
-      const openEnd = link.from + 2;
-      const closeStart = link.to - 2;
-      if (openEnd <= closeStart) {
-        decos.push(symbolMarkDeco.range(link.from, openEnd));
-
-        const mark = missing ? missingPageLinkMarkDeco : pageLinkMarkDeco;
-        if (link.label !== null) {
-          const inner = view.state.doc.sliceString(openEnd, closeStart);
-          const pipeOffset = inner.indexOf("|");
-          if (pipeOffset !== -1) {
-            const pipeEnd = openEnd + pipeOffset + 1;
-            decos.push(symbolMarkDeco.range(openEnd, pipeEnd));
-            if (pipeEnd < closeStart) {
-              decos.push(mark.range(pipeEnd, closeStart));
-            }
-          } else if (openEnd < closeStart) {
-            decos.push(mark.range(openEnd, closeStart));
-          }
-        } else if (openEnd < closeStart) {
-          decos.push(mark.range(openEnd, closeStart));
-        }
-
-        decos.push(symbolMarkDeco.range(closeStart, link.to));
-      }
-    }
+    decos.push(
+      Decoration.replace({
+        widget: new PageLinkWidget(spec),
+      }).range(spec.from, spec.to),
+    );
   }
 
   return Decoration.set(decos, true);
@@ -325,12 +301,7 @@ export function pageLinksExtension(initialTree: TreeNode[] = []): Extension {
         const treeChanged =
           update.state.field(pageLinksTreeField) !==
           update.startState.field(pageLinksTreeField);
-        if (
-          update.docChanged ||
-          update.viewportChanged ||
-          update.selectionSet ||
-          treeChanged
-        ) {
+        if (update.docChanged || update.viewportChanged || treeChanged) {
           this.decorations = buildPageLinkDecorations(update.view);
         }
 
@@ -375,6 +346,10 @@ export function pageLinksExtension(initialTree: TreeNode[] = []): Extension {
     },
     {
       decorations: (v) => v.decorations,
+      provide: (plugin) =>
+        EditorView.atomicRanges.of(
+          (view) => view.plugin(plugin)?.decorations ?? Decoration.none,
+        ),
     },
   );
 
@@ -437,7 +412,13 @@ export function pageLinksExtension(initialTree: TreeNode[] = []): Extension {
         const dx = Math.abs(event.clientX - downX);
         const dy = Math.abs(event.clientY - downY);
         if (dx > 5 || dy > 5) return false;
-        if (!view.state.selection.main.empty) return false;
+        const el = event.target instanceof HTMLElement ? event.target : null;
+        if (
+          !el?.closest(".md-page-link-widget") &&
+          !view.state.selection.main.empty
+        ) {
+          return false;
+        }
 
         handlers.onOpenPopup({
           link: hit.link,

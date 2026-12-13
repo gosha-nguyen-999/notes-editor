@@ -228,6 +228,32 @@ class InlineImageWidget extends WidgetType {
   }
 }
 
+export interface ImageReplacementSpec {
+  from: number;
+  to: number;
+  repoPath: string;
+  alt: string;
+}
+
+export function imageReplacementSpecs(
+  docText: string,
+  pagePath: string,
+): ImageReplacementSpec[] {
+  if (!pagePath) return [];
+  const images = findMarkdownImages(docText, pagePath);
+  const specs: ImageReplacementSpec[] = [];
+  for (const img of images) {
+    if (img.repoPath === null) continue;
+    specs.push({
+      from: img.from,
+      to: img.to,
+      repoPath: img.repoPath,
+      alt: img.alt,
+    });
+  }
+  return specs;
+}
+
 export const setImagesPagePath = StateEffect.define<string>();
 
 interface ImagesFieldState {
@@ -237,46 +263,31 @@ interface ImagesFieldState {
 
 function buildImageDecorations(
   docText: string,
-  docLineAt: (lineNum: number) => { from: number; to: number },
-  activeLineFrom: number,
-  activeLineTo: number,
   pagePath: string,
   cache: ImagePreviewCache,
   onOpenLightbox: (req: ImageLightboxRequest) => void,
 ): DecorationSet {
-  if (!pagePath) return Decoration.none;
-  const images = findMarkdownImages(docText, pagePath);
-  if (images.length === 0) return Decoration.none;
+  const specs = imageReplacementSpecs(docText, pagePath);
+  if (specs.length === 0) return Decoration.none;
 
   const ranges: Range<Decoration>[] = [];
-  for (const img of images) {
-    if (img.repoPath === null) continue;
-    const line = docLineAt(img.lineNumber);
-    const cursorOnLine =
-      activeLineTo >= line.from && activeLineFrom <= line.to;
-    if (!cursorOnLine) {
-      ranges.push(
-        Decoration.mark({ class: "cm-md-image-dim" }).range(img.from, img.to),
-      );
-    }
+  for (const spec of specs) {
     ranges.push(
-      Decoration.widget({
+      Decoration.replace({
         widget: new InlineImageWidget(
-          img.repoPath,
-          img.alt,
+          spec.repoPath,
+          spec.alt,
           cache,
           onOpenLightbox,
         ),
-        block: true,
-        side: 1,
-      }).range(line.to),
+      }).range(spec.from, spec.to),
     );
   }
 
   return Decoration.set(ranges, true);
 }
 
-/** CodeMirror 6 extension that renders inline local page-asset image previews below their markdown lines. */
+/** CodeMirror 6 extension that replaces local page-asset markdown images with inline rendered previews. */
 export function imagesExtension(
   initialPagePath: string,
   cache: ImagePreviewCache,
@@ -284,14 +295,10 @@ export function imagesExtension(
 ): Extension {
   const field = StateField.define<ImagesFieldState>({
     create(state) {
-      const sel = state.selection.main;
       return {
         pagePath: initialPagePath,
         decos: buildImageDecorations(
           state.doc.toString(),
-          (n) => state.doc.line(n),
-          sel.from,
-          sel.to,
           initialPagePath,
           cache,
           onOpenLightbox,
@@ -307,24 +314,23 @@ export function imagesExtension(
           pathChanged = true;
         }
       }
-      if (!tr.docChanged && !tr.selection && !pathChanged) {
+      if (!tr.docChanged && !pathChanged) {
         return value;
       }
-      const sel = tr.state.selection.main;
       return {
         pagePath,
         decos: buildImageDecorations(
           tr.state.doc.toString(),
-          (n) => tr.state.doc.line(n),
-          sel.from,
-          sel.to,
           pagePath,
           cache,
           onOpenLightbox,
         ),
       };
     },
-    provide: (f) => EditorView.decorations.from(f, (v) => v.decos),
+    provide: (f) => [
+      EditorView.decorations.from(f, (v) => v.decos),
+      EditorView.atomicRanges.of((view) => view.state.field(f).decos),
+    ],
   });
 
   return [field];

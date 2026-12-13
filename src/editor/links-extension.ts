@@ -16,7 +16,6 @@ import { isolateHistory } from "@codemirror/commands";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { currentTextState, minimalChange } from "./list-keymap";
 import {
-  MAX_URL_SHOWN,
   applyLink,
   findLinks,
   linkAt,
@@ -56,38 +55,53 @@ export function registerLinkUiHandlers(
   }
 }
 
-const linkMarkDeco = Decoration.mark({ class: "md-link" });
-const symbolMarkDeco = Decoration.mark({ class: "md-symbol" });
+export interface LinkReplacementSpec {
+  from: number;
+  to: number;
+  label: string;
+  title: string;
+  kind: LinkInfo["kind"];
+}
 
-class ShortUrlWidget extends WidgetType {
-  readonly linkFrom: number;
-  readonly linkTo: number;
-  readonly url: string;
-  readonly shortened: string;
+export function linkReplacementSpecs(state: EditorState): LinkReplacementSpec[] {
+  const links = findLinks(state);
+  return links.map((link) => ({
+    from: link.from,
+    to: link.to,
+    label:
+      link.kind === "link"
+        ? link.text || shortenUrl(link.url)
+        : shortenUrl(link.url),
+    title: link.href,
+    kind: link.kind,
+  }));
+}
 
-  constructor(link: LinkInfo) {
+class LinkWidget extends WidgetType {
+  readonly spec: LinkReplacementSpec;
+
+  constructor(spec: LinkReplacementSpec) {
     super();
-    this.linkFrom = link.from;
-    this.linkTo = link.to;
-    this.url = link.url;
-    this.shortened = shortenUrl(link.url);
+    this.spec = spec;
   }
 
-  eq(other: ShortUrlWidget): boolean {
+  eq(other: LinkWidget): boolean {
     return (
-      this.linkFrom === other.linkFrom &&
-      this.linkTo === other.linkTo &&
-      this.url === other.url
+      this.spec.from === other.spec.from &&
+      this.spec.to === other.spec.to &&
+      this.spec.label === other.spec.label &&
+      this.spec.title === other.spec.title &&
+      this.spec.kind === other.spec.kind
     );
   }
 
   toDOM(): HTMLElement {
     const span = document.createElement("span");
-    span.className = "md-link md-link-short";
-    span.dataset.linkFrom = String(this.linkFrom);
-    span.dataset.linkTo = String(this.linkTo);
-    span.title = this.url;
-    span.textContent = this.shortened;
+    span.className = "md-link md-link-widget";
+    span.dataset.linkFrom = String(this.spec.from);
+    span.dataset.linkTo = String(this.spec.to);
+    span.title = this.spec.title;
+    span.textContent = this.spec.label;
     return span;
   }
 
@@ -106,48 +120,19 @@ function buildLinkDecorations(view: EditorView): DecorationSet {
   }
   ensureSyntaxTree(view.state, maxTo, 50);
 
-  const links = findLinks(view.state);
-  if (links.length === 0) return Decoration.none;
+  const specs = linkReplacementSpecs(view.state);
+  if (specs.length === 0) return Decoration.none;
 
-  const sel = view.state.selection.main;
   const decos: Range<Decoration>[] = [];
-
-  for (const link of links) {
-    const visible = ranges.some((r) => link.to >= r.from && link.from <= r.to);
+  for (const spec of specs) {
+    const visible = ranges.some((r) => spec.to >= r.from && spec.from <= r.to);
     if (!visible) continue;
 
-    if (link.kind === "bare") {
-      const cursorInside = sel.to >= link.from && sel.from <= link.to;
-      if (link.url.length > MAX_URL_SHOWN && !cursorInside) {
-        decos.push(
-          Decoration.replace({
-            widget: new ShortUrlWidget(link),
-          }).range(link.from, link.to),
-        );
-      } else if (link.textFrom < link.textTo) {
-        decos.push(linkMarkDeco.range(link.textFrom, link.textTo));
-      }
-    } else if (link.kind === "link") {
-      if (link.from < link.textFrom) {
-        decos.push(symbolMarkDeco.range(link.from, link.textFrom));
-      }
-      if (link.textFrom < link.textTo) {
-        decos.push(linkMarkDeco.range(link.textFrom, link.textTo));
-      }
-      if (link.textTo < link.to) {
-        decos.push(symbolMarkDeco.range(link.textTo, link.to));
-      }
-    } else if (link.kind === "autolink") {
-      if (link.from < link.textFrom) {
-        decos.push(symbolMarkDeco.range(link.from, link.textFrom));
-      }
-      if (link.textFrom < link.textTo) {
-        decos.push(linkMarkDeco.range(link.textFrom, link.textTo));
-      }
-      if (link.textTo < link.to) {
-        decos.push(symbolMarkDeco.range(link.textTo, link.to));
-      }
-    }
+    decos.push(
+      Decoration.replace({
+        widget: new LinkWidget(spec),
+      }).range(spec.from, spec.to),
+    );
   }
 
   return Decoration.set(decos, true);
@@ -162,13 +147,13 @@ function linkFromTarget(
   const el = target instanceof HTMLElement ? target : null;
   if (!el) return null;
 
-  const shortEl = el.closest(".md-link-short") as HTMLElement | null;
-  if (shortEl) {
-    const fromNum = Number(shortEl.dataset.linkFrom);
+  const widgetEl = el.closest(".md-link-widget") as HTMLElement | null;
+  if (widgetEl) {
+    const fromNum = Number(widgetEl.dataset.linkFrom);
     const links = findLinks(view.state);
     const match = links.find((l) => l.from === fromNum) ?? null;
     if (match) {
-      return { link: match, rect: shortEl.getBoundingClientRect() };
+      return { link: match, rect: widgetEl.getBoundingClientRect() };
     }
     return null;
   }
@@ -272,7 +257,6 @@ export function linksExtension(): Extension {
         if (
           update.docChanged ||
           update.viewportChanged ||
-          update.selectionSet ||
           syntaxTree(update.state) !== syntaxTree(update.startState)
         ) {
           this.decorations = buildLinkDecorations(update.view);
@@ -281,6 +265,10 @@ export function linksExtension(): Extension {
     },
     {
       decorations: (v) => v.decorations,
+      provide: (plugin) =>
+        EditorView.atomicRanges.of(
+          (view) => view.plugin(plugin)?.decorations ?? Decoration.none,
+        ),
     },
   );
 
@@ -305,10 +293,9 @@ export function linksExtension(): Extension {
           return true;
         }
 
-        // Prevent clicking a shortened bare URL from moving the cursor inside and
-        // immediately expanding it before the popup opens.
+        // Prevent clicking a link widget from moving the cursor inside raw Markdown.
         const el = event.target instanceof HTMLElement ? event.target : null;
-        if (el?.closest(".md-link-short") && !event.altKey && !event.shiftKey) {
+        if (el?.closest(".md-link-widget") && !event.altKey && !event.shiftKey) {
           event.preventDefault();
           return true;
         }
@@ -337,7 +324,10 @@ export function linksExtension(): Extension {
         const dx = Math.abs(event.clientX - downX);
         const dy = Math.abs(event.clientY - downY);
         if (dx > 5 || dy > 5) return false;
-        if (!view.state.selection.main.empty) return false;
+        const el = event.target instanceof HTMLElement ? event.target : null;
+        if (!el?.closest(".md-link-widget") && !view.state.selection.main.empty) {
+          return false;
+        }
 
         handlers.onOpenPopup({
           link: hit.link,
