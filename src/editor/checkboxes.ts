@@ -23,6 +23,34 @@ export interface Checkbox {
   textTo: number;
 }
 
+export interface CheckboxWidgetRange {
+  from: number;
+  to: number;
+  boxFrom: number;
+  checked: boolean;
+}
+
+/** Replacement range for rendering a checkbox widget on a single line.
+ *  Bullet checkboxes replace `- [ ]` from the bullet marker so they render cleanly as `☐ task`;
+ *  numbered checkboxes replace only `[ ]` so `1. ☐ task` keeps its number. */
+export function checkboxWidgetRange(
+  lineFrom: number,
+  lineText: string,
+): CheckboxWidgetRange | null {
+  const item = parseListItem(lineText);
+  if (!item || item.checkbox === null) return null;
+
+  const boxFrom = lineFrom + item.indent + item.marker.length + 1;
+  const to = boxFrom + 3;
+  const from = item.number === null ? lineFrom + item.indent : boxFrom;
+  return {
+    from,
+    to,
+    boxFrom,
+    checked: item.checkbox !== "[ ]",
+  };
+}
+
 const doneMarkDeco = Decoration.mark({ class: "md-done" });
 
 function findCheckboxesInRanges(
@@ -191,11 +219,18 @@ class CheckboxWidget extends WidgetType {
 
     const toggle = () => {
       const pos = view.posAtDOM(input);
-      const slice = view.state.doc.sliceString(pos, pos + 3);
+      const line = view.state.doc.lineAt(pos);
+      const range = checkboxWidgetRange(line.from, line.text);
+      if (!range) return;
+      const slice = view.state.doc.sliceString(range.boxFrom, range.boxFrom + 3);
       if (slice !== "[ ]" && slice !== "[x]" && slice !== "[X]") return;
       const nextChar = slice === "[ ]" ? "x" : " ";
       view.dispatch({
-        changes: { from: pos + 1, to: pos + 2, insert: nextChar },
+        changes: {
+          from: range.boxFrom + 1,
+          to: range.boxFrom + 2,
+          insert: nextChar,
+        },
         userEvent: "input",
         annotations: isolateHistory.of("full"),
       });
@@ -268,10 +303,14 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
 
   const decos: Range<Decoration>[] = [];
   for (const cb of boxes) {
+    const lineObj = view.state.doc.lineAt(cb.from);
+    const widgetRange = checkboxWidgetRange(lineObj.from, lineObj.text);
+    const replaceFrom = widgetRange ? widgetRange.from : cb.from;
+    const replaceTo = widgetRange ? widgetRange.to : cb.to;
     decos.push(
       Decoration.replace({ widget: new CheckboxWidget(cb.checked) }).range(
-        cb.from,
-        cb.to,
+        replaceFrom,
+        replaceTo,
       ),
     );
     if (cb.checked && cb.textFrom < cb.textTo) {

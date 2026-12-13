@@ -1009,11 +1009,78 @@ function parseMdDestination(
   return null;
 }
 
+function convertNotionAsideBlocks(markdown: string): string {
+  const lines = markdown.split("\n");
+  const inFence = computeFencedLines(lines);
+  const out: string[] = [];
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (inFence[i]) {
+      out.push(line);
+      i++;
+      continue;
+    }
+
+    // Single-line <aside>...</aside>
+    const single = /^[ \t]*<aside(?:\s[^>]*)?>(.*?)<\/aside>[ \t]*$/i.exec(line);
+    if (single) {
+      const inner = single[1].trim();
+      out.push(inner ? `> ${inner}` : ">");
+      i++;
+      continue;
+    }
+
+    // Multi-line <aside> ... </aside>
+    const open = /^[ \t]*<aside(?:\s[^>]*)?>(.*)$/i.exec(line);
+    if (open) {
+      let closeIdx = -1;
+      let closeMatch: RegExpExecArray | null = null;
+      for (let j = i + 1; j < lines.length; j++) {
+        if (inFence[j]) continue;
+        const cm = /^(.*?)<\/aside>[ \t]*$/i.exec(lines[j]);
+        if (cm) {
+          closeIdx = j;
+          closeMatch = cm;
+          break;
+        }
+      }
+
+      if (closeIdx !== -1 && closeMatch) {
+        const quotedLines: string[] = [];
+        const firstRest = open[1].trim();
+        if (firstRest) quotedLines.push(firstRest);
+        for (let j = i + 1; j < closeIdx; j++) {
+          quotedLines.push(lines[j]);
+        }
+        const lastBefore = closeMatch[1].trim();
+        if (lastBefore) quotedLines.push(lastBefore);
+
+        if (quotedLines.length === 0) {
+          out.push(">");
+        } else {
+          for (const ql of quotedLines) {
+            out.push(ql.length > 0 ? `> ${ql}` : ">");
+          }
+        }
+        i = closeIdx + 1;
+        continue;
+      }
+    }
+
+    out.push(line);
+    i++;
+  }
+
+  return out.join("\n");
+}
+
 function convertNotionMarkdown(
   markdown: string,
   ctx: NotionConvertContext,
 ): string {
-  const text = markdown.replace(/\r\n?/g, "\n");
+  const text = convertNotionAsideBlocks(markdown.replace(/\r\n?/g, "\n"));
   const lines = text.split("\n");
   const inFence = computeFencedLines(lines);
   const replacements: Array<{ from: number; to: number; value: string }> = [];
@@ -1201,13 +1268,41 @@ function extractZipEntries(
       }
 
       const fullPath = prefix ? `${prefix}/${norm.path}` : norm.path;
-      if (
+      const isTopLevelZip =
+        !norm.path.includes("/") &&
         norm.path.toLowerCase().endsWith(".zip") &&
-        depth < MAX_NESTED_ZIP_DEPTH
-      ) {
-        const slash = fullPath.lastIndexOf("/");
-        const nestedPrefix = slash === -1 ? "" : fullPath.slice(0, slash);
-        unpack(data, nestedPrefix, depth + 1);
+        depth < MAX_NESTED_ZIP_DEPTH;
+
+      if (isTopLevelZip) {
+        let nestedMap: Record<string, Uint8Array> | null = null;
+        try {
+          nestedMap = unzipSync(data);
+        } catch {
+          nestedMap = null;
+        }
+
+        const hasExportContent =
+          nestedMap !== null &&
+          Object.keys(nestedMap).some((nestedRaw) => {
+            if (nestedRaw.endsWith("/") || nestedRaw.endsWith("\\")) return false;
+            const nestedNorm = normalizeZipPath(nestedRaw);
+            if (!nestedNorm.ok || isJunkZipPath(nestedNorm.path)) return false;
+            const lower = nestedNorm.path.toLowerCase();
+            return (
+              lower.endsWith(".html") ||
+              lower.endsWith(".htm") ||
+              lower.endsWith(".md") ||
+              lower.endsWith(".zip")
+            );
+          });
+
+        if (hasExportContent) {
+          const slash = fullPath.lastIndexOf("/");
+          const nestedPrefix = slash === -1 ? "" : fullPath.slice(0, slash);
+          unpack(data, nestedPrefix, depth + 1);
+        } else {
+          entries.set(fullPath, data);
+        }
       } else {
         entries.set(fullPath, data);
       }
