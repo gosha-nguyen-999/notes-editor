@@ -1,6 +1,6 @@
 # Task 051: Tab indentation & jump-free live preview (links, page links, images)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
