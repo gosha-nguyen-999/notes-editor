@@ -67,7 +67,7 @@ Notes for review:
 ### "Plan the next task"
 1. Write `tasks/NNN-*.md` in the same format as earlier tasks: Goal, Read first, the steps, Screenshots, Tests, Out of scope, Done when. Keep it small: one pull request.
 2. Write its tests (`tests/*.test.ts`, and `src-tauri/tests/` for Rust).
-3. Check that the tests fail on `main` and pass against a throwaway reference implementation in `C:\Claude\.claude\review\scratch\`. Delete the reference before committing.
+3. Check that the tests fail on `main`. For sync, merge, and file-storage tasks, also verify they pass against a throwaway reference implementation in `C:\Claude\.claude\review\scratch\` and delete the reference before committing; skip the throwaway reference for small/UI tasks.
 4. Before V2 features 5 (Google Drive) and 6 (web), plan a throwaway prototype task first, like stage 0.
 5. Add the task to `tasks/ROADMAP.md`, commit, push, then tell the user: "Task NNN is ready. Tell Gemini: Do task NNN."
 
