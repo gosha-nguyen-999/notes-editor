@@ -1,6 +1,6 @@
 # Task 049: Notion importer UI (App menu action, `.zip` picker, progress & summary dialog)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
