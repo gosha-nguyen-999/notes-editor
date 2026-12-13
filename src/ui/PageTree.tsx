@@ -66,6 +66,7 @@ interface PageTreeProps {
   onResetSyncData: () => void;
   onSignOut: () => void;
   onOpenNotesFolder?: () => void;
+  onImportFromNotion?: () => void;
   onFillSampleNotes?: () => void;
   canFillSampleNotes?: boolean;
   conflictPaths?: ReadonlySet<string>;
@@ -115,6 +116,7 @@ export function PageTree({
   onResetSyncData,
   onSignOut,
   onOpenNotesFolder,
+  onImportFromNotion,
   onFillSampleNotes,
   canFillSampleNotes = false,
   conflictPaths,
@@ -438,6 +440,22 @@ export function PageTree({
                 }}
               >
                 Notes folder…
+              </button>
+            </>
+          )}
+          {onImportFromNotion && (
+            <>
+              <div className="app-menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onImportFromNotion();
+                }}
+              >
+                Import from Notion…
               </button>
             </>
           )}
