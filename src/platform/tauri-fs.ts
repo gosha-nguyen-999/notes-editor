@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { DirEntry, EntryKind, FileSystem } from "../core/fs";
+import { encodeBase64Bytes } from "../core/github-remote";
 
 export type FsRootName = "notes" | "device";
 
@@ -44,6 +45,22 @@ export class TauriFileSystem implements FileSystem {
     return invoke<Record<string, string>>("fs_read_many_text", {
       root: this.root,
       paths,
+    });
+  }
+
+  async readBytes(path: string): Promise<Uint8Array> {
+    const buf = await invoke<ArrayBuffer>("fs_read_bytes", {
+      root: this.root,
+      path,
+    });
+    return new Uint8Array(buf);
+  }
+
+  writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+    return invoke<void>("fs_write_bytes", {
+      root: this.root,
+      path,
+      dataBase64: encodeBase64Bytes(bytes),
     });
   }
 }

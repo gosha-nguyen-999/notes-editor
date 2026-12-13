@@ -766,6 +766,89 @@ async fn fs_read_many_text(
     roots.with_root(&root, |nfs| nfs.read_many_text(&paths))
 }
 
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let mut clean: Vec<u8> = Vec::with_capacity(input.len());
+    for b in input.bytes() {
+        if matches!(b, b' ' | b'\n' | b'\r' | b'\t') {
+            continue;
+        }
+        clean.push(b);
+    }
+
+    if clean.is_empty() {
+        return Ok(Vec::new());
+    }
+    if clean.len() % 4 != 0 {
+        return Err("Invalid base64 payload length.".to_string());
+    }
+
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+
+    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
+    let last_chunk_idx = clean.len() / 4 - 1;
+
+    for (idx, chunk) in clean.chunks_exact(4).enumerate() {
+        let a = val(chunk[0]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+        let b = val(chunk[1]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+
+        if chunk[2] == b'=' {
+            if chunk[3] != b'=' || idx != last_chunk_idx {
+                return Err("Invalid base64 padding.".to_string());
+            }
+            out.push((a << 2) | (b >> 4));
+            break;
+        }
+
+        let c = val(chunk[2]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+
+        if chunk[3] == b'=' {
+            if idx != last_chunk_idx {
+                return Err("Invalid base64 padding.".to_string());
+            }
+            out.push((a << 2) | (b >> 4));
+            out.push((b << 4) | (c >> 2));
+            break;
+        }
+
+        let d = val(chunk[3]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+        out.push((a << 2) | (b >> 4));
+        out.push((b << 4) | (c >> 2));
+        out.push((c << 6) | d);
+    }
+
+    Ok(out)
+}
+
+#[tauri::command]
+async fn fs_read_bytes(
+    roots: State<'_, FsRoots>,
+    root: String,
+    path: String,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = roots.with_root(&root, |nfs| nfs.read_bytes(&path))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn fs_write_bytes(
+    roots: State<'_, FsRoots>,
+    root: String,
+    path: String,
+    data_base64: String,
+) -> Result<(), String> {
+    let bytes = decode_base64(&data_base64)?;
+    roots.with_root(&root, |nfs| nfs.write_bytes(&path, &bytes))
+}
+
 #[tauri::command]
 async fn fs_write_text(
     roots: State<'_, FsRoots>,
@@ -1300,6 +1383,8 @@ pub fn run() {
             fs_read_text,
             fs_read_many_text,
             fs_write_text,
+            fs_read_bytes,
+            fs_write_bytes,
             fs_rename,
             fs_remove,
             open_external,
@@ -1600,5 +1685,21 @@ mod tests {
         assert!(validate_external_href("ms-appinstaller:x").is_err());
         assert!(validate_external_href("shell:desktop").is_err());
         assert!(validate_external_href("not a url").is_err());
+    }
+
+    #[test]
+    fn base64_decoder_handles_valid_and_invalid_inputs() {
+        assert_eq!(decode_base64("").unwrap(), Vec::<u8>::new());
+        assert_eq!(decode_base64("Zg==").unwrap(), b"f");
+        assert_eq!(decode_base64("Zm8=").unwrap(), b"fo");
+        assert_eq!(decode_base64("Zm9v").unwrap(), b"foo");
+        assert_eq!(
+            decode_base64("iVBORw0K\nGgAA//4B").unwrap(),
+            vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x00, 0x00, 0xFF, 0xFE, 0x01]
+        );
+        assert!(decode_base64("abc").is_err());
+        assert!(decode_base64("ab=c").is_err());
+        assert!(decode_base64("Zg==Zm9v").is_err());
+        assert!(decode_base64("!!!!").is_err());
     }
 }
