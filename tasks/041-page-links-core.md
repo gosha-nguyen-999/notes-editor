@@ -1,6 +1,6 @@
 # Task 041: `[[Page links]]` core, rename/move updates, Copy link, and duplicate options
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
