@@ -1,8 +1,11 @@
 import type { DirEntry, EntryKind, FileSystem } from "./fs";
 
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder("utf-8");
+
 /** In-memory, case-sensitive FileSystem for tests. */
 export class MemoryFileSystem implements FileSystem {
-  private readonly files = new Map<string, string>();
+  private readonly files = new Map<string, string | Uint8Array>();
   private readonly dirs = new Set<string>([""]);
 
   /** Keys are file paths with their text. A key ending in "/" is an empty folder. */
@@ -26,8 +29,8 @@ export class MemoryFileSystem implements FileSystem {
   snapshot(): Record<string, string> {
     const result: Record<string, string> = {};
 
-    for (const [path, text] of this.files.entries()) {
-      result[path] = text;
+    for (const [path, value] of this.files.entries()) {
+      result[path] = typeof value === "string" ? value : textDecoder.decode(value);
     }
 
     for (const dir of this.dirs) {
@@ -74,11 +77,11 @@ export class MemoryFileSystem implements FileSystem {
   }
 
   async readText(path: string): Promise<string> {
-    const text = this.files.get(path);
-    if (text === undefined) {
+    const value = this.files.get(path);
+    if (value === undefined) {
       throw new Error(`File not found: ${path}`);
     }
-    return text;
+    return typeof value === "string" ? value : textDecoder.decode(value);
   }
 
   async writeText(path: string, text: string): Promise<void> {
@@ -87,6 +90,24 @@ export class MemoryFileSystem implements FileSystem {
     }
     this.ensureParents(path);
     this.files.set(path, text);
+  }
+
+  async readBytes(path: string): Promise<Uint8Array> {
+    const value = this.files.get(path);
+    if (value === undefined) {
+      throw new Error(`File not found: ${path}`);
+    }
+    return typeof value === "string"
+      ? textEncoder.encode(value)
+      : new Uint8Array(value);
+  }
+
+  async writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+    if (path === "" || this.dirs.has(path)) {
+      throw new Error(`Cannot write file over directory: ${path}`);
+    }
+    this.ensureParents(path);
+    this.files.set(path, new Uint8Array(bytes));
   }
 
   async rename(from: string, to: string): Promise<void> {
@@ -119,10 +140,10 @@ export class MemoryFileSystem implements FileSystem {
 
     const prefix = `${from}/`;
 
-    const filesToMove: Array<[string, string]> = [];
-    for (const [filePath, text] of this.files.entries()) {
+    const filesToMove: Array<[string, string | Uint8Array]> = [];
+    for (const [filePath, value] of this.files.entries()) {
       if (filePath.startsWith(prefix)) {
-        filesToMove.push([filePath, text]);
+        filesToMove.push([filePath, value]);
       }
     }
 
@@ -145,9 +166,9 @@ export class MemoryFileSystem implements FileSystem {
       const nextDir = dirPath === from ? to : `${to}/${dirPath.slice(prefix.length)}`;
       this.dirs.add(nextDir);
     }
-    for (const [filePath, text] of filesToMove) {
+    for (const [filePath, value] of filesToMove) {
       const nextFile = `${to}/${filePath.slice(prefix.length)}`;
-      this.files.set(nextFile, text);
+      this.files.set(nextFile, value);
     }
   }
 

@@ -92,6 +92,11 @@ impl NotesFs {
         fs::read_to_string(&full).map_err(|e| format!("Failed to read \"{path}\": {e}"))
     }
 
+    pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>, String> {
+        let full = self.resolve(path, false)?;
+        fs::read(&full).map_err(|e| format!("Failed to read \"{path}\": {e}"))
+    }
+
     /// Recursively lists `""` and all non-hidden subfolders in a single call.
     pub fn list_all(&self) -> Result<HashMap<String, Vec<DirEntry>>, String> {
         let mut out = HashMap::new();
@@ -165,6 +170,10 @@ impl NotesFs {
     }
 
     pub fn write_text(&self, path: &str, text: &str) -> Result<(), String> {
+        self.write_bytes(path, text.as_bytes())
+    }
+
+    pub fn write_bytes(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
         let full = self.resolve(path, false)?;
 
         if let Ok(meta) = fs::metadata(&full) {
@@ -185,7 +194,7 @@ impl NotesFs {
 
         let write_result = (|| -> std::io::Result<()> {
             let mut file = File::create(&tmp_path)?;
-            file.write_all(text.as_bytes())?;
+            file.write_all(bytes)?;
             file.sync_all()?;
             Ok(())
         })();

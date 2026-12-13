@@ -1,3 +1,4 @@
+import { rewritePageAssetLinks } from "./attachments";
 import type { FileSystem } from "./fs";
 import { cleanPageName, findClash } from "./names";
 import { countSubPages } from "./page-paths";
@@ -153,11 +154,19 @@ export class Trash {
     const itemDir = `${TRASH_DIR}/${id}`;
     const destPath = joinPath(targetParent, candidate);
 
-    if ((await this.fs.exists(`${itemDir}/${item.title}.md`)) === "file") {
+    const hasMd = (await this.fs.exists(`${itemDir}/${item.title}.md`)) === "file";
+    if (hasMd) {
       await this.fs.rename(`${itemDir}/${item.title}.md`, mdPath(destPath));
     }
     if ((await this.fs.exists(`${itemDir}/${item.title}`)) === "dir") {
       await this.fs.rename(`${itemDir}/${item.title}`, destPath);
+    }
+    if (hasMd && candidate !== item.title) {
+      const text = await this.fs.readText(mdPath(destPath));
+      const next = rewritePageAssetLinks(text, item.title, candidate);
+      if (next !== text) {
+        await this.fs.writeText(mdPath(destPath), next);
+      }
     }
 
     await removeRecursive(this.fs, itemDir);

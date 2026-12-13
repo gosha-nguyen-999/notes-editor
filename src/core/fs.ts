@@ -23,4 +23,8 @@ export interface FileSystem {
   listAll?(): Promise<Record<string, DirEntry[]>>;
   /** Optional batch UTF-8 read of many relative paths in one call. Missing files are omitted. */
   readManyText?(paths: string[]): Promise<Record<string, string>>;
+  /** Optional raw binary read. Throws if the file is missing. */
+  readBytes?(path: string): Promise<Uint8Array>;
+  /** Optional raw binary write. Creates or overwrites the file, creating parent folders as needed. */
+  writeBytes?(path: string, bytes: Uint8Array): Promise<void>;
 }
