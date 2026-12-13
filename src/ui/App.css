@@ -3741,3 +3741,234 @@ html.is-capture #root {
   font-size: var(--text-size-small);
   line-height: 1.45;
 }
+
+/* Slash command menu (task 050) */
+.slash-menu {
+  position: fixed;
+  z-index: 420;
+  width: min(296px, calc(100vw - 16px));
+  max-height: min(320px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 16%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.slash-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.slash-menu-row:hover {
+  background: var(--bg-hover);
+}
+
+.slash-menu-row.is-highlighted {
+  background: var(--bg-selected);
+}
+
+.slash-menu-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.slash-menu-label {
+  font-size: var(--text-size-small);
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slash-menu-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slash-menu-shortcut {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-sidebar);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.slash-menu-empty {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-size-small);
+  color: var(--text-muted);
+}
+
+/* Floating selection formatting bar (task 050) */
+.selection-menu {
+  position: fixed;
+  z-index: 410;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--text) 16%, transparent);
+  user-select: none;
+}
+
+.selection-menu-turn-into {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.selection-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.selection-menu-btn:hover:not(:disabled),
+.selection-menu-btn.is-open {
+  background: var(--bg-hover);
+}
+
+.selection-menu-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.selection-menu-turn-btn {
+  font-weight: 500;
+  padding: 0 8px;
+}
+
+.selection-menu-caret {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.selection-menu-bold {
+  font-weight: 700;
+}
+
+.selection-menu-italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+
+.selection-menu-strike {
+  text-decoration: line-through;
+}
+
+.selection-menu-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.selection-menu-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+.selection-menu-dropdown {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 415;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 16%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.selection-menu-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.selection-menu-dropdown-item:hover {
+  background: var(--bg-hover);
+}
+
+.selection-menu-dropdown-item.is-active {
+  background: var(--bg-selected);
+  font-weight: 600;
+}
+
+.selection-menu-dropdown-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-menu-dropdown-hint {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.selection-menu-dropdown-sep {
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--border);
+}

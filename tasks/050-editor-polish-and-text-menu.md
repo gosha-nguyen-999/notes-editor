@@ -1,6 +1,6 @@
 # Task 050: Editor polish (clean checkboxes, text menu & `/` slash menu) + Notion importer polish
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -169,9 +169,9 @@ Save in `tasks/screenshots/050/` (using synthetic test notes only):
 - Release builds (we'll build after merging & verifying).
 
 ## Done when
-- [ ] Bullet checkboxes render cleanly without leading `- `, and clicking checkboxes still toggles properly (`checkboxWidgetRange` tested).
-- [ ] `src/editor/text-menu.ts`, `src/ui/SelectionMenu.tsx`, and `src/ui/SlashMenu.tsx` implemented and wired in `Editor.tsx`.
-- [ ] `<aside>` callout conversion and attached `.zip` handling implemented in `src/core/notion-import.ts`.
-- [ ] Screenshots saved in `tasks/screenshots/050/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] Bullet checkboxes render cleanly without leading `- `, and clicking checkboxes still toggles properly (`checkboxWidgetRange` tested).
+- [x] `src/editor/text-menu.ts`, `src/ui/SelectionMenu.tsx`, and `src/ui/SlashMenu.tsx` implemented and wired in `Editor.tsx`.
+- [x] `<aside>` callout conversion and attached `.zip` handling implemented in `src/core/notion-import.ts`.
+- [x] Screenshots saved in `tasks/screenshots/050/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.

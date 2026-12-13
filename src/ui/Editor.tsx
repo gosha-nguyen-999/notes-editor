@@ -11,6 +11,7 @@ import {
   Compartment,
   EditorSelection,
   EditorState,
+  Prec,
   StateEffect,
   StateField,
 } from "@codemirror/state";
@@ -120,8 +121,22 @@ import {
   notesFileSystem,
   openAttachment,
   openExternal,
+  pickAttachmentFiles,
+  pickImageFiles,
   type PickedImageFile,
 } from "../platform/index";
+import {
+  applySlashCommand,
+  currentBlockType,
+  filterSlashCommands,
+  setBlockType,
+  slashMenuTrigger,
+  toggleInlineCode,
+  type BlockType,
+  type SlashCommand,
+  type SlashCommandId,
+  type SlashTrigger,
+} from "../editor/text-menu";
 import { EditorToolbar } from "./EditorToolbar";
 import { ImageLightbox } from "./ImageLightbox";
 import { LinkForm } from "./LinkForm";
@@ -129,6 +144,11 @@ import { LinkPopup } from "./LinkPopup";
 import { PageLinkForm } from "./PageLinkForm";
 import { PageLinkPicker } from "./PageLinkPicker";
 import { PageLinkPopup } from "./PageLinkPopup";
+import {
+  SelectionMenu,
+  type SelectionInlineAction,
+} from "./SelectionMenu";
+import { SlashMenu } from "./SlashMenu";
 import { ToggleMenu } from "./ToggleMenu";
 import { runWrapInToggle } from "../editor/toggles-extension";
 import type { PagePlace } from "../core/device-state";
@@ -343,7 +363,39 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     useState<PageLinkPickerRequest | null>(null);
   const [pickerHighlight, setPickerHighlight] = useState(0);
   const dismissedTriggerKeyRef = useRef<string | null>(null);
+  const [slashMenu, setSlashMenu] = useState<{
+    trigger: SlashTrigger;
+    anchor: { x: number; y: number };
+  } | null>(null);
+  const [slashHighlight, setSlashHighlight] = useState(0);
+  const dismissedSlashKeyRef = useRef<string | null>(null);
+  const [selectionMenu, setSelectionMenu] = useState<{
+    anchor: { centerX: number; top: number; bottom: number };
+    blockType: BlockType;
+    multiLine: boolean;
+  } | null>(null);
+  const [selectionDismissed, setSelectionDismissed] = useState(false);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
+
+  const slashItems = useMemo<SlashCommand[]>(() => {
+    if (!slashMenu) return [];
+    return filterSlashCommands(slashMenu.trigger.query);
+  }, [slashMenu]);
+
+  const slashStateRef = useRef<{
+    menu: { trigger: SlashTrigger; anchor: { x: number; y: number } } | null;
+    items: SlashCommand[];
+    highlight: number;
+  }>({ menu: null, items: [], highlight: 0 });
+  slashStateRef.current = {
+    menu: slashMenu,
+    items: slashItems,
+    highlight: slashHighlight,
+  };
+
+  useEffect(() => {
+    setSlashHighlight(0);
+  }, [slashMenu?.trigger.from, slashMenu?.trigger.query]);
 
   const pickerItems = useMemo<PagePickerItem[]>(() => {
     if (!pageLinkPicker) return [];
@@ -582,6 +634,136 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     }
   };
 
+  const refreshSlashMenuFromView = (view: EditorView) => {
+    const sel = view.state.selection.main;
+    if (!view.hasFocus || !sel.empty) {
+      setSlashMenu(null);
+      return;
+    }
+    const trigger = slashMenuTrigger(view.state.doc.toString(), sel.head);
+    if (!trigger) {
+      dismissedSlashKeyRef.current = null;
+      setSlashMenu(null);
+      return;
+    }
+    const key = `${trigger.from}:${trigger.query}`;
+    if (dismissedSlashKeyRef.current === key) {
+      return;
+    }
+    dismissedSlashKeyRef.current = null;
+    const coords =
+      view.coordsAtPos(trigger.from) ?? view.coordsAtPos(trigger.to);
+    const viewRect = view.dom.getBoundingClientRect();
+    const anchor = coords
+      ? { x: coords.left, y: coords.bottom + 4 }
+      : { x: viewRect.left + 16, y: viewRect.top + 48 };
+    setLinkPopup(null);
+    setPageLinkPopup(null);
+    setSlashMenu({ trigger, anchor });
+  };
+
+  const refreshSelectionMenuFromView = (view: EditorView) => {
+    if (isAndroid() || isTouchPhoneViewport() || !view.hasFocus) {
+      setSelectionMenu(null);
+      return;
+    }
+    const sel = view.state.selection.main;
+    if (sel.empty) {
+      setSelectionMenu(null);
+      return;
+    }
+    const cFrom = view.coordsAtPos(sel.from);
+    const cTo = view.coordsAtPos(sel.to);
+    if (!cFrom && !cTo) {
+      setSelectionMenu(null);
+      return;
+    }
+    let anchor: { centerX: number; top: number; bottom: number };
+    if (cFrom && cTo && Math.abs(cFrom.top - cTo.top) < 12) {
+      anchor = {
+        centerX: (cFrom.left + cTo.right) / 2,
+        top: Math.min(cFrom.top, cTo.top),
+        bottom: Math.max(cFrom.bottom, cTo.bottom),
+      };
+    } else if (cFrom) {
+      const contentRight = view.contentDOM.getBoundingClientRect().right;
+      anchor = {
+        centerX: (cFrom.left + Math.min(cFrom.left + 220, contentRight)) / 2,
+        top: cFrom.top,
+        bottom: cFrom.bottom,
+      };
+    } else {
+      anchor = {
+        centerX: cTo!.left,
+        top: cTo!.top,
+        bottom: cTo!.bottom,
+      };
+    }
+    const { state } = currentTextState(view);
+    const multiLine = view.state.doc.sliceString(sel.from, sel.to).includes("\n");
+    const blockType = currentBlockType(state);
+    setSelectionMenu({ anchor, blockType, multiLine });
+  };
+
+  const handleSlashPick = (
+    view: EditorView,
+    trigger: SlashTrigger,
+    commandId: SlashCommandId,
+  ) => {
+    const { state } = currentTextState(view);
+    const next = applySlashCommand(state, trigger, commandId);
+    dispatchTextState(view, state.doc, next, false, "input");
+    dismissedSlashKeyRef.current = null;
+    setSlashMenu(null);
+
+    if (commandId === "image") {
+      void pickImageFiles().then((files) => {
+        if (files.length > 0) {
+          void insertPickedFilesImpl(files, true, next.from);
+        }
+      });
+    } else if (commandId === "file") {
+      void pickAttachmentFiles().then((files) => {
+        if (files.length > 0) {
+          void insertPickedFilesImpl(files, false, next.from);
+        }
+      });
+    } else {
+      view.focus();
+    }
+  };
+
+  const handleSelectionBlockType = (type: BlockType) => {
+    const view = viewRef.current;
+    if (!view || view.composing) return;
+    const { state, reversed } = currentTextState(view);
+    const next = setBlockType(state, type);
+    dispatchTextState(view, state.doc, next, reversed, "input");
+    refreshSelectionMenuFromView(view);
+  };
+
+  const handleSelectionInline = (action: SelectionInlineAction) => {
+    const view = viewRef.current;
+    if (!view || view.composing) return;
+    if (action === "link") {
+      openLinkFormForSelection(view);
+      return;
+    }
+    const { state, reversed } = currentTextState(view);
+    const next =
+      action === "bold"
+        ? toggleInline(state, "**")
+        : action === "italic"
+          ? toggleInline(state, "*")
+          : action === "strike"
+            ? toggleInline(state, "~~")
+            : toggleInlineCode(state);
+    if (next) {
+      dispatchTextState(view, state.doc, next, reversed, "input");
+      refreshSelectionMenuFromView(view);
+    }
+  };
+
   const createState = (doc: string, place: PagePlace | null | undefined) => {
     const anchor = Math.min(
       Math.max(0, Math.floor(place?.cursor ?? 0)),
@@ -591,6 +773,76 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       doc,
       selection: { anchor },
       extensions: [
+        Prec.high(
+          keymap.of([
+            {
+              key: "Escape",
+              run: () => {
+                const cur = slashStateRef.current;
+                if (!cur.menu) return false;
+                dismissedSlashKeyRef.current = `${cur.menu.trigger.from}:${cur.menu.trigger.query}`;
+                setSlashMenu(null);
+                return true;
+              },
+            },
+            {
+              key: "ArrowDown",
+              run: () => {
+                const cur = slashStateRef.current;
+                if (!cur.menu) return false;
+                if (cur.items.length > 0) {
+                  setSlashHighlight((idx) => (idx + 1) % cur.items.length);
+                }
+                return true;
+              },
+            },
+            {
+              key: "ArrowUp",
+              run: () => {
+                const cur = slashStateRef.current;
+                if (!cur.menu) return false;
+                if (cur.items.length > 0) {
+                  setSlashHighlight(
+                    (idx) => (idx - 1 + cur.items.length) % cur.items.length,
+                  );
+                }
+                return true;
+              },
+            },
+            {
+              key: "Enter",
+              run: (view) => {
+                const cur = slashStateRef.current;
+                if (!cur.menu) return false;
+                if (cur.items.length === 0) {
+                  dismissedSlashKeyRef.current = `${cur.menu.trigger.from}:${cur.menu.trigger.query}`;
+                  setSlashMenu(null);
+                  return false;
+                }
+                const chosen =
+                  cur.items[Math.min(cur.highlight, cur.items.length - 1)];
+                if (chosen) {
+                  handleSlashPick(view, cur.menu.trigger, chosen.id);
+                }
+                return true;
+              },
+            },
+            {
+              key: "Tab",
+              run: (view) => {
+                const cur = slashStateRef.current;
+                if (!cur.menu) return false;
+                if (cur.items.length === 0) return true;
+                const chosen =
+                  cur.items[Math.min(cur.highlight, cur.items.length - 1)];
+                if (chosen) {
+                  handleSlashPick(view, cur.menu.trigger, chosen.id);
+                }
+                return true;
+              },
+            },
+          ]),
+        ),
         history(),
         drawSelection(),
         listEditingCompartmentRef.current.of(
@@ -624,11 +876,21 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           );
           if (update.docChanged || update.selectionSet) {
             refreshToolbarFromView(update.view);
+            refreshSlashMenuFromView(update.view);
+            const prevSel = update.startState.selection.main;
+            const nextSel = update.state.selection.main;
+            if (prevSel.from !== nextSel.from || prevSel.to !== nextSel.to) {
+              setSelectionDismissed(false);
+            }
+            refreshSelectionMenuFromView(update.view);
           }
           if (update.focusChanged) {
             setEditorFocused(update.view.hasFocus);
             if (update.view.hasFocus) {
               refreshToolbarFromView(update.view);
+            } else {
+              setSlashMenu(null);
+              setSelectionMenu(null);
             }
           }
           if (update.docChanged) {
@@ -1051,6 +1313,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       setLinkPopup(null);
       setPageLinkPopup(null);
       setPageLinkPicker(null);
+      setSlashMenu(null);
+      setSelectionMenu(null);
       if (restoringRef.current) return;
       onPlaceChangeRef.current?.(pagePathRef.current, {
         cursor: view.state.selection.main.head,
@@ -1100,9 +1364,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     setPageLinkPopup(null);
     setPageLinkForm(null);
     setPageLinkPicker(null);
+    setSlashMenu(null);
+    setSelectionMenu(null);
+    setSelectionDismissed(false);
     setLightbox(null);
     imageCacheRef.current.clear();
     dismissedTriggerKeyRef.current = null;
+    dismissedSlashKeyRef.current = null;
     view.setState(createState(initialText, initialPlace));
     focusAndRestoreScroll(
       view,
@@ -1429,6 +1697,56 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           }}
         />
       )}
+      {slashMenu && !pageLinkPicker && (
+        <SlashMenu
+          items={slashItems}
+          highlightedIndex={Math.min(
+            slashHighlight,
+            Math.max(0, slashItems.length - 1),
+          )}
+          anchor={slashMenu.anchor}
+          onHighlight={setSlashHighlight}
+          onPick={(commandId) => {
+            const view = viewRef.current;
+            const current = slashMenu;
+            if (view) {
+              handleSlashPick(view, current.trigger, commandId);
+            } else {
+              setSlashMenu(null);
+            }
+          }}
+          onClose={() => {
+            dismissedSlashKeyRef.current = `${slashMenu.trigger.from}:${slashMenu.trigger.query}`;
+            setSlashMenu(null);
+          }}
+        />
+      )}
+      {selectionMenu &&
+        !selectionDismissed &&
+        !pageLinkPicker &&
+        !slashMenu &&
+        !linkForm &&
+        !pageLinkForm &&
+        !linkPopup &&
+        !pageLinkPopup &&
+        !toggleMenu &&
+        !lightbox && (
+          <SelectionMenu
+            blockType={selectionMenu.blockType}
+            multiLine={selectionMenu.multiLine}
+            anchor={selectionMenu.anchor}
+            onSetBlockType={handleSelectionBlockType}
+            onWrapToggle={() => {
+              const view = viewRef.current;
+              if (view) {
+                runWrapInToggle(view);
+              }
+              setSelectionMenu(null);
+            }}
+            onInline={handleSelectionInline}
+            onClose={() => setSelectionDismissed(true)}
+          />
+        )}
       {linkNotice && (
         <div className="link-notice" role="status" aria-live="polite">
           {linkNotice}
