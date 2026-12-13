@@ -18,6 +18,7 @@ import {
   type StoredConflict,
 } from "../core/conflicts";
 import {
+  DEFAULT_SIDEBAR_WIDTH,
   type DeviceState,
   DeviceStateStore,
   emptyDeviceState,
@@ -30,7 +31,20 @@ import {
   serializeDeviceState,
   setExpanded as setDeviceExpanded,
   setLastPage as setDeviceLastPage,
+  setSidebarWidth,
 } from "../core/device-state";
+import {
+  emptyFavorites,
+  type FavoritesData,
+  FavoritesStore,
+  forgetFavoritesInside,
+  isFavorite,
+  pruneFavoritesToTree,
+  recentPagesFromPlaces,
+  remapFavoritesInside,
+  serializeFavorites,
+  toggleFavorite,
+} from "../core/favorites";
 import {
   emptyFoldState,
   type FoldKey,
@@ -348,6 +362,11 @@ export default function App() {
     deviceStoreRef.current = new DeviceStateStore(deviceFileSystem());
   }
 
+  const favoritesStoreRef = useRef<FavoritesStore | null>(null);
+  if (!favoritesStoreRef.current) {
+    favoritesStoreRef.current = new FavoritesStore(fsRef.current);
+  }
+
   const foldStoreRef = useRef<FoldStateStore | null>(null);
   if (!foldStoreRef.current) {
     foldStoreRef.current = new FoldStateStore(deviceFileSystem());
@@ -540,6 +559,15 @@ export default function App() {
   const folderDialogOpenRef = useRef(folderDialogOpen);
   folderDialogOpenRef.current = folderDialogOpen;
   const [settings, setSettings] = useState<Settings>(() => defaultSettings());
+  const [favorites, setFavorites] = useState<FavoritesData>(() =>
+    emptyFavorites(),
+  );
+  const favoritesRef = useRef<FavoritesData>(favorites);
+  favoritesRef.current = favorites;
+  const [sidebarWidth, setSidebarWidthState] = useState<number>(
+    DEFAULT_SIDEBAR_WIDTH,
+  );
+  const [placesTick, setPlacesTick] = useState(0);
   const [resolvedShortcuts, setResolvedShortcuts] = useState<ResolvedShortcuts>(
     () => resolveShortcuts({}, platform),
   );
@@ -1206,6 +1234,9 @@ export default function App() {
         setSearchViewingPage(true);
       }
 
+      if (!narrowRef.current) {
+        closeSearch();
+      }
       // If this exact page is already open and visible, jump to match without reloading
       if (
         path === openPathRef.current &&
@@ -1237,7 +1268,7 @@ export default function App() {
         searchMatch: { query, matchIndex },
       });
     },
-    [openPage],
+    [closeSearch, openPage],
   );
 
   const handleNextMatch = useCallback(() => {
@@ -1538,6 +1569,16 @@ export default function App() {
     }
   }, [platform, showNoticeToast]);
 
+  const loadFavoritesFromDisk = useCallback(async () => {
+    try {
+      const loaded = await favoritesStoreRef.current!.load();
+      favoritesRef.current = loaded;
+      setFavorites(loaded);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
   const accountRef = useRef<Account | null>(account);
   accountRef.current = account;
 
@@ -1609,6 +1650,39 @@ export default function App() {
       schedulerRef.current?.trigger("edit");
     });
   }, [refreshPendingFromDisk]);
+
+  const updateFavorites = useCallback(
+    (
+      updater: (data: FavoritesData) => FavoritesData,
+      options?: { notifySync?: boolean },
+    ) => {
+      const prev = favoritesRef.current;
+      const next = updater(prev);
+      if (serializeFavorites(next) === serializeFavorites(prev)) return;
+      favoritesRef.current = next;
+      setFavorites(next);
+      void favoritesStoreRef.current!.save(next).catch(() => {});
+      if (options?.notifySync !== false) {
+        notifyStructuralChange();
+      }
+    },
+    [notifyStructuralChange],
+  );
+
+  const handleToggleFavorite = useCallback(
+    (path: string) => {
+      updateFavorites((d) => toggleFavorite(d, path));
+    },
+    [updateFavorites],
+  );
+
+  const handleSidebarWidthChange = useCallback(
+    (width: number | null) => {
+      setSidebarWidthState(width ?? DEFAULT_SIDEBAR_WIDTH);
+      updateDeviceState((s) => setSidebarWidth(s, width));
+    },
+    [updateDeviceState],
+  );
 
   markSavedPathRef.current = (relPath: string) => {
     if (accountRef.current?.mode !== "github") return;
@@ -1873,6 +1947,7 @@ export default function App() {
         await refreshDevicesFromDisk();
         try {
           await loadSettingsFromDisk();
+          await loadFavoritesFromDisk();
         } catch {
           // Non-fatal
         }
@@ -3126,6 +3201,9 @@ export default function App() {
         navHistoryRef.current.remap(moving, newPath);
         syncNavFlags();
         updateDeviceState((s) => remapInside(s, moving, newPath));
+        updateFavorites((d) => remapFavoritesInside(d, moving, newPath), {
+          notifySync: false,
+        });
         updateFoldState((s) => remapFolds(s, moving, newPath));
         updatePeekState((s) => remapFolds(s, moving, newPath));
         setMovePath(null);
@@ -3180,6 +3258,9 @@ export default function App() {
       navHistoryRef.current.forget(path);
       syncNavFlags();
       updateDeviceState((s) => forgetInside(s, path));
+      updateFavorites((d) => forgetFavoritesInside(d, path), {
+        notifySync: false,
+      });
       updateFoldState((s) => forgetFolds(s, path));
       updatePeekState((s) => forgetFolds(s, path));
 
@@ -3331,6 +3412,9 @@ export default function App() {
           navHistoryRef.current.remap(edit.path, newPath);
           syncNavFlags();
           updateDeviceState((s) => remapInside(s, edit.path, newPath));
+          updateFavorites((d) => remapFavoritesInside(d, edit.path, newPath), {
+            notifySync: false,
+          });
           updateFoldState((s) => remapFolds(s, edit.path, newPath));
           updatePeekState((s) => remapFolds(s, edit.path, newPath));
           setNameEdit(null);
@@ -4230,6 +4314,22 @@ export default function App() {
         : loadedState;
       deviceStateRef.current = pruned;
       deviceLoadedRef.current = true;
+      setSidebarWidthState(pruned.sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH);
+      setPlacesTick((n) => n + 1);
+
+      await loadFavoritesFromDisk();
+      if (cancelled) return;
+      if (treeLoaded) {
+        const prunedFavs = pruneFavoritesToTree(favoritesRef.current, nextTree);
+        if (
+          serializeFavorites(prunedFavs) !==
+          serializeFavorites(favoritesRef.current)
+        ) {
+          favoritesRef.current = prunedFavs;
+          setFavorites(prunedFavs);
+          void favoritesStoreRef.current!.save(prunedFavs).catch(() => {});
+        }
+      }
 
       const prunedFolds = treeLoaded
         ? pruneFolds(loadedFolds, nextTree)
@@ -4376,6 +4476,7 @@ export default function App() {
       (async () => {
         try {
           await loadSettingsFromDisk();
+          await loadFavoritesFromDisk();
           const nextTree = await store.listTree();
           setTree(nextTree);
           setTreeError(null);
@@ -4533,12 +4634,20 @@ export default function App() {
   );
 
   const showTree =
-    (!narrow && !searchOpen) ||
-    (narrow && openPath === null && !trashOpen && !searchOpen);
-  const showWideSearch = !narrow && searchOpen;
-  const showNarrowSearch = narrow && searchOpen && !searchViewingPage;
+    !narrow || (openPath === null && !trashOpen && !searchOpen);
+  const showSearchModal = searchOpen && !(narrow && searchViewingPage);
   const showTrash = trashOpen;
   const showPage = !trashOpen && (!narrow || openPath !== null);
+
+  const visibleFavoritePaths = useMemo(
+    () => pruneFavoritesToTree(favorites, tree).paths,
+    [favorites, tree],
+  );
+  const recentPaths = useMemo(
+    () => recentPagesFromPlaces(deviceStateRef.current.places, tree),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tree, openPath, placesTick],
+  );
 
   const nameDialogTitle =
     nameEdit?.mode === "rename"
@@ -4752,6 +4861,12 @@ export default function App() {
           menuTargetPath={menuState?.path ?? null}
           trashCount={trashItems.length}
           trashOpen={trashOpen}
+          favoritePaths={visibleFavoritePaths}
+          recentPaths={recentPaths}
+          sidebarWidth={sidebarWidth}
+          onSidebarWidthChange={handleSidebarWidthChange}
+          onOpenSearch={() => openSearch()}
+          onOpenShortcuts={() => setCheatSheetOpen(true)}
           onToggleExpand={handleToggleExpand}
           onOpenPage={openPage}
           onSelectPath={setSelectedPath}
@@ -4822,18 +4937,6 @@ export default function App() {
               : undefined
           }
           onSetupSyncForFolder={() => void handleSetupSyncForFolder()}
-        />
-      )}
-      {showWideSearch && (
-        <SearchPanel
-          query={searchQuery}
-          results={searchResults}
-          loading={searchLoading}
-          narrow={false}
-          focusTrigger={searchFocusTrigger}
-          onQueryChange={setSearchQuery}
-          onOpenResult={handleOpenSearchResult}
-          onClose={closeSearch}
         />
       )}
       {showTrash && (
@@ -4924,6 +5027,12 @@ export default function App() {
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
+          isFavorite={openPath !== null && isFavorite(favorites, openPath)}
+          onToggleFavorite={
+            openPath !== null
+              ? () => handleToggleFavorite(openPath)
+              : undefined
+          }
           onInsertImage={() => {
             void pickImageFiles().then((files) => {
               if (files.length > 0) {
@@ -4968,12 +5077,13 @@ export default function App() {
           }
         />
       )}
-      {showNarrowSearch && (
+      {showSearchModal && (
         <SearchPanel
           query={searchQuery}
           results={searchResults}
+          recentPaths={recentPaths}
           loading={searchLoading}
-          narrow={true}
+          narrow={narrow}
           focusTrigger={searchFocusTrigger}
           onQueryChange={setSearchQuery}
           onOpenResult={handleOpenSearchResult}
@@ -4984,6 +5094,12 @@ export default function App() {
         <RowMenu
           narrow={narrow}
           anchor={menuState.anchor}
+          isFavorite={isFavorite(favorites, menuState.path)}
+          onToggleFavorite={() => {
+            const target = menuState.path;
+            setMenuState(null);
+            handleToggleFavorite(target);
+          }}
           onFindInPage={
             menuState.fromPageHeader
               ? () => openFindBar({ showReplace: true, forceFocusFind: true })

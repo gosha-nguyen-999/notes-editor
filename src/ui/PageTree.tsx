@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { Account } from "../core/account";
 import { APP_NAME } from "../core/app";
-import type { TreeNode } from "../core/pages";
+import { clampSidebarWidth, DEFAULT_SIDEBAR_WIDTH } from "../core/device-state";
+import { DEFAULT_FAVORITES_SHOWN } from "../core/favorites";
+import { splitPath, type TreeNode } from "../core/pages";
 import type { StoredDeviceEntry } from "../core/second-device";
 import { statusLabel, type SyncStatus } from "../core/sync-status";
 import { type NavKey, visibleRows } from "../core/tree-view";
@@ -45,6 +47,12 @@ interface PageTreeProps {
   menuTargetPath: string | null;
   trashCount: number;
   trashOpen: boolean;
+  favoritePaths: string[];
+  recentPaths: string[];
+  sidebarWidth?: number;
+  onSidebarWidthChange?: (width: number | null) => void;
+  onOpenSearch: () => void;
+  onOpenShortcuts?: () => void;
   onToggleExpand: (path: string) => void;
   onOpenPage: (path: string) => void;
   onSelectPath: (path: string | null) => void;
@@ -95,6 +103,12 @@ export function PageTree({
   menuTargetPath,
   trashCount,
   trashOpen,
+  favoritePaths,
+  recentPaths,
+  sidebarWidth = DEFAULT_SIDEBAR_WIDTH,
+  onSidebarWidthChange,
+  onOpenSearch,
+  onOpenShortcuts,
   onToggleExpand,
   onOpenPage,
   onSelectPath,
@@ -138,8 +152,13 @@ export function PageTree({
   const [appMenuOpen, setAppMenuOpen] = useState(false);
   const [appMenuAnchor, setAppMenuAnchor] = useState<{
     x: number;
-    y: number;
+    top: number;
   } | null>(null);
+  const [favoritesExpanded, setFavoritesExpanded] = useState(true);
+  const [showAllFavorites, setShowAllFavorites] = useState(false);
+  const [recentExpanded, setRecentExpanded] = useState(true);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const dragStateRef = useRef<{ startX: number; startWidth: number; currentWidth: number } | null>(null);
   const [statusPopupOpen, setStatusPopupOpen] = useState(false);
   const [statusPopupAnchor, setStatusPopupAnchor] = useState<{
     left: number;
@@ -256,44 +275,65 @@ export function PageTree({
     </button>
   );
 
+  const effectiveWidth = dragWidth ?? sidebarWidth;
+  const displayedFavorites = showAllFavorites
+    ? favoritePaths
+    : favoritePaths.slice(0, DEFAULT_FAVORITES_SHOWN);
+  const extraFavoritesCount = Math.max(
+    0,
+    favoritePaths.length - DEFAULT_FAVORITES_SHOWN,
+  );
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (narrow || e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      startX: e.clientX,
+      startWidth: effectiveWidth,
+      currentWidth: effectiveWidth,
+    };
+    setDragWidth(effectiveWidth);
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    const next = clampSidebarWidth(drag.startWidth + (e.clientX - drag.startX));
+    drag.currentWidth = next;
+    setDragWidth(next);
+  };
+
+  const handleResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    dragStateRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalWidth = drag.currentWidth;
+    setDragWidth(null);
+    onSidebarWidthChange?.(finalWidth);
+  };
+
+  const handleResizeDoubleClick = () => {
+    if (narrow) return;
+    dragStateRef.current = null;
+    setDragWidth(null);
+    onSidebarWidthChange?.(null);
+  };
+
+  // Silence unused prop warning while keeping backwards-compatible signature
+  void onOpenSwitcher;
+
   return (
-    <aside className="sidebar">
+    <aside
+      className={`sidebar${dragWidth !== null ? " is-resizing" : ""}`}
+      style={!narrow ? { width: `${effectiveWidth}px` } : undefined}
+    >
       <div className="sidebar-header">
         <span className="sidebar-title">{APP_NAME}</span>
         <div className="sidebar-header-actions">
-          {narrow && (
-            <button
-              type="button"
-              className="sidebar-search-button"
-              aria-label="Go to page"
-              onClick={onOpenSwitcher}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="7"
-                  cy="7"
-                  r="4.5"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                />
-                <line
-                  x1="10.4"
-                  y1="10.4"
-                  x2="14"
-                  y2="14"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-          )}
           <button
             type="button"
             className="sidebar-add-button"
@@ -303,39 +343,56 @@ export function PageTree({
           >
             +
           </button>
-          <button
-            ref={appMenuBtnRef}
-            type="button"
-            className="sidebar-menu-button"
-            aria-label="App menu"
-            aria-haspopup="menu"
-            aria-expanded={appMenuOpen}
-            title="App menu"
-            onClick={(e) => {
-              if (appMenuOpen) {
-                setAppMenuOpen(false);
-              } else {
-                const rect = e.currentTarget.getBoundingClientRect();
-                setAppMenuAnchor({ x: rect.left, y: rect.bottom + 4 });
-                onOpenAppMenu?.();
-                setAppMenuOpen(true);
-              }
-            }}
-          >
-            ⋯
-          </button>
         </div>
       </div>
       {narrow && <div className="sidebar-header-status">{syncStatusButton}</div>}
+      <div className="sidebar-search-wrap">
+        <button
+          type="button"
+          className={`sidebar-search-trigger${narrow ? " is-narrow" : ""}`}
+          aria-label="Search all pages"
+          title={narrow ? "Search" : "Search (Ctrl+Shift+F)"}
+          onClick={onOpenSearch}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="7"
+              cy="7"
+              r="4.5"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <line
+              x1="10.4"
+              y1="10.4"
+              x2="14"
+              y2="14"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="sidebar-search-trigger-label">Search</span>
+          {!narrow && (
+            <span className="sidebar-search-hint">Ctrl+Shift+F</span>
+          )}
+        </button>
+      </div>
       {appMenuOpen && appMenuAnchor && (
         <div
           ref={appMenuRef}
           className="row-menu app-menu"
           role="menu"
-          aria-label="App menu"
+          aria-label="Settings menu"
           style={{
             left: `${Math.max(8, Math.min(appMenuAnchor.x, window.innerWidth - 260))}px`,
-            top: `${appMenuAnchor.y}px`,
+            bottom: `${Math.max(8, window.innerHeight - appMenuAnchor.top + 6)}px`,
           }}
         >
           {account?.mode === "github" ? (
@@ -459,6 +516,22 @@ export function PageTree({
               </button>
             </>
           )}
+          {onOpenShortcuts && (
+            <>
+              <div className="app-menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onOpenShortcuts();
+                }}
+              >
+                Keyboard shortcuts…
+              </button>
+            </>
+          )}
           {import.meta.env.DEV && onFillSampleNotes && (
             <>
               <div className="app-menu-divider" role="separator" />
@@ -483,14 +556,104 @@ export function PageTree({
           )}
         </div>
       )}
-      <div
-        ref={treeRef}
-        className="tree-list"
-        role="tree"
-        aria-label="Pages"
-        tabIndex={0}
-        onKeyDown={handleKeyDown}
-      >
+      <div className="sidebar-scroll">
+        {favoritePaths.length > 0 && (
+          <section className="sidebar-section" aria-label="Favorites">
+            <button
+              type="button"
+              className="sidebar-section-header"
+              aria-expanded={favoritesExpanded}
+              onClick={() => setFavoritesExpanded((v) => !v)}
+            >
+              <span className="sidebar-section-arrow" aria-hidden="true">
+                {favoritesExpanded ? "▾" : "▸"}
+              </span>
+              <span>Favorites</span>
+            </button>
+            {favoritesExpanded && (
+              <div className="sidebar-section-list">
+                {displayedFavorites.map((path) => {
+                  const { name } = splitPath(path);
+                  const isOpen = !trashOpen && path === openPath;
+                  return (
+                    <button
+                      key={path}
+                      type="button"
+                      className={`sidebar-quick-row${isOpen ? " is-open" : ""}`}
+                      title={path}
+                      onClick={() => {
+                        onSelectPath(path);
+                        onOpenPage(path);
+                      }}
+                    >
+                      <span className="sidebar-quick-star" aria-hidden="true">
+                        ★
+                      </span>
+                      <span className="tree-label">{name}</span>
+                    </button>
+                  );
+                })}
+                {!showAllFavorites && extraFavoritesCount > 0 && (
+                  <button
+                    type="button"
+                    className="sidebar-see-more"
+                    onClick={() => setShowAllFavorites(true)}
+                  >
+                    See more ({extraFavoritesCount})
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {recentPaths.length > 0 && (
+          <section className="sidebar-section" aria-label="Recent">
+            <button
+              type="button"
+              className="sidebar-section-header"
+              aria-expanded={recentExpanded}
+              onClick={() => setRecentExpanded((v) => !v)}
+            >
+              <span className="sidebar-section-arrow" aria-hidden="true">
+                {recentExpanded ? "▾" : "▸"}
+              </span>
+              <span>Recent</span>
+            </button>
+            {recentExpanded && (
+              <div className="sidebar-section-list">
+                {recentPaths.map((path) => {
+                  const { name } = splitPath(path);
+                  const isOpen = !trashOpen && path === openPath;
+                  return (
+                    <button
+                      key={path}
+                      type="button"
+                      className={`sidebar-quick-row${isOpen ? " is-open" : ""}`}
+                      title={path}
+                      onClick={() => {
+                        onSelectPath(path);
+                        onOpenPage(path);
+                      }}
+                    >
+                      <span className="tree-label">{name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        <div className="sidebar-section-label">Pages</div>
+        <div
+          ref={treeRef}
+          className="tree-list"
+          role="tree"
+          aria-label="Pages"
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+        >
         {showTopCreate && (
           <NameBox
             key="create-root"
@@ -667,19 +830,95 @@ export function PageTree({
           })
         )}
       </div>
+        <div className="sidebar-trash-section">
+          <button
+            type="button"
+            className={`trash-nav-row${trashOpen ? " is-open" : ""}${narrow ? " is-narrow" : ""}`}
+            onClick={onOpenTrash}
+          >
+            <svg
+              className="trash-nav-icon"
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 4.25h11M6 4.25V2.75a1 1 0 011-1h2a1 1 0 011 1v1.5M4.25 4.25l.6 8.5a1.25 1.25 0 001.25 1.15h3.8a1.25 1.25 0 001.25-1.15l.6-8.5"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="trash-nav-label">Trash</span>
+            {trashCount > 0 && (
+              <span className="trash-nav-count">{trashCount}</span>
+            )}
+          </button>
+        </div>
+      </div>
       <div className={`sidebar-footer${narrow ? " is-narrow" : ""}`}>
         <button
+          ref={appMenuBtnRef}
           type="button"
-          className={`trash-nav-row${trashOpen ? " is-open" : ""}`}
-          onClick={onOpenTrash}
+          className="sidebar-settings-btn"
+          aria-label="Settings"
+          aria-haspopup="menu"
+          aria-expanded={appMenuOpen}
+          title="Settings"
+          onClick={(e) => {
+            if (appMenuOpen) {
+              setAppMenuOpen(false);
+            } else {
+              setStatusPopupOpen(false);
+              const rect = e.currentTarget.getBoundingClientRect();
+              setAppMenuAnchor({ x: rect.left, top: rect.top });
+              onOpenAppMenu?.();
+              setAppMenuOpen(true);
+            }
+          }}
         >
-          <span className="trash-nav-label">Trash</span>
-          {trashCount > 0 && (
-            <span className="trash-nav-count">{trashCount}</span>
-          )}
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="8"
+              cy="8"
+              r="2.2"
+              stroke="currentColor"
+              strokeWidth="1.3"
+            />
+            <path
+              d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"
+              stroke="currentColor"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span>Settings</span>
         </button>
         {!narrow && syncStatusButton}
       </div>
+      {!narrow && (
+        <div
+          className="sidebar-resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          title="Drag to resize · Double-click to reset"
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={handleResizePointerUp}
+          onPointerCancel={handleResizePointerUp}
+          onDoubleClick={handleResizeDoubleClick}
+        />
+      )}
       {statusPopupOpen && statusPopupAnchor && (
         <SyncStatusPopup
           status={syncStatus}

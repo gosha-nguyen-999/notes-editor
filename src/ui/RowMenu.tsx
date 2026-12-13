@@ -7,6 +7,8 @@ interface RowMenuProps {
   onInsertImage?: () => void;
   onAttachFile?: () => void;
   onKeyboardShortcuts?: () => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onNewSubPage: () => void;
   onRename: () => void;
   onDuplicate: () => void;
@@ -25,6 +27,8 @@ export function RowMenu({
   onInsertImage,
   onAttachFile,
   onKeyboardShortcuts,
+  isFavorite = false,
+  onToggleFavorite,
   onNewSubPage,
   onRename,
   onDuplicate,
@@ -130,6 +134,16 @@ export function RowMenu({
               Keyboard shortcuts
             </button>
           )}
+          {onToggleFavorite && (
+            <button
+              type="button"
+              className="sheet-item"
+              role="menuitem"
+              onClick={onToggleFavorite}
+            >
+              {isFavorite ? "Remove from favorites" : "Add to favorites"}
+            </button>
+          )}
           <button
             type="button"
             className="sheet-item"
@@ -215,6 +229,16 @@ export function RowMenu({
       aria-label="Page actions"
       style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
     >
+      {onToggleFavorite && (
+        <button
+          type="button"
+          className="row-menu-item"
+          role="menuitem"
+          onClick={onToggleFavorite}
+        >
+          {isFavorite ? "Remove from favorites" : "Add to favorites"}
+        </button>
+      )}
       <button
         type="button"
         className="row-menu-item"
