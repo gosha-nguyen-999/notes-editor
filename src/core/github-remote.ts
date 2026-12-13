@@ -314,7 +314,8 @@ export class GitHubRemote implements Remote, PageHistorySource {
     repoPath: string,
     limit: number = 30,
   ): Promise<PageRevision[]> {
-    const clamped = Math.min(100, Math.max(1, Math.floor(limit)));
+    const safeLimit = Number.isFinite(limit) ? limit : 30;
+    const clamped = Math.min(100, Math.max(1, Math.floor(safeLimit)));
     const res = await this.request(
       `/commits?sha=${encodeURIComponent(this.branch)}&path=${encodeURIComponent(repoPath)}&per_page=${clamped}`,
     );

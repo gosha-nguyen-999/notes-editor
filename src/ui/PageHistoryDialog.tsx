@@ -79,6 +79,7 @@ export function PageHistoryDialog({
 
   const fetchRevisionContent = useCallback(
     async (revisionId: string, forceReload = false) => {
+      const seq = ++revSeqRef.current;
       setSelectedId(revisionId);
       setRevError(null);
 
@@ -88,7 +89,6 @@ export function PageHistoryDialog({
         return;
       }
 
-      const seq = ++revSeqRef.current;
       setLoadingRev(true);
       setRevContent(null);
 
