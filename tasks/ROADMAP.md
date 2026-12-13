@@ -28,13 +28,10 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | 5 | Notion importer (HTML + Markdown `.zip`, `fflate`) | 048 Notion importer core · 049 Notion importer UI | Done |
 | – | Editor polish (`0.2.0` feedback + Notion polish) | 050 Clean checkboxes, text menu & `/` slash menu, Notion polish | Done |
 | – | Tab indentation & jump-free live preview | 051 Tab indentation & jump-free links, page links, images | Done |
+| – | Search modal & Sidebar overhaul | 052 Search modal, Favorites, Recent, Trash, Settings footer, resizable sidebar | To do |
 | 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 
-## Later / Collected feedback (for Task 052)
-1. **Proper Search screen / modal** (~680px centered overlay on desktop, full-screen on mobile) replacing the cramped 240px sidebar search panel, plus a visible **`🔍 Search`** button at the top of the sidebar on both desktop and mobile, full readable page titles, breadcrumb paths underneath, recent pages when empty, and clean snippets (stripping raw Markdown link URLs like `](https://...)`).
-2. **Sidebar sections:**
-   - **Favorites** (collapsible, hidden when empty): synced across devices in `.notes-editor/settings.json` (auto-updated on rename/move/delete), default length 15 notes with a "See more" button (expanded state not persisted); star/unstar from page header and row `⋯` menu.
-   - **Recent** (collapsible): last 10 visited notes (from `device-state.json`).
-   - **Trash** moved out of the settings footer into its own section with a trash icon + count badge, leaving the bottom footer for Settings / app menu & Sync status.
+## Later
+- (None right now)
 
