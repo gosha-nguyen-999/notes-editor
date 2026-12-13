@@ -22,9 +22,14 @@ Features 1–4 from `docs/DECISIONS.md` section 2, ending with the V2 (`0.2.0`) 
 ## V2 complete (2026-12-13)
 All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS installer (1.99 MB) and signed Android `aarch64` APK (6.48 MB) (see PR #47). All items from the previous "Later" list are fixed.
 
-## V3 (not planned yet)
-Deferred from V2; do not plan tasks until the user says go.
-5. Notion importer (after images)
-6. Google sign-in + Google Drive (prototype task first)
-7. Web version + public demo (prototype task first)
+## V3
+| # | Feature | Tasks | Status |
+|---|---|---|---|
+| 5 | Notion importer (HTML + Markdown `.zip`, `fflate`) | 048 Notion importer core | 048 To do |
+| 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
+| 7 | Web version + public demo (not planned yet; prototype task first) | – | |
+
+## Collected `0.2.0` feedback (to plan after Notion importer)
+- Lightweight text menu: compact selection option bar (or right-click) + `/` slash menu (simpler than Notion's full bar).
+- Checkbox display: hide leading `- ` on checkbox lines in the editor so `- [ ] task` renders as `☐ task` instead of `- ☐ task`.
 
