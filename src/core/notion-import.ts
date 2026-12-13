@@ -565,7 +565,7 @@ function renderListElement(
 
   const isTodo = el.tag === "ul" && hasClass(el, "to-do-list");
   const isOrdered = el.tag === "ol";
-  const indent = "  ".repeat(depth);
+  const indent = "\t".repeat(depth);
   const lines: string[] = [];
   let itemNum = 1;
 
@@ -1076,11 +1076,44 @@ function convertNotionAsideBlocks(markdown: string): string {
   return out.join("\n");
 }
 
+function normalizeNotionListIndentation(markdown: string): string {
+  const lines = markdown.split("\n");
+  const inFence = computeFencedLines(lines);
+  const spaceListRe = /^( +)((?:[-*+]|\d+[.)]) .*)$/;
+
+  let hasNonFourMultiple = false;
+  let hasIndented = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (inFence[i]) continue;
+    const m = spaceListRe.exec(lines[i]);
+    if (!m) continue;
+    hasIndented = true;
+    if (m[1].length % 4 !== 0) {
+      hasNonFourMultiple = true;
+      break;
+    }
+  }
+  if (!hasIndented) return markdown;
+
+  const spacesPerLevel = hasNonFourMultiple ? 2 : 4;
+  for (let i = 0; i < lines.length; i++) {
+    if (inFence[i]) continue;
+    const m = spaceListRe.exec(lines[i]);
+    if (!m) continue;
+    const spaces = m[1].length;
+    const levels = Math.max(1, Math.floor(spaces / spacesPerLevel));
+    lines[i] = "\t".repeat(levels) + m[2];
+  }
+  return lines.join("\n");
+}
+
 function convertNotionMarkdown(
   markdown: string,
   ctx: NotionConvertContext,
 ): string {
-  const text = convertNotionAsideBlocks(markdown.replace(/\r\n?/g, "\n"));
+  const text = normalizeNotionListIndentation(
+    convertNotionAsideBlocks(markdown.replace(/\r\n?/g, "\n")),
+  );
   const lines = text.split("\n");
   const inFence = computeFencedLines(lines);
   const replacements: Array<{ from: number; to: number; value: string }> = [];

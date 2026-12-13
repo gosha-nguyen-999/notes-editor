@@ -1,6 +1,6 @@
 # Task 051: Tab indentation & jump-free live preview (links, page links, images)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -124,9 +124,9 @@ Save in `tasks/screenshots/051/` (using synthetic test notes only):
 - Release builds.
 
 ## Done when
-- [ ] Lists & checklists indent with `\t` in the editor and Notion importer, while legacy space-indented notes still work seamlessly.
-- [ ] Web links, autolinks, bare URLs, and `[[Page links]]` render as jump-free Option A atomic widgets with hover tooltips and click popups.
-- [ ] Local images hide raw `![](...)` syntax completely, and pasting/inserting an image places the cursor on a new line below it.
-- [ ] Screenshots saved in `tasks/screenshots/051/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] Lists & checklists indent with `\t` in the editor and Notion importer, while legacy space-indented notes still work seamlessly.
+- [x] Web links, autolinks, bare URLs, and `[[Page links]]` render as jump-free Option A atomic widgets with hover tooltips and click popups.
+- [x] Local images hide raw `![](...)` syntax completely, and pasting/inserting an image places the cursor on a new line below it.
+- [x] Screenshots saved in `tasks/screenshots/051/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.

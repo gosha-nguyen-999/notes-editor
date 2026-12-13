@@ -19,7 +19,7 @@ interface LineCol {
 }
 
 export function parseListItem(line: string): ListItem | null {
-  const match = /^( *)([-*+]|(\d+)([.)]))( |$)/.exec(line);
+  const match = /^([ \t]*)([-*+]|(\d+)([.)]))( |$)/.exec(line);
   if (!match) return null;
 
   const indent = match[1].length;
@@ -110,23 +110,39 @@ function selectedLineRange(
   return { firstLine, lastLine, fromLC, toLC };
 }
 
-/** Find the full numbered run at `indent` containing `seedLine`. */
+/** Visual column width of leading indentation (`\t` counts as `tabWidth` columns, `" "` as 1). */
+function indentWidth(line: string, indent: number, tabWidth = 2): number {
+  let width = 0;
+  for (let i = 0; i < indent; i++) {
+    width += line[i] === "\t" ? tabWidth : 1;
+  }
+  return width;
+}
+
+/** Find the full numbered run at visual `targetWidth` containing `seedLine`. */
 function findNumberedRun(
   lines: string[],
   seedLine: number,
-  indent: number,
+  targetWidth: number,
 ): number[] {
   const seed = parseListItem(lines[seedLine]);
-  if (!seed || seed.number === null || seed.indent !== indent) return [];
+  if (
+    !seed ||
+    seed.number === null ||
+    indentWidth(lines[seedLine], seed.indent) !== targetWidth
+  ) {
+    return [];
+  }
 
   const run: number[] = [seedLine];
 
-  // Scan upward: allow children (list items with indent > target), stop at anything else
+  // Scan upward: allow children (list items with width > target), stop at anything else
   for (let i = seedLine - 1; i >= 0; i--) {
     const item = parseListItem(lines[i]);
     if (!item) break;
-    if (item.indent > indent) continue;
-    if (item.indent < indent) break;
+    const w = indentWidth(lines[i], item.indent);
+    if (w > targetWidth) continue;
+    if (w < targetWidth) break;
     if (item.number === null) break;
     run.unshift(i);
   }
@@ -135,8 +151,9 @@ function findNumberedRun(
   for (let i = seedLine + 1; i < lines.length; i++) {
     const item = parseListItem(lines[i]);
     if (!item) break;
-    if (item.indent > indent) continue;
-    if (item.indent < indent) break;
+    const w = indentWidth(lines[i], item.indent);
+    if (w > targetWidth) continue;
+    if (w < targetWidth) break;
     if (item.number === null) break;
     run.push(i);
   }
@@ -144,18 +161,19 @@ function findNumberedRun(
   return run;
 }
 
-/** Find the nearest numbered item at `indent` searching in `dir` (-1 or +1) from `startLine`, skipping deeper list children. */
+/** Find the nearest numbered item at visual `targetWidth` searching in `dir` (-1 or +1) from `startLine`, skipping deeper list children. */
 function findNearestNumbered(
   lines: string[],
   startLine: number,
   dir: -1 | 1,
-  indent: number,
+  targetWidth: number,
 ): number | null {
   for (let i = startLine; i >= 0 && i < lines.length; i += dir) {
     const item = parseListItem(lines[i]);
     if (!item) return null;
-    if (item.indent > indent) continue;
-    if (item.indent < indent) return null;
+    const w = indentWidth(lines[i], item.indent);
+    if (w > targetWidth) continue;
+    if (w < targetWidth) return null;
     if (item.number === null) return null;
     return i;
   }
@@ -198,16 +216,16 @@ function renumberRun(
 
 function renumberTouchedRuns(
   lines: string[],
-  seeds: { line: number; indent: number }[],
+  seeds: { line: number; width: number }[],
   movedLines: Set<number>,
   tracked: LineCol[],
 ): void {
   const seen = new Set<string>();
-  for (const { line, indent } of seeds) {
+  for (const { line, width } of seeds) {
     if (line < 0 || line >= lines.length) continue;
-    const run = findNumberedRun(lines, line, indent);
+    const run = findNumberedRun(lines, line, width);
     if (run.length === 0) continue;
-    const key = `${indent}:${run[0]}`;
+    const key = `${width}:${run[0]}`;
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -242,7 +260,8 @@ export function listEnter(s: TextState, unit: string): TextState | null {
 
   const before = lines[lc.line].slice(0, lc.col);
   const after = lines[lc.line].slice(lc.col);
-  const indentStr = " ".repeat(item.indent);
+  const indentStr = lines[lc.line].slice(0, item.indent);
+  const itemWidth = indentWidth(lines[lc.line], item.indent);
   const nextMarker =
     item.number !== null && item.delim !== null
       ? `${item.number + 1}${item.delim}`
@@ -256,7 +275,7 @@ export function listEnter(s: TextState, unit: string): TextState | null {
   if (item.number !== null) {
     renumberTouchedRuns(
       lines,
-      [{ line: lc.line, indent: item.indent }],
+      [{ line: lc.line, width: itemWidth }],
       new Set(),
       [cursor],
     );
@@ -278,15 +297,36 @@ function collectMoveBlock(
     if (!item) return null;
     items.push(item);
   }
-  const lastIndent = items[items.length - 1].indent;
+  const lastWidth = indentWidth(
+    lines[lastLine],
+    items[items.length - 1].indent,
+  );
   let endLine = lastLine;
   while (endLine + 1 < lines.length) {
     const nextItem = parseListItem(lines[endLine + 1]);
-    if (!nextItem || nextItem.indent <= lastIndent) break;
+    if (
+      !nextItem ||
+      indentWidth(lines[endLine + 1], nextItem.indent) <= lastWidth
+    ) {
+      break;
+    }
     items.push(nextItem);
     endLine++;
   }
   return { endLine, items };
+}
+
+function outdentRemoveCount(line: string, indent: number, unit: string): number {
+  if (indent === 0) return 0;
+  if (line.startsWith("\t")) return 1;
+  let leadingSpaces = 0;
+  while (leadingSpaces < indent && line[leadingSpaces] === " ") {
+    leadingSpaces++;
+  }
+  if (unit === "\t") {
+    return Math.min(leadingSpaces, 2);
+  }
+  return Math.min(leadingSpaces, unit.length);
 }
 
 function applyShift(
@@ -311,7 +351,13 @@ function applyShift(
   if (direction === 1) {
     if (firstLine === 0) return null;
     const aboveItem = parseListItem(lines[firstLine - 1]);
-    if (!aboveItem || aboveItem.indent < firstItem.indent) return null;
+    if (
+      !aboveItem ||
+      indentWidth(lines[firstLine - 1], aboveItem.indent) <
+        indentWidth(lines[firstLine], firstItem.indent)
+    ) {
+      return null;
+    }
   } else {
     for (let i = 0; i <= lastLine - firstLine; i++) {
       if (items[i].indent === 0) return null;
@@ -320,13 +366,13 @@ function applyShift(
 
   const tracked: LineCol[] = s.from === s.to ? [fromLC] : [fromLC, toLC];
   const movedLines = new Set<number>();
-  const oldIndents = new Set<number>();
-  const newSeeds: { line: number; indent: number }[] = [];
+  const oldWidths = new Set<number>();
+  const newSeeds: { line: number; width: number }[] = [];
 
   for (let i = firstLine; i <= endLine; i++) {
     const item = items[i - firstLine];
     movedLines.add(i);
-    oldIndents.add(item.indent);
+    oldWidths.add(indentWidth(lines[i], item.indent));
 
     if (direction === 1) {
       lines[i] = unit + lines[i];
@@ -334,26 +380,32 @@ function applyShift(
         if (lc.line === i) lc.col += unit.length;
       }
       if (item.number !== null) {
-        newSeeds.push({ line: i, indent: item.indent + unit.length });
+        newSeeds.push({
+          line: i,
+          width: indentWidth(lines[i], item.indent + unit.length),
+        });
       }
     } else {
-      const removed = Math.min(item.indent, unit.length);
+      const removed = outdentRemoveCount(lines[i], item.indent, unit);
       lines[i] = lines[i].slice(removed);
       for (const lc of tracked) {
         if (lc.line === i) lc.col = Math.max(0, lc.col - removed);
       }
       if (item.number !== null) {
-        newSeeds.push({ line: i, indent: item.indent - removed });
+        newSeeds.push({
+          line: i,
+          width: indentWidth(lines[i], item.indent - removed),
+        });
       }
     }
   }
 
-  const seeds: { line: number; indent: number }[] = [...newSeeds];
-  for (const oldIndent of oldIndents) {
-    const above = findNearestNumbered(lines, firstLine - 1, -1, oldIndent);
-    if (above !== null) seeds.push({ line: above, indent: oldIndent });
-    const below = findNearestNumbered(lines, endLine + 1, 1, oldIndent);
-    if (below !== null) seeds.push({ line: below, indent: oldIndent });
+  const seeds: { line: number; width: number }[] = [...newSeeds];
+  for (const oldWidth of oldWidths) {
+    const above = findNearestNumbered(lines, firstLine - 1, -1, oldWidth);
+    if (above !== null) seeds.push({ line: above, width: oldWidth });
+    const below = findNearestNumbered(lines, endLine + 1, 1, oldWidth);
+    if (below !== null) seeds.push({ line: below, width: oldWidth });
   }
 
   renumberTouchedRuns(lines, seeds, movedLines, tracked);

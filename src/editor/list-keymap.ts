@@ -1,4 +1,4 @@
-import { type Extension, Prec, type Range } from "@codemirror/state";
+import { EditorState, type Extension, Prec, type Range } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -16,7 +16,7 @@ import {
   type TextState,
 } from "./lists";
 
-const DEFAULT_UNIT = "  ";
+const DEFAULT_UNIT = "\t";
 
 export function minimalChange(
   oldDoc: string,
@@ -177,7 +177,10 @@ function listIndentVisualPlugin(indentSize: number): Extension {
 }
 
 /** CodeMirror extension for list Enter, Tab, Shift+Tab, Backspace, and Android IME support. */
-export function listEditingExtension(unit: string = DEFAULT_UNIT): Extension {
+export function listEditingExtension(
+  unit: string = DEFAULT_UNIT,
+  tabSize: number = 2,
+): Extension {
   const listKeymap = Prec.high(
     keymap.of([
       {
@@ -243,9 +246,10 @@ export function listEditingExtension(unit: string = DEFAULT_UNIT): Extension {
   });
 
   return [
+    EditorState.tabSize.of(tabSize),
     listKeymap,
     imeBeforeInput,
     imeNewlineInput,
-    listIndentVisualPlugin(unit.length || 2),
+    listIndentVisualPlugin(tabSize),
   ];
 }

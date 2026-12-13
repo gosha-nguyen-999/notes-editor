@@ -3445,6 +3445,7 @@ html.is-capture #root {
 }
 
 .cm-image-preview-block {
+  display: block;
   margin: var(--space-2) 0 var(--space-3);
   line-height: 0;
   user-select: none;

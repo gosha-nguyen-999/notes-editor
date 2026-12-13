@@ -105,7 +105,7 @@ import {
 } from "../editor/attachments-extension";
 import {
   formatAttachmentError,
-  insertImageMarkdown,
+  insertImageBlock,
 } from "../editor/images-editor";
 import {
   ImagePreviewCache,
@@ -446,7 +446,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     if (!view || view.composing) return;
 
     const { state, reversed } = currentTextState(view);
-    const indentUnit = " ".repeat(listIndentRef.current);
+    const indentUnit = "\t";
     switch (item) {
       case "outdent": {
         const next = outdentListItem(state, indentUnit);
@@ -609,7 +609,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             to: Math.max(0, Math.min(atPos, state.doc.length)),
           }
         : state;
-    const next = insertImageMarkdown(baseState, embeds);
+    const next = insertImageBlock(baseState, embeds);
     dispatchTextState(view, baseState.doc, next, false, "input.paste");
     view.focus();
   };
@@ -846,7 +846,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         history(),
         drawSelection(),
         listEditingCompartmentRef.current.of(
-          listEditingExtension(" ".repeat(listIndentRef.current)),
+          listEditingExtension("\t", listIndentRef.current),
         ),
         formatShortcutsExtension(() => shortcutsByKeyRef.current),
         keymap.of([...defaultKeymap, ...historyKeymap]),
@@ -1472,7 +1472,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     if (!view) return;
     view.dispatch({
       effects: listEditingCompartmentRef.current.reconfigure(
-        listEditingExtension(" ".repeat(listIndent)),
+        listEditingExtension("\t", listIndent),
       ),
     });
   }, [listIndent]);
