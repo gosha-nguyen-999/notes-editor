@@ -1,3 +1,8 @@
+import {
+  parseCommitList,
+  type PageHistorySource,
+  type PageRevision,
+} from "./page-history";
 import type { ShaMap } from "./sync-plan";
 import {
   RemoteError,
@@ -47,7 +52,7 @@ function encodeSegments(path: string): string {
     .join("/");
 }
 
-export class GitHubRemote implements Remote {
+export class GitHubRemote implements Remote, PageHistorySource {
   private readonly owner: string;
   private readonly repo: string;
   private readonly branch: string;
@@ -303,5 +308,53 @@ export class GitHubRemote implements Remote {
     if (!res.ok) {
       this.throwForStatus(res);
     }
+  }
+
+  async listRevisions(
+    repoPath: string,
+    limit: number = 30,
+  ): Promise<PageRevision[]> {
+    const clamped = Math.min(100, Math.max(1, Math.floor(limit)));
+    const res = await this.request(
+      `/commits?sha=${encodeURIComponent(this.branch)}&path=${encodeURIComponent(repoPath)}&per_page=${clamped}`,
+    );
+    if (res.status === 404 || res.status === 409) {
+      return [];
+    }
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+    return parseCommitList(await res.json());
+  }
+
+  async readRevision(
+    repoPath: string,
+    revisionId: string,
+  ): Promise<string | null> {
+    const res = await this.request(
+      `/contents/${encodeSegments(repoPath)}?ref=${encodeURIComponent(revisionId)}`,
+    );
+    if (res.status === 404) {
+      return null;
+    }
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+    const data = (await res.json()) as {
+      content?: string;
+      encoding?: string;
+      sha?: string;
+    };
+    if (
+      data.encoding === "base64" &&
+      typeof data.content === "string" &&
+      data.content.length > 0
+    ) {
+      return decodeBase64Utf8(data.content);
+    }
+    if (typeof data.sha === "string" && data.sha.length > 0) {
+      return await this.getBlob(data.sha);
+    }
+    return "";
   }
 }
