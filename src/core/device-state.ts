@@ -3,6 +3,9 @@ import { isSameOrInside, remapPath } from "./page-paths";
 import type { TreeNode } from "./pages";
 
 export const MAX_PLACES = 200;
+export const DEFAULT_SIDEBAR_WIDTH = 260;
+export const MIN_SIDEBAR_WIDTH = 200;
+export const MAX_SIDEBAR_WIDTH = 480;
 
 export interface PagePlace {
   cursor: number;
@@ -14,6 +17,13 @@ export interface DeviceState {
   lastPage: string | null;
   expanded: string[];
   places: ({ path: string } & PagePlace)[];
+  sidebarWidth?: number;
+}
+
+export function clampSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) return DEFAULT_SIDEBAR_WIDTH;
+  const rounded = Math.round(width);
+  return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, rounded));
 }
 
 export function emptyDeviceState(): DeviceState {
@@ -99,12 +109,16 @@ export function parseDeviceState(text: string | null): DeviceState {
     }
   }
 
-  return {
+  const state: DeviceState = {
     version: 1,
     lastPage,
     expanded,
     places,
   };
+  if (typeof obj.sidebarWidth === "number" && Number.isFinite(obj.sidebarWidth)) {
+    state.sidebarWidth = clampSidebarWidth(obj.sidebarWidth);
+  }
+  return state;
 }
 
 export function serializeDeviceState(s: DeviceState): string {
@@ -155,6 +169,20 @@ export function placeOf(s: DeviceState, path: string): PagePlace | null {
   return { cursor: entry.cursor, scrollTop: entry.scrollTop };
 }
 
+export function setSidebarWidth(
+  s: DeviceState,
+  width: number | null,
+): DeviceState {
+  if (width === null) {
+    const { sidebarWidth: _omit, ...rest } = s;
+    return rest;
+  }
+  return {
+    ...s,
+    sidebarWidth: clampSidebarWidth(width),
+  };
+}
+
 export function remapInside(
   s: DeviceState,
   from: string,
@@ -170,7 +198,7 @@ export function remapInside(
     }
   }
 
-  return {
+  const next: DeviceState = {
     version: 1,
     lastPage: s.lastPage === null ? null : remapPath(s.lastPage, from, to),
     expanded,
@@ -179,10 +207,14 @@ export function remapInside(
       path: remapPath(p.path, from, to),
     })),
   };
+  if (s.sidebarWidth !== undefined) {
+    next.sidebarWidth = s.sidebarWidth;
+  }
+  return next;
 }
 
 export function forgetInside(s: DeviceState, path: string): DeviceState {
-  return {
+  const next: DeviceState = {
     version: 1,
     lastPage:
       s.lastPage !== null && isSameOrInside(s.lastPage, path)
@@ -191,6 +223,10 @@ export function forgetInside(s: DeviceState, path: string): DeviceState {
     expanded: s.expanded.filter((p) => !isSameOrInside(p, path)),
     places: s.places.filter((p) => !isSameOrInside(p.path, path)),
   };
+  if (s.sidebarWidth !== undefined) {
+    next.sidebarWidth = s.sidebarWidth;
+  }
+  return next;
 }
 
 function collectPaths(nodes: TreeNode[], out: Set<string>): void {
@@ -206,12 +242,16 @@ export function pruneToTree(s: DeviceState, tree: TreeNode[]): DeviceState {
   const valid = new Set<string>();
   collectPaths(tree, valid);
 
-  return {
+  const next: DeviceState = {
     version: 1,
     lastPage: s.lastPage !== null && valid.has(s.lastPage) ? s.lastPage : null,
     expanded: s.expanded.filter((p) => valid.has(p)),
     places: s.places.filter((p) => valid.has(p.path)),
   };
+  if (s.sidebarWidth !== undefined) {
+    next.sidebarWidth = s.sidebarWidth;
+  }
+  return next;
 }
 
 export class DeviceStateStore {

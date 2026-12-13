@@ -67,6 +67,8 @@ interface PageViewProps {
   onOpenPage: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onInsertImage?: () => void;
   onAttachFile?: () => void;
   onAssetAdded?: () => void;
@@ -113,6 +115,8 @@ export function PageView({
   onOpenPage,
   onBack,
   onOpenPageMenu,
+  isFavorite = false,
+  onToggleFavorite,
   onInsertImage,
   onAttachFile,
   onAssetAdded,
@@ -271,10 +275,24 @@ export function PageView({
       </button>
     ) : null;
 
+  const favoriteBtn = onToggleFavorite ? (
+    <button
+      type="button"
+      className={`page-header-action-btn page-favorite-btn${isFavorite ? " is-favorite" : ""}`}
+      aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+      aria-pressed={isFavorite}
+      title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+      onClick={onToggleFavorite}
+    >
+      {isFavorite ? "★" : "☆"}
+    </button>
+  ) : null;
+
   const headerRightSlot =
-    matchBar || insertImageBtn || attachFileBtn ? (
+    matchBar || favoriteBtn || insertImageBtn || attachFileBtn ? (
       <div className="page-header-right">
         {matchBar}
+        {favoriteBtn}
         {insertImageBtn}
         {attachFileBtn}
       </div>

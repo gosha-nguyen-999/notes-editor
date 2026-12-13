@@ -1,6 +1,6 @@
 # Task 052: Search modal & Sidebar overhaul (Favorites, Recent, Trash, Settings footer, resizable width, compact tree)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -153,10 +153,10 @@ Save in `tasks/screenshots/052/` (using synthetic test notes only):
 - Release builds.
 
 ## Done when
-- [ ] `cleanSnippet` implemented in `src/core/search.ts` and Search modal replaces the sidebar search panel on desktop & mobile.
-- [ ] `src/core/favorites.ts` implemented and synced via `.notes-editor/favorites.json`; Favorites (15 + "See more") and Recent (10) sections wired in sidebar + star toggles in `PageView` and `RowMenu`.
-- [ ] Trash moved to its own section with icon; **⚙ Settings** button placed in bottom footer.
-- [ ] Resizable desktop sidebar (`sidebarWidth` persisted in `device-state.json`) and compact `10px` tree indentation implemented.
-- [ ] Screenshots saved in `tasks/screenshots/052/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `cleanSnippet` implemented in `src/core/search.ts` and Search modal replaces the sidebar search panel on desktop & mobile.
+- [x] `src/core/favorites.ts` implemented and synced via `.notes-editor/favorites.json`; Favorites (15 + "See more") and Recent (10) sections wired in sidebar + star toggles in `PageView` and `RowMenu`.
+- [x] Trash moved to its own section with icon; **⚙ Settings** button placed in bottom footer.
+- [x] Resizable desktop sidebar (`sidebarWidth` persisted in `device-state.json`) and compact `10px` tree indentation implemented.
+- [x] Screenshots saved in `tasks/screenshots/052/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.

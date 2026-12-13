@@ -180,6 +180,137 @@ export function makeSnippet(text: string, match: Range): Snippet {
   };
 }
 
+const CLEAN_TOKEN_RE =
+  /!\[([^\]]*)\]\([^)]*\)|\[\[([^\]\n]+)\]\]|\[([^\]]+)\]\((?:[^)]+\)|[^)\n]*…$)/g;
+
+/** Cleans raw Markdown links, `[[Page links]]`, and image syntax in a search snippet while remapping `from..to`.
+ *  Leaves a link/page-link intact if the highlighted match itself overlaps the hidden URL or target prefix. */
+export function cleanSnippet(snippet: Snippet): Snippet {
+  const raw = snippet.text;
+  const origFrom = Math.max(0, Math.min(raw.length, snippet.from));
+  const origTo = Math.max(origFrom, Math.min(raw.length, snippet.to));
+
+  const posMap = new Array<number>(raw.length + 1);
+  let out = "";
+  let cursor = 0;
+
+  const emitRaw = (start: number, end: number) => {
+    for (let i = start; i < end; i++) {
+      posMap[i] = out.length;
+      out += raw[i];
+    }
+  };
+
+  const emitSliceReplacement = (
+    tokStart: number,
+    tokEnd: number,
+    keepStart: number,
+    keepEnd: number,
+  ) => {
+    for (let i = tokStart; i < keepStart; i++) {
+      posMap[i] = out.length;
+    }
+    const baseOut = out.length;
+    for (let i = keepStart; i < keepEnd; i++) {
+      posMap[i] = baseOut + (i - keepStart);
+    }
+    out += raw.slice(keepStart, keepEnd);
+    for (let i = keepEnd; i < tokEnd; i++) {
+      posMap[i] = out.length;
+    }
+  };
+
+  CLEAN_TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CLEAN_TOKEN_RE.exec(raw)) !== null) {
+    const tokStart = match.index;
+    const tokEnd = tokStart + match[0].length;
+
+    if (tokStart > cursor) {
+      emitRaw(cursor, tokStart);
+    }
+
+    if (match[1] !== undefined) {
+      // Image: ![alt](url)
+      const alt = match[1];
+      const altStart = tokStart + 2;
+      const altEnd = altStart + alt.length;
+      const urlOverlaps =
+        origFrom < origTo && origTo > altEnd + 1 && origFrom < tokEnd;
+      if (urlOverlaps) {
+        emitRaw(tokStart, tokEnd);
+      } else if (alt.length > 0) {
+        emitSliceReplacement(tokStart, tokEnd, altStart, altEnd);
+      } else {
+        for (let i = tokStart; i < tokEnd; i++) {
+          posMap[i] = out.length;
+        }
+        out += "[Image]";
+      }
+    } else if (match[2] !== undefined) {
+      // Page link: [[target|label]] or [[target]]
+      const inner = match[2];
+      const innerStart = tokStart + 2;
+      const pipeIdx = inner.indexOf("|");
+      if (pipeIdx !== -1) {
+        const labelStart = innerStart + pipeIdx + 1;
+        const labelEnd = innerStart + inner.length;
+        const hiddenTargetOverlaps =
+          origFrom < origTo &&
+          origFrom < innerStart + pipeIdx &&
+          origTo > innerStart;
+        if (hiddenTargetOverlaps) {
+          emitRaw(tokStart, tokEnd);
+        } else {
+          emitSliceReplacement(tokStart, tokEnd, labelStart, labelEnd);
+        }
+      } else {
+        const slashIdx = inner.lastIndexOf("/");
+        const segStart = innerStart + (slashIdx === -1 ? 0 : slashIdx + 1);
+        const segEnd = innerStart + inner.length;
+        const hiddenPrefixOverlaps =
+          slashIdx !== -1 &&
+          origFrom < origTo &&
+          origFrom < segStart &&
+          origTo > innerStart;
+        if (hiddenPrefixOverlaps) {
+          emitRaw(tokStart, tokEnd);
+        } else {
+          emitSliceReplacement(tokStart, tokEnd, segStart, segEnd);
+        }
+      }
+    } else if (match[3] !== undefined) {
+      // Markdown link: [label](url)
+      const label = match[3];
+      const labelStart = tokStart + 1;
+      const labelEnd = labelStart + label.length;
+      const urlOverlaps =
+        origFrom < origTo && origTo > labelEnd + 1 && origFrom < tokEnd;
+      if (urlOverlaps) {
+        emitRaw(tokStart, tokEnd);
+      } else {
+        emitSliceReplacement(tokStart, tokEnd, labelStart, labelEnd);
+      }
+    }
+
+    cursor = tokEnd;
+  }
+
+  if (cursor < raw.length) {
+    emitRaw(cursor, raw.length);
+  }
+  posMap[raw.length] = out.length;
+
+  const newFrom = Math.max(0, Math.min(out.length, posMap[origFrom]));
+  const newTo = Math.max(newFrom, Math.min(out.length, posMap[origTo]));
+  return {
+    text: out,
+    from: newFrom,
+    to: newTo,
+    line: snippet.line,
+  };
+}
+
 /** Pages whose name or text matches: title matches first, then in the order given. Blank query: []. */
 export function searchPages(pages: PageText[], query: string): SearchResult[] {
   const foldedQuery = foldText(query.trim());

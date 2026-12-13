@@ -37,7 +37,7 @@
   --sidebar-width: 260px;
   --row-height: 28px;          /* tree rows on Windows */
   --row-height-touch: 44px;    /* tree rows in the narrow (phone) layout */
-  --indent: 16px;              /* per tree level */
+  --indent: 10px;              /* per tree level */
   --radius: 4px;
 
   /* Layout switch: below this width the app uses the one-screen-at-a-time (phone) layout. */

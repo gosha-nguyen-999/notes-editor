@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { splitPath } from "../core/pages";
-import type { SearchResult, Snippet } from "../core/search";
+import { cleanSnippet, type SearchResult, type Snippet } from "../core/search";
 
 interface SearchPanelProps {
   query: string;
   results: SearchResult[];
+  recentPaths: string[];
   loading: boolean;
   narrow: boolean;
   focusTrigger: number;
@@ -19,7 +20,8 @@ interface NavItem {
   matchIndex: number | null;
 }
 
-function renderSnippet(snippet: Snippet) {
+function renderSnippet(rawSnippet: Snippet) {
+  const snippet = cleanSnippet(rawSnippet);
   const before = snippet.text.slice(0, snippet.from);
   const match = snippet.text.slice(snippet.from, snippet.to);
   const after = snippet.text.slice(snippet.to);
@@ -32,9 +34,15 @@ function renderSnippet(snippet: Snippet) {
   );
 }
 
+function parentBreadcrumb(path: string): string {
+  const { parent } = splitPath(path);
+  return parent === "" ? "" : parent.split("/").join(" › ");
+}
+
 export function SearchPanel({
   query,
   results,
+  recentPaths,
   loading,
   narrow,
   focusTrigger,
@@ -44,9 +52,18 @@ export function SearchPanel({
 }: SearchPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [activeIdx, setActiveIdx] = useState<number>(-1);
+  const [activeIdx, setActiveIdx] = useState<number>(0);
+
+  const hasQuery = query.trim() !== "";
 
   const navItems = useMemo<NavItem[]>(() => {
+    if (!hasQuery) {
+      return recentPaths.map((path) => ({
+        key: `recent:${path}`,
+        path,
+        matchIndex: null,
+      }));
+    }
     const out: NavItem[] = [];
     for (const r of results) {
       out.push({
@@ -63,7 +80,7 @@ export function SearchPanel({
       });
     }
     return out;
-  }, [results]);
+  }, [hasQuery, recentPaths, results]);
 
   // Focus input when opened or when Ctrl+Shift+F is pressed while already open
   useEffect(() => {
@@ -77,8 +94,8 @@ export function SearchPanel({
 
   // Reset active highlight when query or results change
   useEffect(() => {
-    setActiveIdx(-1);
-  }, [query, results]);
+    setActiveIdx(navItems.length > 0 ? 0 : -1);
+  }, [query, navItems.length]);
 
   // Keep active item scrolled into view
   useEffect(() => {
@@ -130,27 +147,59 @@ export function SearchPanel({
     }
   };
 
-  const hasQuery = query.trim() !== "";
   const countLabel =
     results.length === 1 ? "1 page" : `${results.length} pages`;
 
   let navCursor = 0;
 
-  const listContent = (
+  const listContent = !hasQuery ? (
+    recentPaths.length > 0 ? (
+      <>
+        <div className="search-section-heading">Recent</div>
+        <div className="search-results" role="listbox" aria-label="Recent pages">
+          {recentPaths.map((path, idx) => {
+            const { name } = splitPath(path);
+            const parentLabel = parentBreadcrumb(path);
+            const highlighted = idx === activeIdx;
+            return (
+              <button
+                key={path}
+                type="button"
+                role="option"
+                data-search-nav={idx}
+                data-search-path={path}
+                aria-selected={highlighted}
+                className={`search-page-row${highlighted ? " is-highlighted" : ""}`}
+                onClick={() => onOpenResult(path, null)}
+              >
+                <div className="search-page-info">
+                  <span className="search-page-title">{name}</span>
+                  {parentLabel && (
+                    <span className="search-page-parent">{parentLabel}</span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </>
+    ) : (
+      <div className="search-empty">Type to search all pages.</div>
+    )
+  ) : (
     <>
-      {hasQuery && !loading && results.length > 0 && (
+      {!loading && results.length > 0 && (
         <div className="search-count">{countLabel}</div>
       )}
-      {loading && hasQuery && results.length === 0 ? (
+      {loading && results.length === 0 ? (
         <div className="search-empty">Searching…</div>
-      ) : hasQuery && results.length === 0 ? (
+      ) : results.length === 0 ? (
         <div className="search-empty">No results.</div>
       ) : (
         <div className="search-results" role="listbox" aria-label="Search results">
           {results.map((result) => {
-            const { parent, name } = splitPath(result.path);
-            const parentLabel =
-              parent === "" ? "" : parent.split("/").join(" › ");
+            const { name } = splitPath(result.path);
+            const parentLabel = parentBreadcrumb(result.path);
             const pageNavIdx = navCursor++;
             const pageHighlighted = pageNavIdx === activeIdx;
 
@@ -170,10 +219,12 @@ export function SearchPanel({
                     )
                   }
                 >
-                  <span className="search-page-title">{name}</span>
-                  {parentLabel && (
-                    <span className="search-page-parent">{parentLabel}</span>
-                  )}
+                  <div className="search-page-info">
+                    <span className="search-page-title">{name}</span>
+                    {parentLabel && (
+                      <span className="search-page-parent">{parentLabel}</span>
+                    )}
+                  </div>
                   {result.matchCount > 0 && (
                     <span className="search-page-count">
                       {result.matchCount}
@@ -230,11 +281,24 @@ export function SearchPanel({
             ref={inputRef}
             type="text"
             className="switcher-screen-input"
-            placeholder="Search all pages"
+            placeholder="Search all pages…"
             aria-label="Search all pages"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
           />
+          {query && (
+            <button
+              type="button"
+              className="search-close-button"
+              aria-label="Clear search"
+              onClick={() => {
+                onQueryChange("");
+                inputRef.current?.focus();
+              }}
+            >
+              ×
+            </button>
+          )}
         </header>
         <div ref={listRef} className="search-body is-narrow">
           {listContent}
@@ -244,30 +308,70 @@ export function SearchPanel({
   }
 
   return (
-    <aside className="sidebar" onKeyDown={handleKeyDown}>
-      <div className="search-sidebar-header">
-        <input
-          ref={inputRef}
-          type="text"
-          className="search-sidebar-input"
-          placeholder="Search all pages"
-          aria-label="Search all pages"
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-        />
-        <button
-          type="button"
-          className="search-close-button"
-          aria-label="Close search"
-          title="Close (Esc)"
-          onClick={onClose}
-        >
-          ×
-        </button>
+    <div
+      className="search-modal-backdrop"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        className="search-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search all pages"
+        onKeyDown={handleKeyDown}
+      >
+        <div className="search-modal-header">
+          <svg
+            className="search-modal-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="7"
+              cy="7"
+              r="4.5"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <line
+              x1="10.4"
+              y1="10.4"
+              x2="14"
+              y2="14"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+          <input
+            ref={inputRef}
+            type="text"
+            className="search-modal-input"
+            placeholder="Search all pages…"
+            aria-label="Search all pages"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+          />
+          <button
+            type="button"
+            className="search-close-button"
+            aria-label="Close search"
+            title="Close (Esc)"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <div ref={listRef} className="search-body">
+          {listContent}
+        </div>
       </div>
-      <div ref={listRef} className="search-body">
-        {listContent}
-      </div>
-    </aside>
+    </div>
   );
 }
