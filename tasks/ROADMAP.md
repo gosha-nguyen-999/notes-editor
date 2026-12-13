@@ -16,7 +16,7 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 | 1 | Duplicate page + copy page out as formatted text | 039 Duplicate page · 040 Copy as formatted text | Done |
 | 2 | `[[Page links]]`, kept correct on rename and move | 041 `[[Page links]]` core & duplicate options · 042 `[[Page links]]` editor & formatted copy | Done |
 | 3 | Page history (read-only, from GitHub commits) | 043 Page history | Done |
-| 4 | Images and attachments (images first; size limit) | 044 Binary files, page asset storage & binary GitHub sync | 044 Done |
+| 4 | Images and attachments (images first; size limit) | 044 Binary files, page asset storage & binary GitHub sync · 045 Images in the editor | 044 Done · 045 To do |
 | 5 | Google sign-in + Google Drive (prototype task first) | – | |
 | 6 | Web version + public demo (prototype task first) | – | |
 | 7 | Notion importer (after images) | – | |
