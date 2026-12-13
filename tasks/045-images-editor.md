@@ -1,6 +1,6 @@
 # Task 045: Images in the editor (paste, drop, insert & inline preview)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -102,7 +102,7 @@ Sample tree + small fixture PNG only (never a real notes repo or token).
 - Image resizing/cropping/captions editor, fetching remote `https://` images inline.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/045/` and the live checks described in the pull request.
-- [ ] No new dependencies (neither npm nor Cargo).
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/045/` and the live checks described in the pull request.
+- [x] No new dependencies (neither npm nor Cargo).
+- [x] Pull request opened with the description from `AGENTS.md`.

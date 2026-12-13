@@ -1,6 +1,7 @@
 import { type Extension, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
+import { isImageFileName } from "../core/attachments";
 import { readClipboardText } from "../platform/index";
 import { pasteUrl } from "./links";
 import { currentTextState, minimalChange } from "./list-keymap";
@@ -65,13 +66,49 @@ export function runPlainTextPaste(view: EditorView): void {
   });
 }
 
-/** CodeMirror extension for URL paste over selection and formatted HTML-to-markdown paste. */
-export function pasteExtension(): Extension {
+function extractClipboardImageFiles(dt: DataTransfer): File[] {
+  const images: File[] = [];
+  if (dt.items && dt.items.length > 0) {
+    for (let i = 0; i < dt.items.length; i++) {
+      const item = dt.items[i];
+      if (item.kind !== "file") continue;
+      const file = item.getAsFile();
+      if (!file) continue;
+      if (file.type.startsWith("image/") || isImageFileName(file.name)) {
+        images.push(file);
+      }
+    }
+  }
+  if (images.length === 0 && dt.files && dt.files.length > 0) {
+    for (let i = 0; i < dt.files.length; i++) {
+      const file = dt.files[i];
+      if (file.type.startsWith("image/") || isImageFileName(file.name)) {
+        images.push(file);
+      }
+    }
+  }
+  return images;
+}
+
+/** CodeMirror extension for image paste, URL paste over selection, and formatted HTML-to-markdown paste. */
+export function pasteExtension(
+  onPasteImageFiles?: (files: File[], view: EditorView) => void,
+): Extension {
   return Prec.highest(
     EditorView.domEventHandlers({
       paste(event, view) {
         const dt = event.clipboardData;
         if (!dt) return false;
+
+        // 0. Clipboard image files -> save into <Page>/.assets/ and insert markdown embeds
+        if (onPasteImageFiles) {
+          const imageFiles = extractClipboardImageFiles(dt);
+          if (imageFiles.length > 0) {
+            event.preventDefault();
+            onPasteImageFiles(imageFiles, view);
+            return true;
+          }
+        }
 
         // 1. Plain text that is a URL over a selection -> pasteUrl (task 022)
         const plain = dt.getData("text/plain") ?? "";

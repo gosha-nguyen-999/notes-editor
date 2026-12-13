@@ -89,14 +89,31 @@ import {
   resolvePageTarget,
   type PagePickerItem,
 } from "../editor/page-links-editor";
+import {
+  formatImageMarkdown,
+  savePageAsset,
+} from "../core/attachments";
+import {
+  formatAttachmentError,
+  insertImageMarkdown,
+} from "../editor/images-editor";
+import {
+  ImagePreviewCache,
+  imagesExtension,
+  setImagesPagePath,
+  type ImageLightboxRequest,
+} from "../editor/images-extension";
 import { pasteExtension } from "../editor/paste-extension";
 import { isBlockedLink } from "../editor/links";
 import {
   BLOCKED_LINK_MESSAGE,
   copyText,
+  notesFileSystem,
   openExternal,
+  type PickedImageFile,
 } from "../platform/index";
 import { EditorToolbar } from "./EditorToolbar";
+import { ImageLightbox } from "./ImageLightbox";
 import { LinkForm } from "./LinkForm";
 import { LinkPopup } from "./LinkPopup";
 import { PageLinkForm } from "./PageLinkForm";
@@ -199,6 +216,11 @@ export interface EditorHandle {
   focus(): void;
   /** Replace editor text after an external reload while preserving cursor position (clamped to end). */
   replaceExternalText(nextText: string): void;
+  /** Save image files into the current page's `.assets/` folder and insert markdown embeds at cursor (or `atPos`). */
+  insertImageFiles(
+    files: readonly PickedImageFile[],
+    atPos?: number,
+  ): Promise<void>;
 }
 
 interface EditorProps {
@@ -236,6 +258,10 @@ interface EditorProps {
   onFoldsChange?: (path: string, keys: FoldKey[]) => void;
   /** Called when toggle peeks change. */
   onPeeksChange?: (path: string, keys: FoldKey[]) => void;
+  /** Called after saving one or more page assets so sync picks up `.assets/` changes. */
+  onAssetAdded?: () => void;
+  /** Show a non-blocking user notice toast (e.g. oversized or unsupported image). */
+  onNotice?: (message: string) => void;
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
@@ -257,6 +283,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     onPlaceChange,
     onFoldsChange,
     onPeeksChange,
+    onAssetAdded,
+    onNotice,
   },
   ref,
 ) {
@@ -267,8 +295,16 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const onPlaceChangeRef = useRef(onPlaceChange);
   const onFoldsChangeRef = useRef(onFoldsChange);
   const onPeeksChangeRef = useRef(onPeeksChange);
+  const onAssetAddedRef = useRef(onAssetAdded);
+  onAssetAddedRef.current = onAssetAdded;
+  const onNoticeRef = useRef(onNotice);
+  onNoticeRef.current = onNotice;
   const onOpenPageLinkRef = useRef(onOpenPageLink);
   onOpenPageLinkRef.current = onOpenPageLink;
+  const imageCacheRef = useRef<ImagePreviewCache>(new ImagePreviewCache());
+  const [lightbox, setLightbox] = useState<ImageLightboxRequest | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragDepthRef = useRef(0);
   const treeRef = useRef<TreeNode[]>(tree);
   treeRef.current = tree;
   const shortcutsByKeyRef = useRef(shortcutsByKey);
@@ -435,6 +471,81 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   onFoldsChangeRef.current = onFoldsChange;
   onPeeksChangeRef.current = onPeeksChange;
 
+  const insertImageFilesImpl = async (
+    files: readonly PickedImageFile[],
+    atPos?: number,
+  ) => {
+    const targetPage = pagePathRef.current;
+    if (!targetPage || files.length === 0) return;
+
+    const fs = notesFileSystem();
+    const embeds: string[] = [];
+    let firstError: string | null = null;
+
+    for (const file of files) {
+      try {
+        const saved = await savePageAsset({
+          fs,
+          pagePath: targetPage,
+          bytes: file.bytes,
+          fileName: file.name || undefined,
+          mimeType: file.type,
+          imagesOnly: true,
+        });
+        imageCacheRef.current.invalidate(saved.repoPath);
+        embeds.push(formatImageMarkdown(targetPage, saved.fileName));
+      } catch (err: unknown) {
+        if (firstError === null) {
+          firstError = formatAttachmentError(err);
+        }
+      }
+    }
+
+    if (firstError !== null) {
+      onNoticeRef.current?.(firstError);
+    }
+
+    if (embeds.length === 0) return;
+
+    onAssetAddedRef.current?.();
+
+    const view = viewRef.current;
+    if (!view || pagePathRef.current !== targetPage) return;
+
+    const { state } = currentTextState(view);
+    const baseState =
+      atPos !== undefined
+        ? {
+            doc: state.doc,
+            from: Math.max(0, Math.min(atPos, state.doc.length)),
+            to: Math.max(0, Math.min(atPos, state.doc.length)),
+          }
+        : state;
+    const next = insertImageMarkdown(baseState, embeds);
+    dispatchTextState(view, baseState.doc, next, false, "input.paste");
+    view.focus();
+  };
+
+  const insertBrowserFiles = async (files: readonly File[], atPos?: number) => {
+    if (files.length === 0) return;
+    const picked: PickedImageFile[] = [];
+    for (const file of files) {
+      try {
+        const buf = await file.arrayBuffer();
+        picked.push({
+          name: file.name,
+          type: file.type,
+          bytes: new Uint8Array(buf),
+        });
+      } catch (err: unknown) {
+        onNoticeRef.current?.(formatAttachmentError(err));
+      }
+    }
+    if (picked.length > 0) {
+      await insertImageFilesImpl(picked, atPos);
+    }
+  };
+
   const createState = (doc: string, place: PagePlace | null | undefined) => {
     const anchor = Math.min(
       Math.max(0, Math.floor(place?.cursor ?? 0)),
@@ -453,7 +564,14 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownExtension(),
         markdownStylePlugin(),
-        pasteExtension(),
+        pasteExtension((files) => {
+          void insertBrowserFiles(files);
+        }),
+        imagesExtension(
+          pagePathRef.current,
+          imageCacheRef.current,
+          (req) => setLightbox(req),
+        ),
         linksExtension(),
         pageLinksExtension(treeRef.current),
         checkboxExtension(),
@@ -771,6 +889,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           });
         }
       },
+      async insertImageFiles(
+        files: readonly PickedImageFile[],
+        atPos?: number,
+      ) {
+        await insertImageFilesImpl(files, atPos);
+      },
     }),
     [],
   );
@@ -905,6 +1029,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       registerToggleMenuHandler(view, null);
       registerLinkUiHandlers(view, null);
       registerPageLinkUiHandlers(view, null);
+      imageCacheRef.current.clear();
       view.scrollDOM.removeEventListener("scroll", onScroll);
       view.destroy();
       viewRef.current = null;
@@ -927,6 +1052,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     setPageLinkPopup(null);
     setPageLinkForm(null);
     setPageLinkPicker(null);
+    setLightbox(null);
+    imageCacheRef.current.clear();
     dismissedTriggerKeyRef.current = null;
     view.setState(createState(initialText, initialPlace));
     focusAndRestoreScroll(
@@ -1044,6 +1171,20 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
   }, [tree]);
 
+  // Keep inline image previews resolved against the latest page path (e.g. after rename/move)
+  const lastImagesPagePathRef = useRef<string>(pagePath);
+  useEffect(() => {
+    if (lastImagesPagePathRef.current === pagePath) return;
+    lastImagesPagePathRef.current = pagePath;
+    const view = viewRef.current;
+    if (!view) return;
+    imageCacheRef.current.clear();
+    view.dispatch({
+      effects: setImagesPagePath.of(pagePath),
+      annotations: externalSync.of(true),
+    });
+  }, [pagePath]);
+
   // Update search match decorations / jump when matchHighlight changes on the already-open page
   useEffect(() => {
     const view = viewRef.current;
@@ -1054,7 +1195,44 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
   return (
     <>
-      <div className="editor-host" ref={hostRef} />
+      <div
+        className={`editor-host${isDragOver ? " is-drag-over" : ""}`}
+        ref={hostRef}
+        onDragEnter={(e) => {
+          if (!e.dataTransfer?.types.includes("Files")) return;
+          e.preventDefault();
+          dragDepthRef.current += 1;
+          setIsDragOver(true);
+        }}
+        onDragOver={(e) => {
+          if (!e.dataTransfer?.types.includes("Files")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={(e) => {
+          if (!e.dataTransfer?.types.includes("Files")) return;
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+          if (dragDepthRef.current === 0) {
+            setIsDragOver(false);
+          }
+        }}
+        onDrop={(e) => {
+          dragDepthRef.current = 0;
+          setIsDragOver(false);
+          const files = e.dataTransfer?.files;
+          if (!files || files.length === 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const view = viewRef.current;
+          const dropPos = view
+            ? (view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? undefined)
+            : undefined;
+          void insertBrowserFiles(Array.from(files), dropPos);
+        }}
+      />
+      {lightbox && (
+        <ImageLightbox image={lightbox} onClose={() => setLightbox(null)} />
+      )}
       {toggleMenu && (
         <ToggleMenu
           narrow={narrow}
