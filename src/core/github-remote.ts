@@ -24,8 +24,7 @@ const API_BASE = "https://api.github.com";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8");
 
-export function encodeBase64Utf8(text: string): string {
-  const bytes = encoder.encode(text);
+export function encodeBase64Bytes(bytes: Uint8Array): string {
   let binary = "";
   const chunkSize = 0x8000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -35,14 +34,22 @@ export function encodeBase64Utf8(text: string): string {
   return btoa(binary);
 }
 
-export function decodeBase64Utf8(base64: string): string {
+export function decodeBase64Bytes(base64: string): Uint8Array {
   const clean = base64.replace(/\s+/g, "");
   const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return decoder.decode(bytes);
+  return bytes;
+}
+
+export function encodeBase64Utf8(text: string): string {
+  return encodeBase64Bytes(encoder.encode(text));
+}
+
+export function decodeBase64Utf8(base64: string): string {
+  return decoder.decode(decodeBase64Bytes(base64));
 }
 
 function encodeSegments(path: string): string {
@@ -215,10 +222,45 @@ export class GitHubRemote implements Remote, PageHistorySource {
     return decodeBase64Utf8(data.content);
   }
 
+  async getBlobBytes(sha: string): Promise<Uint8Array> {
+    const res = await this.request(`/git/blobs/${encodeURIComponent(sha)}`);
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+
+    const data = (await res.json()) as {
+      content?: string;
+      encoding?: string;
+    };
+    if (typeof data.content !== "string") {
+      throw new RemoteError("other", "Invalid blob response from GitHub.");
+    }
+    if (data.encoding === "utf-8") {
+      return encoder.encode(data.content);
+    }
+    return decodeBase64Bytes(data.content);
+  }
+
   async createBlob(text: string): Promise<string> {
     const res = await this.request("/git/blobs", {
       method: "POST",
       body: { content: text, encoding: "utf-8" },
+    });
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+
+    const data = (await res.json()) as { sha?: string };
+    if (!data.sha) {
+      throw new RemoteError("other", "Invalid blob creation response.");
+    }
+    return data.sha;
+  }
+
+  async createBlobBytes(bytes: Uint8Array): Promise<string> {
+    const res = await this.request("/git/blobs", {
+      method: "POST",
+      body: { content: encodeBase64Bytes(bytes), encoding: "base64" },
     });
     if (!res.ok) {
       this.throwForStatus(res);
@@ -302,6 +344,24 @@ export class GitHubRemote implements Remote, PageHistorySource {
       body: {
         message,
         content: encodeBase64Utf8(text),
+        branch: this.branch,
+      },
+    });
+    if (!res.ok) {
+      this.throwForStatus(res);
+    }
+  }
+
+  async createFirstFileBytes(
+    path: string,
+    bytes: Uint8Array,
+    message: string,
+  ): Promise<void> {
+    const res = await this.request(`/contents/${encodeSegments(path)}`, {
+      method: "PUT",
+      body: {
+        message,
+        content: encodeBase64Bytes(bytes),
         branch: this.branch,
       },
     });

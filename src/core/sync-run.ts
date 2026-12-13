@@ -1,8 +1,11 @@
+import { MAX_ATTACHMENT_BYTES, uniqueAssetName } from "./attachments";
 import type { FileSystem } from "./fs";
 import {
   caseClashes,
   commitMessage,
   gitBlobSha,
+  gitBlobShaBytes,
+  isBinarySyncedPath,
   isPagePath,
   isSyncedPath,
   planSync,
@@ -46,13 +49,20 @@ export interface Remote {
   /** All blob paths in the tree. */
   getFiles(tree: string): Promise<ShaMap>;
   getBlob(sha: string): Promise<string>;
+  getBlobBytes?(sha: string): Promise<Uint8Array>;
   createBlob(text: string): Promise<string>;
+  createBlobBytes?(bytes: Uint8Array): Promise<string>;
   createTree(baseTree: string, changes: TreeChange[]): Promise<string>;
   createCommit(message: string, tree: string, parent: string): Promise<string>;
   /** `false` when the branch moved (not a fast-forward). */
   updateRef(commit: string, expected: string): Promise<boolean>;
   /** Empty repo only. */
   createFirstFile(path: string, text: string, message: string): Promise<void>;
+  createFirstFileBytes?(
+    path: string,
+    bytes: Uint8Array,
+    message: string,
+  ): Promise<void>;
 }
 
 export interface SyncStoreLike {
@@ -122,6 +132,83 @@ function omitPaths(map: ShaMap, exclude: ReadonlySet<string>): ShaMap {
     }
   }
   return out;
+}
+
+const syncTextEncoder = new TextEncoder();
+const syncTextDecoder = new TextDecoder("utf-8");
+
+async function readLocalBytes(
+  fs: FileSystem,
+  path: string,
+): Promise<Uint8Array> {
+  if (fs.readBytes) {
+    return fs.readBytes(path);
+  }
+  return syncTextEncoder.encode(await fs.readText(path));
+}
+
+async function writeLocalBytes(
+  fs: FileSystem,
+  path: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  if (fs.writeBytes) {
+    await fs.writeBytes(path, bytes);
+  } else {
+    await fs.writeText(path, syncTextDecoder.decode(bytes));
+  }
+}
+
+async function hashLocalFile(
+  fs: FileSystem,
+  path: string,
+): Promise<string | undefined> {
+  if ((await fs.exists(path)) !== "file") return undefined;
+  if (isBinarySyncedPath(path)) {
+    return gitBlobShaBytes(await readLocalBytes(fs, path));
+  }
+  return gitBlobSha(await fs.readText(path));
+}
+
+async function remoteCreateBlobBytes(
+  remote: Remote,
+  bytes: Uint8Array,
+): Promise<string> {
+  if (remote.createBlobBytes) {
+    return remote.createBlobBytes(bytes);
+  }
+  return remote.createBlob(syncTextDecoder.decode(bytes));
+}
+
+async function remoteGetBlobBytes(
+  remote: Remote,
+  sha: string,
+): Promise<Uint8Array> {
+  if (remote.getBlobBytes) {
+    return remote.getBlobBytes(sha);
+  }
+  return syncTextEncoder.encode(await remote.getBlob(sha));
+}
+
+function conflictCopyDesiredName(fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  if (dot > 0 && dot < fileName.length - 1) {
+    return `${fileName.slice(0, dot)} (conflict)${fileName.slice(dot)}`;
+  }
+  return `${fileName} (conflict)`;
+}
+
+function directChildrenInDir(paths: Iterable<string>, dir: string): string[] {
+  const prefix = dir === "" ? "" : `${dir}/`;
+  const names: string[] = [];
+  for (const p of paths) {
+    if (!p.startsWith(prefix)) continue;
+    const rest = p.slice(prefix.length);
+    if (rest.length > 0 && !rest.includes("/")) {
+      names.push(rest);
+    }
+  }
+  return names;
 }
 
 async function pruneEmptyParents(
@@ -204,14 +291,63 @@ export async function runSync(o: {
           };
         }
 
-        const firstPath = localPaths[0];
-        const firstText = await fs.readText(firstPath);
-        const firstMsg = isPagePath(firstPath)
-          ? "Sync: 1 added"
-          : "Sync: other changes";
-        await remote.createFirstFile(firstPath, firstText, firstMsg);
+        const firstTextPath = localPaths.find((p) => !isBinarySyncedPath(p));
+        if (firstTextPath !== undefined) {
+          const firstText = await fs.readText(firstTextPath);
+          const firstMsg = isPagePath(firstTextPath)
+            ? "Sync: 1 added"
+            : "Sync: other changes";
+          await remote.createFirstFile(firstTextPath, firstText, firstMsg);
+          if (bootstrapFile === null) {
+            bootstrapFile = { path: firstTextPath, message: firstMsg };
+            attempt -= 1;
+          }
+          continue;
+        }
+
+        const bootstrapSkipped: string[] = [];
+        let firstBinary: { path: string; bytes: Uint8Array } | null = null;
+        for (const p of localPaths) {
+          const bytes = await readLocalBytes(fs, p);
+          if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
+            bootstrapSkipped.push(p);
+            continue;
+          }
+          firstBinary = { path: p, bytes };
+          break;
+        }
+
+        if (firstBinary === null) {
+          return {
+            ok: true,
+            commit: null,
+            message: null,
+            uploaded: [],
+            downloaded: [],
+            deletedLocal: [],
+            merged: [],
+            conflicts: [],
+            skipped: bootstrapSkipped,
+            caseClashes: [],
+          };
+        }
+
+        const firstMsg = "Sync: other changes";
+        if (remote.createFirstFileBytes) {
+          await remote.createFirstFileBytes(
+            firstBinary.path,
+            firstBinary.bytes,
+            firstMsg,
+          );
+        } else {
+          await remote.createFirstFile(
+            firstBinary.path,
+            syncTextDecoder.decode(firstBinary.bytes),
+            firstMsg,
+          );
+        }
         if (bootstrapFile === null) {
-          bootstrapFile = { path: firstPath, message: firstMsg };
+          bootstrapFile = { path: firstBinary.path, message: firstMsg };
           attempt -= 1;
         }
         continue;
@@ -262,15 +398,23 @@ export async function runSync(o: {
       const treeChanges: TreeChange[] = [];
       const uploaded: string[] = [];
       const conflicts: SyncConflict[] = [];
+      const skipped: string[] = [];
       const effectivePlan: SyncAction[] = [];
 
       const toWriteLocal = new Map<
         string,
-        {
-          text: string;
-          kind: "download" | "merge";
-          expectedLocalSha: string | undefined;
-        }
+        | {
+            isBinary: false;
+            text: string;
+            kind: "download" | "merge";
+            expectedLocalSha: string | undefined;
+          }
+        | {
+            isBinary: true;
+            bytes: Uint8Array;
+            kind: "download" | "merge";
+            expectedLocalSha: string | undefined;
+          }
       >();
       const toDeleteLocal = new Map<
         string,
@@ -280,12 +424,73 @@ export async function runSync(o: {
       const nextFiles: ShaMap = { ...state.files };
       const changedBases: Record<string, string | null> = {};
 
+      const resolveBinaryConflict = async (
+        path: string,
+        item: SyncAction,
+      ): Promise<void> => {
+        const remoteSha = remoteView[path];
+        const remoteBytes = await remoteGetBlobBytes(remote, remoteSha);
+        const localBytes = await readLocalBytes(fs, path);
+
+        if (localBytes.byteLength > MAX_ATTACHMENT_BYTES) {
+          skipped.push(path);
+        } else {
+          const localBlobSha = await remoteCreateBlobBytes(remote, localBytes);
+          treeChanges.push({ path, sha: localBlobSha });
+          uploaded.push(path);
+          nextFiles[path] = localBlobSha;
+        }
+
+        const slash = path.lastIndexOf("/");
+        const dir = slash === -1 ? "" : path.slice(0, slash);
+        const fileName = slash === -1 ? path : path.slice(slash + 1);
+        const localEntries = await fs.list(dir);
+        const existingNames = [
+          ...localEntries.map((e) => e.name),
+          ...directChildrenInDir(Object.keys(remoteView), dir),
+          ...directChildrenInDir(toWriteLocal.keys(), dir),
+          ...directChildrenInDir(
+            treeChanges.map((c) => c.path),
+            dir,
+          ),
+        ];
+        const conflictName = uniqueAssetName(
+          conflictCopyDesiredName(fileName),
+          existingNames,
+        );
+        const conflictPath = dir === "" ? conflictName : `${dir}/${conflictName}`;
+
+        treeChanges.push({ path: conflictPath, sha: remoteSha });
+        toWriteLocal.set(conflictPath, {
+          isBinary: true,
+          bytes: remoteBytes,
+          kind: "download",
+          expectedLocalSha: undefined,
+        });
+        nextFiles[conflictPath] = remoteSha;
+        effectivePlan.push(item);
+      };
+
       for (const item of plan) {
         const { path, action } = item;
+        const isBinary = isBinarySyncedPath(path);
 
         switch (action) {
           case "upload":
           case "keep-local": {
+            if (isBinary) {
+              const bytes = await readLocalBytes(fs, path);
+              if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
+                skipped.push(path);
+                break;
+              }
+              const blobSha = await remoteCreateBlobBytes(remote, bytes);
+              treeChanges.push({ path, sha: blobSha });
+              uploaded.push(path);
+              effectivePlan.push(item);
+              nextFiles[path] = blobSha;
+              break;
+            }
             const text = await fs.readText(path);
             const blobSha = await remote.createBlob(text);
             treeChanges.push({ path, sha: blobSha });
@@ -300,15 +505,30 @@ export async function runSync(o: {
             treeChanges.push({ path, sha: null });
             effectivePlan.push(item);
             delete nextFiles[path];
-            changedBases[path] = null;
+            if (!isBinary) {
+              changedBases[path] = null;
+            }
             break;
           }
 
           case "download":
           case "keep-remote": {
             const remoteSha = remoteView[path];
+            if (isBinary) {
+              const remoteBytes = await remoteGetBlobBytes(remote, remoteSha);
+              toWriteLocal.set(path, {
+                isBinary: true,
+                bytes: remoteBytes,
+                kind: "download",
+                expectedLocalSha: localView[path],
+              });
+              effectivePlan.push(item);
+              nextFiles[path] = remoteSha;
+              break;
+            }
             const remoteText = await remote.getBlob(remoteSha);
             toWriteLocal.set(path, {
+              isBinary: false,
               text: remoteText,
               kind: "download",
               expectedLocalSha: localView[path],
@@ -323,7 +543,9 @@ export async function runSync(o: {
             toDeleteLocal.set(path, { expectedLocalSha: localView[path] });
             effectivePlan.push(item);
             delete nextFiles[path];
-            changedBases[path] = null;
+            if (!isBinary) {
+              changedBases[path] = null;
+            }
             break;
           }
 
@@ -331,17 +553,25 @@ export async function runSync(o: {
             const sha = localView[path];
             if (sha === undefined) {
               delete nextFiles[path];
-              changedBases[path] = null;
+              if (!isBinary) {
+                changedBases[path] = null;
+              }
             } else {
               nextFiles[path] = sha;
-              const text = await fs.readText(path);
-              changedBases[path] = text;
+              if (!isBinary) {
+                const text = await fs.readText(path);
+                changedBases[path] = text;
+              }
             }
             effectivePlan.push(item);
             break;
           }
 
           case "add-add": {
+            if (isBinary) {
+              await resolveBinaryConflict(path, item);
+              break;
+            }
             const remoteSha = remoteView[path];
             const remoteText = await remote.getBlob(remoteSha);
             conflicts.push({
@@ -355,6 +585,10 @@ export async function runSync(o: {
           }
 
           case "merge": {
+            if (isBinary) {
+              await resolveBinaryConflict(path, item);
+              break;
+            }
             const baseSha = baseView[path];
             const remoteSha = remoteView[path];
             const [baseText, localText, remoteText] = await Promise.all([
@@ -387,6 +621,7 @@ export async function runSync(o: {
               treeChanges.push({ path, sha: blobSha });
             }
             toWriteLocal.set(path, {
+              isBinary: false,
               text: mergedText,
               kind: "merge",
               expectedLocalSha: localView[path],
@@ -436,7 +671,6 @@ export async function runSync(o: {
       const downloaded: string[] = [];
       const merged: string[] = [];
       const deletedLocal: string[] = [];
-      const skipped: string[] = [];
 
       const restoreOldBase = (path: string) => {
         if (state.files[path] !== undefined) {
@@ -448,17 +682,17 @@ export async function runSync(o: {
       };
 
       for (const [path, write] of toWriteLocal.entries()) {
-        const curKind = await fs.exists(path);
-        const curSha =
-          curKind === "file"
-            ? await gitBlobSha(await fs.readText(path))
-            : undefined;
+        const curSha = await hashLocalFile(fs, path);
         if (curSha !== write.expectedLocalSha) {
           skipped.push(path);
           restoreOldBase(path);
           continue;
         }
-        await fs.writeText(path, write.text);
+        if (write.isBinary) {
+          await writeLocalBytes(fs, path, write.bytes);
+        } else {
+          await fs.writeText(path, write.text);
+        }
         if (write.kind === "merge") {
           merged.push(path);
         } else {
@@ -469,9 +703,7 @@ export async function runSync(o: {
       for (const [path, del] of toDeleteLocal.entries()) {
         const curKind = await fs.exists(path);
         const curSha =
-          curKind === "file"
-            ? await gitBlobSha(await fs.readText(path))
-            : undefined;
+          curKind === "file" ? await hashLocalFile(fs, path) : undefined;
         if (curSha !== del.expectedLocalSha) {
           if (curSha !== undefined) {
             skipped.push(path);

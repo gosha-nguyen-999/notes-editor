@@ -1,3 +1,4 @@
+import { ASSETS_DIR, isPageAssetPath } from "./attachments";
 import type { FileSystem } from "./fs";
 
 export type ShaMap = Record<string, string>;
@@ -32,11 +33,14 @@ function isSafeRelativePath(path: string): boolean {
 /**
  * Synced files:
  * - every `.md` file outside dot folders;
+ * - every page asset under `<page>/.assets/<file>`;
  * - everything under `.trash/<id>/`;
  * - `.json` files under `.notes-editor/`.
  */
 export function isSyncedPath(path: string): boolean {
   if (!isSafeRelativePath(path)) return false;
+  if (isPageAssetPath(path)) return true;
+
   const parts = path.split("/");
   const first = parts[0];
   const last = parts[parts.length - 1];
@@ -59,9 +63,22 @@ export function isSyncedPath(path: string): boolean {
   return last.endsWith(".md") && last.length > 3;
 }
 
-/** True for real markdown pages (synced and not under a dot folder). */
+/** True for synced binary files: page assets and non-.md/non-.json files inside `.trash/<id>/`. */
+export function isBinarySyncedPath(path: string): boolean {
+  if (!isSafeRelativePath(path)) return false;
+  if (isPageAssetPath(path)) return true;
+
+  const parts = path.split("/");
+  if (parts[0] === ".trash" && parts.length >= 3 && !parts[1].startsWith(".")) {
+    const lowerLast = parts[parts.length - 1].toLowerCase();
+    return !lowerLast.endsWith(".md") && !lowerLast.endsWith(".json");
+  }
+  return false;
+}
+
+/** True for real markdown pages (synced, not under a dot folder, and not a page asset). */
 export function isPagePath(path: string): boolean {
-  return isSyncedPath(path) && !path.startsWith(".");
+  return isSyncedPath(path) && !path.startsWith(".") && !isPageAssetPath(path);
 }
 
 export type SyncActionKind =
@@ -203,21 +220,25 @@ export function commitMessage(
 
 const textEncoder = new TextEncoder();
 
-/** SHA-1 of `"blob <utf8 length>\0" + utf8 bytes` (matches git blob SHA). */
-export async function gitBlobSha(text: string): Promise<string> {
-  const body = textEncoder.encode(text);
-  const header = textEncoder.encode(`blob ${body.byteLength}\0`);
-  const combined = new Uint8Array(header.byteLength + body.byteLength);
+/** SHA-1 of `"blob <byteLength>\0" + bytes` (matches git blob SHA). */
+export async function gitBlobShaBytes(bytes: Uint8Array): Promise<string> {
+  const header = textEncoder.encode(`blob ${bytes.byteLength}\0`);
+  const combined = new Uint8Array(header.byteLength + bytes.byteLength);
   combined.set(header, 0);
-  combined.set(body, header.byteLength);
+  combined.set(bytes, header.byteLength);
 
   const digest = await crypto.subtle.digest("SHA-1", combined);
-  const bytes = new Uint8Array(digest);
+  const hash = new Uint8Array(digest);
   let hex = "";
-  for (let i = 0; i < bytes.length; i++) {
-    hex += bytes[i].toString(16).padStart(2, "0");
+  for (let i = 0; i < hash.length; i++) {
+    hex += hash[i].toString(16).padStart(2, "0");
   }
   return hex;
+}
+
+/** SHA-1 of `"blob <utf8 length>\0" + utf8 bytes` (matches git blob SHA). */
+export async function gitBlobSha(text: string): Promise<string> {
+  return gitBlobShaBytes(textEncoder.encode(text));
 }
 
 /** Finds groups of paths that differ only in letter case (which can't coexist on Windows). */
@@ -359,14 +380,32 @@ export async function scanLocal(fs: FileSystem): Promise<ShaMap> {
         } else if (dir.startsWith(".trash/")) {
           // Everything under .trash/<id>/ is synced
           await walk(rel);
-        } else {
-          // Regular page folders and .notes-editor subfolders skip dot folders
+        } else if (dir === ".notes-editor" || dir.startsWith(".notes-editor/")) {
           if (entry.name.startsWith(".")) continue;
           await walk(rel);
+        } else if (dir.endsWith(`/${ASSETS_DIR}`)) {
+          // Page asset folders are 1 level deep only; skip nested subdirectories
+          continue;
+        } else {
+          // Regular page folders descend into `.assets` and non-dot subfolders
+          if (entry.name === ASSETS_DIR) {
+            await walk(rel);
+          } else if (entry.name.startsWith(".")) {
+            continue;
+          } else {
+            await walk(rel);
+          }
         }
       } else if (isSyncedPath(rel)) {
-        const text = await fs.readText(rel);
-        out[rel] = await gitBlobSha(text);
+        if (isBinarySyncedPath(rel)) {
+          const bytes = fs.readBytes
+            ? await fs.readBytes(rel)
+            : textEncoder.encode(await fs.readText(rel));
+          out[rel] = await gitBlobShaBytes(bytes);
+        } else {
+          const text = await fs.readText(rel);
+          out[rel] = await gitBlobSha(text);
+        }
       }
     }
   }

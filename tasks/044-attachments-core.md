@@ -1,6 +1,6 @@
 # Task 044: Binary files, page asset storage & binary GitHub sync
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -151,6 +151,6 @@ None (core storage, Rust fs, and sync only; no UI changes).
 - Cleaning up unreferenced/orphaned images automatically.
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] No new dependencies (neither npm nor Cargo).
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] No new dependencies (neither npm nor Cargo).
+- [x] Pull request opened with the description from `AGENTS.md`.
