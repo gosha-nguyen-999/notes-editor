@@ -1,6 +1,6 @@
 # Task 043: Page history (read-only, from GitHub commits)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
