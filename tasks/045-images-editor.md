@@ -1,6 +1,6 @@
 # Task 045: Images in the editor (paste, drop, insert & inline preview)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
