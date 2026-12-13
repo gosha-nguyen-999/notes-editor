@@ -860,6 +860,18 @@ async fn fs_write_text(
 }
 
 #[tauri::command]
+async fn open_attachment(
+    app: AppHandle,
+    roots: State<'_, FsRoots>,
+    path: String,
+) -> Result<(), String> {
+    let full = roots.with_root("notes", |nfs| nfs.resolve_attachment_for_open(&path))?;
+    app.opener()
+        .open_path(display_path(&full), None::<&str>)
+        .map_err(|e| format!("Couldn't open attachment: {e}"))
+}
+
+#[tauri::command]
 async fn fs_rename(
     roots: State<'_, FsRoots>,
     root: String,
@@ -1388,6 +1400,7 @@ pub fn run() {
             fs_rename,
             fs_remove,
             open_external,
+            open_attachment,
             read_clipboard_text,
             write_clipboard_html,
             token_save,

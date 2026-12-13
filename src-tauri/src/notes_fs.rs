@@ -4,6 +4,23 @@ use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+const BLOCKED_ATTACHMENT_EXTENSIONS: &[&str] = &[
+    ".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf",
+    ".wsh", ".scr", ".pif", ".lnk", ".hta", ".reg", ".sh", ".apk",
+];
+
+pub fn is_blocked_attachment_extension(path: &str) -> bool {
+    let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let Some(dot) = base.rfind('.') else {
+        return false;
+    };
+    if dot == 0 || dot == base.len() - 1 {
+        return false;
+    }
+    let ext = base[dot..].to_ascii_lowercase();
+    BLOCKED_ATTACHMENT_EXTENSIONS.contains(&ext.as_str())
+}
+
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -261,6 +278,29 @@ impl NotesFs {
                 .map_err(|e| format!("Failed to remove directory \"{path}\": {e}"))
         } else {
             fs::remove_file(&full).map_err(|e| format!("Failed to remove file \"{path}\": {e}"))
+        }
+    }
+
+    pub fn resolve_attachment_for_open(&self, path: &str) -> Result<PathBuf, String> {
+        let full = self.resolve(path, false)?;
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts.len() < 3 || parts[parts.len() - 2] != ".assets" {
+            return Err("Invalid attachment path.".to_string());
+        }
+        for part in &parts[..parts.len() - 2] {
+            if part.starts_with('.') {
+                return Err("Invalid attachment path.".to_string());
+            }
+        }
+        if parts[parts.len() - 1].starts_with('.') {
+            return Err("Invalid attachment path.".to_string());
+        }
+        if is_blocked_attachment_extension(path) {
+            return Err("This file type can't be opened directly.".to_string());
+        }
+        match fs::metadata(&full) {
+            Ok(meta) if meta.is_file() => Ok(full),
+            _ => Err("Attachment not found.".to_string()),
         }
     }
 
