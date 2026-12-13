@@ -1,6 +1,7 @@
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import type { SyntaxNode } from "@lezer/common";
 import { findPageLinks, type PageLink } from "../core/page-links";
+import { imageFormattedFallback } from "./images-editor";
 import { hrefOf, isBlockedLink } from "./links";
 import { findToggles } from "./toggles";
 
@@ -210,6 +211,47 @@ function renderInlineNode(
 
     case "HardBreak":
       return { html: "<br>", text: "\n" };
+
+    case "Image": {
+      let openBracketEnd = -1;
+      let closeBracketStart = -1;
+      let urlNode: SyntaxNode | null = null;
+      let hasLinkLabel = false;
+
+      for (let child = node.firstChild; child; child = child.nextSibling) {
+        if (child.name === "LinkLabel") {
+          hasLinkLabel = true;
+        } else if (child.name === "URL") {
+          urlNode = child;
+        } else if (child.name === "LinkMark") {
+          const mark = src.slice(child.from, child.to);
+          if ((mark === "![" || mark === "[") && openBracketEnd === -1) {
+            openBracketEnd = child.to;
+          } else if (mark === "]" && closeBracketStart === -1) {
+            closeBracketStart = child.from;
+          }
+        }
+      }
+
+      if (
+        !hasLinkLabel &&
+        urlNode &&
+        openBracketEnd !== -1 &&
+        closeBracketStart !== -1 &&
+        closeBracketStart >= openBracketEnd
+      ) {
+        let rawUrl = src.slice(urlNode.from, urlNode.to).trim();
+        if (rawUrl.startsWith("<") && rawUrl.endsWith(">")) {
+          rawUrl = rawUrl.slice(1, -1).trim();
+        }
+        const alt = src.slice(openBracketEnd, closeBracketStart);
+        const label = imageFormattedFallback(alt, rawUrl);
+        return { html: escapeHtml(label), text: label };
+      }
+
+      const raw = src.slice(from, to);
+      return { html: plainToHtmlLines(raw), text: raw };
+    }
 
     case "Link": {
       let openBracketEnd = -1;
