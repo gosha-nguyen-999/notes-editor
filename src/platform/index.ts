@@ -352,7 +352,7 @@ export interface PickedImageFile {
   bytes: Uint8Array;
 }
 
-function pickFiles(accept?: string): Promise<PickedImageFile[]> {
+function pickFiles(accept?: string, multiple = true): Promise<PickedImageFile[]> {
   if (typeof document === "undefined") {
     return Promise.resolve([]);
   }
@@ -362,7 +362,7 @@ function pickFiles(accept?: string): Promise<PickedImageFile[]> {
     if (accept) {
       input.accept = accept;
     }
-    input.multiple = true;
+    input.multiple = multiple;
     input.style.position = "fixed";
     input.style.left = "-9999px";
     input.style.opacity = "0";
@@ -426,6 +426,15 @@ export function pickImageFiles(): Promise<PickedImageFile[]> {
 /** Opens the system file picker for any attachment file and returns raw bytes. */
 export function pickAttachmentFiles(): Promise<PickedImageFile[]> {
   return pickFiles();
+}
+
+/** Opens the system file picker for a single Notion `.zip` export and returns its bytes, or null if cancelled. */
+export async function pickNotionZipFile(): Promise<PickedImageFile | null> {
+  const files = await pickFiles(
+    ".zip,application/zip,application/x-zip-compressed",
+    false,
+  );
+  return files[0] ?? null;
 }
 
 /** Checks GitHub repo access using GET /repos/{owner}/{repo} with the given token. */
