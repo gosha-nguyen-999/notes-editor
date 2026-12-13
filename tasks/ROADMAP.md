@@ -29,7 +29,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Editor polish (`0.2.0` feedback + Notion polish) | 050 Clean checkboxes, text menu & `/` slash menu, Notion polish | Done |
 | – | Tab indentation & jump-free live preview | 051 Tab indentation & jump-free links, page links, images | Done |
 | – | Search modal & Sidebar overhaul | 052 Search modal, Favorites, Recent, Trash, Settings footer, resizable sidebar | Done |
-| – | Sidebar sub-pages & sync pause fix | 053 Expandable sub-pages in Favorites & Recent, pause auto-sync on mass-delete cancel | To do |
+| – | Sidebar sub-pages & sync pause fix | 053 Expandable sub-pages in Favorites & Recent, pause auto-sync on mass-delete cancel | Done |
 | 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 

@@ -111,6 +111,8 @@ describe("shouldPauseAutoSync", () => {
   it("returns false for successful syncs and transient errors", () => {
     const okResult: SyncResult = {
       ok: true,
+      commit: "abc",
+      message: null,
       uploaded: [],
       downloaded: [],
       deletedLocal: [],
@@ -118,7 +120,6 @@ describe("shouldPauseAutoSync", () => {
       conflicts: [],
       skipped: [],
       caseClashes: [],
-      commit: "abc",
     };
     expect(shouldPauseAutoSync(okResult)).toBe(false);
     expect(

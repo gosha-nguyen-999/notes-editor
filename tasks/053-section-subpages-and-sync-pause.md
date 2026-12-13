@@ -1,6 +1,6 @@
 # Task 053: Expandable sub-pages in Favorites & Recent + fix mass-delete auto-sync loop
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
