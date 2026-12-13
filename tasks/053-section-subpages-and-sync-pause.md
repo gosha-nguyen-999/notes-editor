@@ -1,6 +1,6 @@
 # Task 053: Expandable sub-pages in Favorites & Recent + fix mass-delete auto-sync loop
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -78,8 +78,8 @@ Save in `tasks/screenshots/053/` (using synthetic test notes only):
 - Changing the mass-delete threshold (`MASS_DELETE_MIN = 10` and `> 50%`).
 
 ## Done when
-- [ ] `flattenSectionTree` implemented in `src/core/favorites.ts` and wired into Favorites & Recent in `src/ui/PageTree.tsx`.
-- [ ] `shouldPauseAutoSync` implemented in `src/core/sync-status.ts` and wired in `src/ui/App.tsx` so Cancel on mass-delete pauses auto-sync cleanly.
-- [ ] Screenshots saved in `tasks/screenshots/053/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `flattenSectionTree` implemented in `src/core/favorites.ts` and wired into Favorites & Recent in `src/ui/PageTree.tsx`.
+- [x] `shouldPauseAutoSync` implemented in `src/core/sync-status.ts` and wired in `src/ui/App.tsx` so Cancel on mass-delete pauses auto-sync cleanly.
+- [x] Screenshots saved in `tasks/screenshots/053/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.

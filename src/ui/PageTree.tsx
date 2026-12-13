@@ -2,8 +2,12 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { Account } from "../core/account";
 import { APP_NAME } from "../core/app";
 import { clampSidebarWidth, DEFAULT_SIDEBAR_WIDTH } from "../core/device-state";
-import { DEFAULT_FAVORITES_SHOWN } from "../core/favorites";
-import { splitPath, type TreeNode } from "../core/pages";
+import {
+  DEFAULT_FAVORITES_SHOWN,
+  flattenSectionTree,
+  type SectionTreeRow,
+} from "../core/favorites";
+import type { TreeNode } from "../core/pages";
 import type { StoredDeviceEntry } from "../core/second-device";
 import { statusLabel, type SyncStatus } from "../core/sync-status";
 import { type NavKey, visibleRows } from "../core/tree-view";
@@ -156,7 +160,13 @@ export function PageTree({
   } | null>(null);
   const [favoritesExpanded, setFavoritesExpanded] = useState(true);
   const [showAllFavorites, setShowAllFavorites] = useState(false);
+  const [favExpandedKeys, setFavExpandedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [recentExpanded, setRecentExpanded] = useState(true);
+  const [recentExpandedKeys, setRecentExpandedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragStateRef = useRef<{ startX: number; startWidth: number; currentWidth: number } | null>(null);
   const [statusPopupOpen, setStatusPopupOpen] = useState(false);
@@ -276,13 +286,122 @@ export function PageTree({
   );
 
   const effectiveWidth = dragWidth ?? sidebarWidth;
-  const displayedFavorites = showAllFavorites
+  const displayedFavoriteRoots = showAllFavorites
     ? favoritePaths
     : favoritePaths.slice(0, DEFAULT_FAVORITES_SHOWN);
+  const favoriteRows = flattenSectionTree(
+    displayedFavoriteRoots,
+    tree,
+    favExpandedKeys,
+  );
+  const recentRows = flattenSectionTree(recentPaths, tree, recentExpandedKeys);
   const extraFavoritesCount = Math.max(
     0,
     favoritePaths.length - DEFAULT_FAVORITES_SHOWN,
   );
+
+  const toggleSectionKey = (
+    setter: React.Dispatch<React.SetStateAction<Set<string>>>,
+    key: string,
+  ) => {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const renderSectionRow = (
+    row: SectionTreeRow,
+    showStar: boolean,
+    onToggleKey: (key: string) => void,
+  ) => {
+    const isOpen = !trashOpen && row.path === openPath;
+    const isMenuOpen = row.path === menuTargetPath;
+    const rowClass = [
+      "tree-row",
+      "sidebar-section-row",
+      isOpen ? "is-open" : "",
+      isMenuOpen ? "is-menu-open" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    return (
+      <div
+        key={row.key}
+        role="treeitem"
+        aria-level={row.depth + 1}
+        aria-expanded={row.hasChildren ? row.expanded : undefined}
+        aria-selected={isOpen}
+        className={rowClass}
+        title={row.path}
+        style={{
+          paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--indent))`,
+        }}
+        onClick={() => {
+          onSelectPath(row.path);
+          onOpenPage(row.path);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (!narrow) {
+            onSelectPath(row.path);
+            onOpenRowMenu(row.path, { x: e.clientX, y: e.clientY });
+          }
+        }}
+      >
+        {row.hasChildren ? (
+          <button
+            type="button"
+            className="tree-arrow"
+            tabIndex={-1}
+            aria-label={row.expanded ? "Collapse" : "Expand"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleKey(row.key);
+            }}
+          >
+            {row.expanded ? "▾" : "▸"}
+          </button>
+        ) : (
+          <span className="tree-arrow-spacer" aria-hidden="true" />
+        )}
+        {showStar && row.depth === 0 && (
+          <span className="sidebar-quick-star" aria-hidden="true">
+            ★
+          </span>
+        )}
+        <span className="tree-label">{row.name}</span>
+        {row.disambiguator && (
+          <span className="sidebar-row-disambiguator">
+            {row.disambiguator}
+          </span>
+        )}
+        {!narrow && (
+          <button
+            type="button"
+            className="tree-row-menu-btn"
+            tabIndex={-1}
+            aria-label={`Actions for ${row.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectPath(row.path);
+              const rect = e.currentTarget.getBoundingClientRect();
+              onOpenRowMenu(row.path, {
+                x: rect.left,
+                y: rect.bottom + 2,
+              });
+            }}
+          >
+            ⋯
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (narrow || e.button !== 0) return;
@@ -571,28 +690,12 @@ export function PageTree({
               <span>Favorites</span>
             </button>
             {favoritesExpanded && (
-              <div className="sidebar-section-list">
-                {displayedFavorites.map((path) => {
-                  const { name } = splitPath(path);
-                  const isOpen = !trashOpen && path === openPath;
-                  return (
-                    <button
-                      key={path}
-                      type="button"
-                      className={`sidebar-quick-row${isOpen ? " is-open" : ""}`}
-                      title={path}
-                      onClick={() => {
-                        onSelectPath(path);
-                        onOpenPage(path);
-                      }}
-                    >
-                      <span className="sidebar-quick-star" aria-hidden="true">
-                        ★
-                      </span>
-                      <span className="tree-label">{name}</span>
-                    </button>
-                  );
-                })}
+              <div className="sidebar-section-list" role="tree" aria-label="Favorites">
+                {favoriteRows.map((row) =>
+                  renderSectionRow(row, true, (key) =>
+                    toggleSectionKey(setFavExpandedKeys, key),
+                  ),
+                )}
                 {!showAllFavorites && extraFavoritesCount > 0 && (
                   <button
                     type="button"
@@ -607,7 +710,7 @@ export function PageTree({
           </section>
         )}
 
-        {recentPaths.length > 0 && (
+        {recentRows.length > 0 && (
           <section className="sidebar-section" aria-label="Recent">
             <button
               type="button"
@@ -621,25 +724,12 @@ export function PageTree({
               <span>Recent</span>
             </button>
             {recentExpanded && (
-              <div className="sidebar-section-list">
-                {recentPaths.map((path) => {
-                  const { name } = splitPath(path);
-                  const isOpen = !trashOpen && path === openPath;
-                  return (
-                    <button
-                      key={path}
-                      type="button"
-                      className={`sidebar-quick-row${isOpen ? " is-open" : ""}`}
-                      title={path}
-                      onClick={() => {
-                        onSelectPath(path);
-                        onOpenPage(path);
-                      }}
-                    >
-                      <span className="tree-label">{name}</span>
-                    </button>
-                  );
-                })}
+              <div className="sidebar-section-list" role="tree" aria-label="Recent">
+                {recentRows.map((row) =>
+                  renderSectionRow(row, false, (key) =>
+                    toggleSectionKey(setRecentExpandedKeys, key),
+                  ),
+                )}
               </div>
             )}
           </section>
