@@ -35,4 +35,5 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 
 ## Later
 - Notion importer (`src/core/notion-import.ts`): `extractZipEntries` unpacks any `.zip` entry up to depth 3; restrict nested-zip unpacking to top-level export parts (or fall back to storing as a regular entry on error / when it has no `.html`/`.md` files) so a `.zip` attached to a Notion page is kept as an attachment instead of unpacked or failing the import.
+- Notion importer (`src/core/notion-import.ts`): in Markdown exports, convert Notion's `<aside>...</aside>` callout blocks into `> ...` Markdown blockquotes instead of leaving raw `<aside>` tags.
 

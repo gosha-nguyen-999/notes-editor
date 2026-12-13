@@ -261,4 +261,89 @@ describe("importNotionZip", () => {
     expect(await fs.readBytes("Imported from Notion/Alpha/.assets/pic.png")).toEqual(SAMPLE_PNG);
     expect(await fs.exists("Imported from Notion/Alpha/.assets/huge.png")).toBeNull();
   });
+
+  it("imports a realistic multi-level Notion Markdown & CSV workspace structure cleanly", async () => {
+    const hubId = "10000000000000000000000000000001";
+    const areaId = "10000000000000000000000000000002";
+    const sprintId = "10000000000000000000000000000003";
+    const specId = "10000000000000000000000000000004";
+    const uniId = "10000000000000000000000000000005";
+    const dupAId = "10000000000000000000000000000006";
+    const dupBId = "10000000000000000000000000000007";
+    const csvId = "10000000000000000000000000000008";
+
+    const wrap = "Export-00000000/Private & Shared";
+    const zip = buildTestZip({
+      // Folder-only section ("Projects") + ID-less child folders matching ID'd .md pages
+      [`${wrap}/Projects/Project Atlas ${hubId}.md`]: [
+        "# Project Atlas",
+        "",
+        "- [x] Top task",
+        "- [ ] Parent task",
+        "  - [ ] Nested task",
+        "",
+        `![Diagram](Project%20Atlas/diagram.png)`,
+        `[Milestones](Project%20Atlas/Milestones%20${csvId}.csv)`,
+        `[Unicode Note](../Knowledge/K%E1%BA%BF%20ho%E1%BA%A1ch%20${uniId}.md)`,
+        `[Deep Spec](https://www.notion.so/workspace/${specId})`,
+        `[Unexported](https://www.notion.so/workspace/ffffffffffffffffffffffffffffffff)`,
+      ].join("\n"),
+      [`${wrap}/Projects/Project Atlas/diagram.png`]: SAMPLE_PNG,
+      [`${wrap}/Projects/Project Atlas/Milestones ${csvId}.csv`]: "Task,Done\nA,Yes\n",
+      [`${wrap}/Projects/Project Atlas/Area Alpha ${areaId}.md`]: "# Area Alpha\n",
+      [`${wrap}/Projects/Project Atlas/Area Alpha/Sprint 1 ${sprintId}.md`]: "# Sprint 1\n",
+      [`${wrap}/Projects/Project Atlas/Area Alpha/Sprint 1/Deep Spec ${specId}.md`]:
+        "# Deep Spec\n\n| Col | Val |\n| --- | --- |\n| A | 1 |\n",
+      // Non-ASCII page name + duplicate sibling page names
+      [`${wrap}/Knowledge/Kế hoạch ${uniId}.md`]: "# Kế hoạch\n\n- [ ] Mục 1\n",
+      [`${wrap}/Knowledge/Weekly Review ${dupAId}.md`]: "# Weekly Review\n\nFirst copy.\n",
+      [`${wrap}/Knowledge/Weekly Review ${dupBId}.md`]: "# Weekly Review\n\nSecond copy.\n",
+    });
+
+    const fs = new MemoryFileSystem();
+    const res = await importNotionZip({ fs, zipBytes: zip });
+
+    expect(res.pagesImported).toBe(7);
+    expect(res.imagesImported).toBe(1);
+    expect(res.attachmentsImported).toBe(1);
+    expect(res.warnings).toEqual([]);
+
+    // Tree has zero folder-only gaps (intermediate "Projects" and "Knowledge" got empty .md files)
+    const store = new PageStore(fs);
+    const tree = await store.listTree();
+    let folderOnlyCount = 0;
+    const visit = (nodes: typeof tree) => {
+      for (const n of nodes) {
+        if (!n.hasFile) folderOnlyCount++;
+        visit(n.children);
+      }
+    };
+    visit(tree);
+    expect(folderOnlyCount).toBe(0);
+
+    // Deep nesting matched ID-less folders to their parent pages
+    expect(
+      await fs.exists(
+        "Imported from Notion/Projects/Project Atlas/Area Alpha/Sprint 1/Deep Spec.md",
+      ),
+    ).toBe("file");
+
+    // Duplicate sibling titles deduplicated cleanly
+    expect(await fs.exists("Imported from Notion/Knowledge/Weekly Review.md")).toBe("file");
+    expect(await fs.exists("Imported from Notion/Knowledge/Weekly Review (2).md")).toBe("file");
+
+    // Links, Notion URLs, image, and CSV attachment all rewritten properly
+    const hubMd = await fs.readText("Imported from Notion/Projects/Project Atlas.md");
+    expect(hubMd).toContain("![Diagram](Project%20Atlas/.assets/diagram.png)");
+    expect(hubMd).toContain(
+      `[Milestones](Project%20Atlas/.assets/Milestones%20${csvId}.csv)`,
+    );
+    expect(hubMd).toContain("[[Imported from Notion/Knowledge/Kế hoạch|Unicode Note]]");
+    expect(hubMd).toContain(
+      "[[Imported from Notion/Projects/Project Atlas/Area Alpha/Sprint 1/Deep Spec]]",
+    );
+    expect(hubMd).toContain(
+      "[Unexported](https://www.notion.so/workspace/ffffffffffffffffffffffffffffffff)",
+    );
+  });
 });
