@@ -797,6 +797,102 @@
   text-decoration: underline;
 }
 
+.editor-host .md-page-link {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.editor-host .md-page-link:hover {
+  text-decoration: underline;
+}
+
+.editor-host .md-page-link-missing {
+  color: var(--text-muted);
+  text-decoration: underline dashed;
+  text-underline-offset: 2px;
+}
+
+.editor-host .md-page-link-missing:hover {
+  color: var(--text);
+  text-decoration: underline dashed;
+}
+
+.page-link-picker {
+  position: fixed;
+  z-index: 125;
+  min-width: 220px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: min(260px, calc(100vh - 32px));
+  overflow-y: auto;
+  padding: var(--space-1);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 16%, transparent);
+  display: flex;
+  flex-direction: column;
+}
+
+.page-link-form-suggestions {
+  display: flex;
+  flex-direction: column;
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px;
+  background: var(--bg);
+}
+
+.page-link-picker-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px var(--space-2);
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.page-link-picker-row:hover,
+.page-link-picker-row.is-highlighted {
+  background: var(--bg-hover);
+}
+
+.page-link-picker-row.is-highlighted {
+  color: var(--accent);
+}
+
+.page-link-picker-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-link-picker-parent {
+  flex-shrink: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-link-picker-empty {
+  padding: var(--space-2);
+  font-size: var(--text-size-small);
+  color: var(--text-muted);
+}
+
 .link-popup {
   position: fixed;
   z-index: 120;
@@ -1896,6 +1992,11 @@
 
   .link-form-input {
     height: var(--row-height-touch);
+    font-size: var(--text-size);
+  }
+
+  .page-link-picker-row {
+    min-height: 40px;
     font-size: var(--text-size);
   }
 }

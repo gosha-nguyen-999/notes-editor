@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -73,6 +74,21 @@ import {
   type LinkFormRequest,
   type LinkPopupRequest,
 } from "../editor/links-extension";
+import {
+  pageLinksExtension,
+  registerPageLinkUiHandlers,
+  runApplyPageLinkEdit,
+  runApplyPageLinkPick,
+  runRemovePageLink,
+  setPageLinksTree,
+  type PageLinkPickerRequest,
+  type PageLinkPopupRequest,
+} from "../editor/page-links-extension";
+import {
+  pagePickerResults,
+  resolvePageTarget,
+  type PagePickerItem,
+} from "../editor/page-links-editor";
 import { pasteExtension } from "../editor/paste-extension";
 import { isBlockedLink } from "../editor/links";
 import {
@@ -83,10 +99,15 @@ import {
 import { EditorToolbar } from "./EditorToolbar";
 import { LinkForm } from "./LinkForm";
 import { LinkPopup } from "./LinkPopup";
+import { PageLinkForm } from "./PageLinkForm";
+import { PageLinkPicker } from "./PageLinkPicker";
+import { PageLinkPopup } from "./PageLinkPopup";
 import { ToggleMenu } from "./ToggleMenu";
 import { runWrapInToggle } from "../editor/toggles-extension";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
+import type { PageLink } from "../core/page-links";
+import type { TreeNode } from "../core/pages";
 import type { Range } from "../core/search";
 
 const externalSync = Annotation.define<boolean>();
@@ -201,6 +222,12 @@ interface EditorProps {
   listIndent?: 2 | 4;
   /** Resolved shortcut map (normalized key -> command id). */
   shortcutsByKey: ReadonlyMap<string, string>;
+  /** Current page tree for resolving and picking `[[Page links]]`. */
+  tree?: TreeNode[];
+  /** Recent page paths (most recent first) for `[[` picker ordering. */
+  recentPages?: string[];
+  /** Open (or create and open) the target of a `[[Page link]]`. */
+  onOpenPageLink?: (target: string) => void;
   /** Called whenever the user edits the document. */
   onChange: (path: string, text: string) => void;
   /** Called when the user moves the cursor or scrolls. */
@@ -223,6 +250,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     narrow = false,
     listIndent = 2,
     shortcutsByKey,
+    tree = [],
+    recentPages = [],
+    onOpenPageLink,
     onChange,
     onPlaceChange,
     onFoldsChange,
@@ -237,6 +267,10 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const onPlaceChangeRef = useRef(onPlaceChange);
   const onFoldsChangeRef = useRef(onFoldsChange);
   const onPeeksChangeRef = useRef(onPeeksChange);
+  const onOpenPageLinkRef = useRef(onOpenPageLink);
+  onOpenPageLinkRef.current = onOpenPageLink;
+  const treeRef = useRef<TreeNode[]>(tree);
+  treeRef.current = tree;
   const shortcutsByKeyRef = useRef(shortcutsByKey);
   shortcutsByKeyRef.current = shortcutsByKey;
   const listIndentRef = useRef(listIndent);
@@ -248,7 +282,42 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const [toggleMenu, setToggleMenu] = useState<ToggleMenuAnchor | null>(null);
   const [linkPopup, setLinkPopup] = useState<LinkPopupRequest | null>(null);
   const [linkForm, setLinkForm] = useState<LinkFormRequest | null>(null);
+  const [pageLinkPopup, setPageLinkPopup] =
+    useState<PageLinkPopupRequest | null>(null);
+  const [pageLinkForm, setPageLinkForm] = useState<{
+    existing: PageLink;
+    anchor: { x: number; y: number };
+  } | null>(null);
+  const [pageLinkPicker, setPageLinkPicker] =
+    useState<PageLinkPickerRequest | null>(null);
+  const [pickerHighlight, setPickerHighlight] = useState(0);
+  const dismissedTriggerKeyRef = useRef<string | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
+
+  const pickerItems = useMemo<PagePickerItem[]>(() => {
+    if (!pageLinkPicker) return [];
+    return pagePickerResults(
+      tree,
+      pageLinkPicker.trigger.query,
+      recentPages,
+      pagePath,
+    );
+  }, [pageLinkPicker, tree, recentPages, pagePath]);
+
+  const pickerStateRef = useRef<{
+    picker: PageLinkPickerRequest | null;
+    items: PagePickerItem[];
+    highlight: number;
+  }>({ picker: null, items: [], highlight: 0 });
+  pickerStateRef.current = {
+    picker: pageLinkPicker,
+    items: pickerItems,
+    highlight: pickerHighlight,
+  };
+
+  useEffect(() => {
+    setPickerHighlight(0);
+  }, [pageLinkPicker?.trigger.from, pageLinkPicker?.trigger.query]);
   const noticeTimerRef = useRef<number | null>(null);
   const [editorFocused, setEditorFocused] = useState(false);
   const [toolbarInfo, setToolbarInfo] = useState<
@@ -386,6 +455,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         markdownStylePlugin(),
         pasteExtension(),
         linksExtension(),
+        pageLinksExtension(treeRef.current),
         checkboxExtension(),
         toggleBlocksExtension(),
         foldingExtension(),
@@ -406,6 +476,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           }
           if (update.docChanged) {
             setLinkPopup(null);
+            setPageLinkPopup(null);
           }
           if (update.docChanged && !isExternal) {
             onChangeRef.current(
@@ -718,20 +789,96 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     registerLinkUiHandlers(view, {
       onOpenPopup: (req) => {
         setLinkForm(null);
+        setPageLinkPopup(null);
+        setPageLinkForm(null);
         setLinkPopup(req);
       },
       onClosePopup: () => setLinkPopup(null),
       onOpenForm: (req) => {
         setLinkPopup(null);
+        setPageLinkPopup(null);
+        setPageLinkForm(null);
         setLinkForm(req);
       },
       onOpenLink: (href) => {
         void handleOpenExternalLink(href);
       },
     });
+    registerPageLinkUiHandlers(view, {
+      onOpenPopup: (req) => {
+        setLinkPopup(null);
+        setLinkForm(null);
+        setPageLinkForm(null);
+        setPageLinkPicker(null);
+        setPageLinkPopup(req);
+      },
+      onClosePopup: () => setPageLinkPopup(null),
+      onOpenOrCreatePage: (target) => {
+        onOpenPageLinkRef.current?.(target);
+      },
+      onPickerTrigger: (req) => {
+        if (!req) {
+          dismissedTriggerKeyRef.current = null;
+          setPageLinkPicker(null);
+          return;
+        }
+        const key = `${req.trigger.from}:${req.trigger.query}`;
+        if (dismissedTriggerKeyRef.current === key) {
+          return;
+        }
+        dismissedTriggerKeyRef.current = null;
+        setLinkPopup(null);
+        setPageLinkPopup(null);
+        setPageLinkPicker(req);
+      },
+      onPickerKey: (key) => {
+        const cur = pickerStateRef.current;
+        if (!cur.picker) return false;
+        if (key === "Escape") {
+          dismissedTriggerKeyRef.current = `${cur.picker.trigger.from}:${cur.picker.trigger.query}`;
+          setPageLinkPicker(null);
+          return true;
+        }
+        if (key === "ArrowDown") {
+          if (cur.items.length > 0) {
+            setPickerHighlight((idx) => (idx + 1) % cur.items.length);
+          }
+          return true;
+        }
+        if (key === "ArrowUp") {
+          if (cur.items.length > 0) {
+            setPickerHighlight(
+              (idx) => (idx - 1 + cur.items.length) % cur.items.length,
+            );
+          }
+          return true;
+        }
+        if (key === "Enter" || key === "Tab") {
+          if (cur.items.length === 0) {
+            if (key === "Enter") {
+              dismissedTriggerKeyRef.current = `${cur.picker.trigger.from}:${cur.picker.trigger.query}`;
+              setPageLinkPicker(null);
+              return false;
+            }
+            return true;
+          }
+          const chosen =
+            cur.items[Math.min(cur.highlight, cur.items.length - 1)];
+          if (chosen) {
+            runApplyPageLinkPick(view, cur.picker.trigger, chosen.path);
+          }
+          dismissedTriggerKeyRef.current = null;
+          setPageLinkPicker(null);
+          return true;
+        }
+        return false;
+      },
+    });
 
     const onScroll = () => {
       setLinkPopup(null);
+      setPageLinkPopup(null);
+      setPageLinkPicker(null);
       if (restoringRef.current) return;
       onPlaceChangeRef.current?.(pagePathRef.current, {
         cursor: view.state.selection.main.head,
@@ -757,6 +904,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       }
       registerToggleMenuHandler(view, null);
       registerLinkUiHandlers(view, null);
+      registerPageLinkUiHandlers(view, null);
       view.scrollDOM.removeEventListener("scroll", onScroll);
       view.destroy();
       viewRef.current = null;
@@ -776,6 +924,10 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     setToggleMenu(null);
     setLinkPopup(null);
     setLinkForm(null);
+    setPageLinkPopup(null);
+    setPageLinkForm(null);
+    setPageLinkPicker(null);
+    dismissedTriggerKeyRef.current = null;
     view.setState(createState(initialText, initialPlace));
     focusAndRestoreScroll(
       view,
@@ -882,6 +1034,16 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
   }, [listIndent]);
 
+  // Keep page link existing/missing styling in sync whenever the page tree changes
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: setPageLinksTree.of(tree),
+      annotations: externalSync.of(true),
+    });
+  }, [tree]);
+
   // Update search match decorations / jump when matchHighlight changes on the already-open page
   useEffect(() => {
     const view = viewRef.current;
@@ -958,6 +1120,83 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           onCancel={() => {
             setLinkForm(null);
             viewRef.current?.focus();
+          }}
+        />
+      )}
+      {pageLinkPopup && (
+        <PageLinkPopup
+          link={pageLinkPopup.link}
+          resolvedPath={resolvePageTarget(tree, pageLinkPopup.link.target)}
+          anchor={pageLinkPopup.anchor}
+          onOpen={() => {
+            const target = pageLinkPopup.link.target;
+            setPageLinkPopup(null);
+            onOpenPageLinkRef.current?.(target);
+          }}
+          onEdit={() => {
+            const current = pageLinkPopup;
+            setPageLinkPopup(null);
+            setPageLinkForm({
+              existing: current.link,
+              anchor: current.anchor,
+            });
+          }}
+          onRemove={() => {
+            const view = viewRef.current;
+            const current = pageLinkPopup;
+            setPageLinkPopup(null);
+            if (view) {
+              runRemovePageLink(view, current.link);
+              view.focus();
+            }
+          }}
+          onClose={() => setPageLinkPopup(null)}
+        />
+      )}
+      {pageLinkForm && (
+        <PageLinkForm
+          initialTarget={pageLinkForm.existing.target}
+          initialLabel={pageLinkForm.existing.label ?? ""}
+          tree={tree}
+          recent={recentPages}
+          currentPath={pagePath}
+          anchor={pageLinkForm.anchor}
+          onSubmit={(target, label) => {
+            const view = viewRef.current;
+            if (view) {
+              runApplyPageLinkEdit(view, pageLinkForm.existing, target, label);
+              view.focus();
+            }
+            setPageLinkForm(null);
+          }}
+          onCancel={() => {
+            setPageLinkForm(null);
+            viewRef.current?.focus();
+          }}
+        />
+      )}
+      {pageLinkPicker && (
+        <PageLinkPicker
+          items={pickerItems}
+          highlightedIndex={Math.min(
+            pickerHighlight,
+            Math.max(0, pickerItems.length - 1),
+          )}
+          anchor={pageLinkPicker.anchor}
+          onHighlight={setPickerHighlight}
+          onPick={(path) => {
+            const view = viewRef.current;
+            const current = pageLinkPicker;
+            dismissedTriggerKeyRef.current = null;
+            setPageLinkPicker(null);
+            if (view) {
+              runApplyPageLinkPick(view, current.trigger, path);
+              view.focus();
+            }
+          }}
+          onClose={() => {
+            dismissedTriggerKeyRef.current = `${pageLinkPicker.trigger.from}:${pageLinkPicker.trigger.query}`;
+            setPageLinkPicker(null);
           }}
         />
       )}
