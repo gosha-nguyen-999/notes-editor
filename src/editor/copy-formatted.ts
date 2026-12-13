@@ -1,5 +1,6 @@
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import type { SyntaxNode } from "@lezer/common";
+import { findPageLinks, type PageLink } from "../core/page-links";
 import { hrefOf, isBlockedLink } from "./links";
 import { findToggles } from "./toggles";
 
@@ -39,6 +40,7 @@ function renderInlineRange(
   from: number,
   to: number,
   insideLink = false,
+  pageLinks: readonly PageLink[] = [],
 ): FormattedCopy {
   if (from >= to) {
     return { html: "", text: "" };
@@ -48,6 +50,37 @@ function renderInlineRange(
   let text = "";
   let pos = from;
 
+  // Find the first page link that could start at or after `from`
+  let linkIdx = 0;
+  while (linkIdx < pageLinks.length && pageLinks[linkIdx].from < from) {
+    linkIdx++;
+  }
+
+  const flushPageLinksBefore = (limit: number, includeAtLimit: boolean) => {
+    while (linkIdx < pageLinks.length) {
+      const link = pageLinks[linkIdx];
+      if (link.from < pos) {
+        linkIdx++;
+        continue;
+      }
+      if (link.to > to) {
+        break;
+      }
+      if (includeAtLimit ? link.from > limit : link.from >= limit) {
+        break;
+      }
+      if (link.from > pos) {
+        const gap = src.slice(pos, link.from);
+        html += plainToHtmlLines(gap);
+        text += gap;
+      }
+      html += escapeHtml(link.displayText);
+      text += link.displayText;
+      pos = link.to;
+      linkIdx++;
+    }
+  };
+
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (child.to <= from) continue;
     if (child.from >= to) break;
@@ -55,8 +88,19 @@ function renderInlineRange(
     const cFrom = Math.max(child.from, from);
     const cTo = Math.min(child.to, to);
 
-    if (cFrom > pos) {
-      const gap = src.slice(pos, cFrom);
+    if (cTo <= pos) {
+      continue;
+    }
+
+    flushPageLinksBefore(cFrom, true);
+
+    if (cTo <= pos) {
+      continue;
+    }
+
+    const effFrom = Math.max(cFrom, pos);
+    if (effFrom > pos) {
+      const gap = src.slice(pos, effFrom);
       html += plainToHtmlLines(gap);
       text += gap;
     }
@@ -69,11 +113,20 @@ function renderInlineRange(
       continue;
     }
 
-    const rendered = renderInlineNode(src, child, cFrom, cTo, insideLink);
+    const rendered = renderInlineNode(
+      src,
+      child,
+      effFrom,
+      cTo,
+      insideLink,
+      pageLinks,
+    );
     html += rendered.html;
     text += rendered.text;
     pos = cTo;
   }
+
+  flushPageLinksBefore(to, false);
 
   if (pos < to) {
     const tail = src.slice(pos, to);
@@ -90,6 +143,7 @@ function renderInlineNode(
   from: number,
   to: number,
   insideLink = false,
+  pageLinks: readonly PageLink[] = [],
 ): FormattedCopy {
   switch (node.name) {
     case "QuoteMark":
@@ -109,21 +163,21 @@ function renderInlineNode(
           start += 1;
         }
       }
-      return renderInlineRange(src, node, start, to);
+      return renderInlineRange(src, node, start, to, insideLink, pageLinks);
     }
 
     case "StrongEmphasis": {
-      const inner = renderInlineRange(src, node, from, to, insideLink);
+      const inner = renderInlineRange(src, node, from, to, insideLink, pageLinks);
       return { html: `<strong>${inner.html}</strong>`, text: inner.text };
     }
 
     case "Emphasis": {
-      const inner = renderInlineRange(src, node, from, to, insideLink);
+      const inner = renderInlineRange(src, node, from, to, insideLink, pageLinks);
       return { html: `<em>${inner.html}</em>`, text: inner.text };
     }
 
     case "Strikethrough": {
-      const inner = renderInlineRange(src, node, from, to, insideLink);
+      const inner = renderInlineRange(src, node, from, to, insideLink, pageLinks);
       return { html: `<s>${inner.html}</s>`, text: inner.text };
     }
 
@@ -195,6 +249,7 @@ function renderInlineNode(
           openBracketEnd,
           closeBracketStart,
           true,
+          pageLinks,
         );
         const href = hrefOf(rawUrl);
         if (isBlockedLink(href) || insideLink) {
@@ -252,7 +307,7 @@ function renderInlineNode(
 
     default: {
       if (node.firstChild) {
-        return renderInlineRange(src, node, from, to, insideLink);
+        return renderInlineRange(src, node, from, to, insideLink, pageLinks);
       }
       const raw = src.slice(from, to);
       return { html: plainToHtmlLines(raw), text: raw };
@@ -265,12 +320,13 @@ function renderInlineSnippet(snippet: string): FormattedCopy {
     return { html: "", text: "" };
   }
   const tree = parser.parse(snippet);
+  const pageLinks = findPageLinks(snippet);
   const top = tree.topNode;
   const first = top.firstChild;
   if (first && first.name === "Paragraph" && !first.nextSibling) {
-    return renderInlineRange(snippet, first, first.from, first.to);
+    return renderInlineRange(snippet, first, first.from, first.to, false, pageLinks);
   }
-  return renderInlineRange(snippet, top, 0, snippet.length);
+  return renderInlineRange(snippet, top, 0, snippet.length, false, pageLinks);
 }
 
 function stripLeadingQuoteMarks(
@@ -349,6 +405,7 @@ function renderAtxHeading(
   src: string,
   node: SyntaxNode,
   level: number,
+  pageLinks: readonly PageLink[],
 ): FormattedCopy {
   const marks = collectChildren(node).filter((c) => c.name === "HeaderMark");
   let innerFrom = marks.length > 0 ? marks[0].to : node.from;
@@ -367,7 +424,7 @@ function renderAtxHeading(
     innerTo--;
   }
 
-  const inner = renderInlineRange(src, node, innerFrom, innerTo);
+  const inner = renderInlineRange(src, node, innerFrom, innerTo, false, pageLinks);
   return {
     html: `<h${level}>${inner.html}</h${level}>`,
     text: inner.text,
@@ -378,13 +435,14 @@ function renderSetextHeading(
   src: string,
   node: SyntaxNode,
   level: number,
+  pageLinks: readonly PageLink[],
 ): FormattedCopy {
   const mark = node.getChild("HeaderMark");
   let innerTo = mark ? mark.from : node.to;
   while (innerTo > node.from && src[innerTo - 1] === "\n") {
     innerTo--;
   }
-  const inner = renderInlineRange(src, node, node.from, innerTo);
+  const inner = renderInlineRange(src, node, node.from, innerTo, false, pageLinks);
   return {
     html: `<h${level}>${inner.html}</h${level}>`,
     text: inner.text,
@@ -396,6 +454,7 @@ function renderList(
   node: SyntaxNode,
   ordered: boolean,
   depth: number,
+  pageLinks: readonly PageLink[],
 ): FormattedCopy {
   const items = collectChildren(node).filter((c) => c.name === "ListItem");
   let startNum = 1;
@@ -425,11 +484,11 @@ function renderList(
     for (let ci = 0; ci < children.length; ci++) {
       const child = children[ci];
       if (child.name === "BulletList") {
-        const sub = renderList(src, child, false, depth + 1);
+        const sub = renderList(src, child, false, depth + 1, pageLinks);
         nestedHtml.push(sub.html);
         if (sub.text) nestedTextLines.push(sub.text);
       } else if (child.name === "OrderedList") {
-        const sub = renderList(src, child, true, depth + 1);
+        const sub = renderList(src, child, true, depth + 1, pageLinks);
         nestedHtml.push(sub.html);
         if (sub.text) nestedTextLines.push(sub.text);
       } else if (child.name === "Paragraph") {
@@ -442,7 +501,7 @@ function renderList(
             checkbox =
               mark === "[x]" || mark === "[X]" ? "checked" : "unchecked";
           }
-          const rendered = renderInlineRange(src, child, child.from, child.to);
+          const rendered = renderInlineRange(src, child, child.from, child.to, false, pageLinks);
           if (rendered.html) inlinePartsHtml.push(rendered.html);
           if (rendered.text) inlinePartsText.push(rendered.text);
         } else {
@@ -456,7 +515,7 @@ function renderList(
               pFrom += cb[0].length;
             }
           }
-          const rendered = renderInlineRange(src, child, pFrom, child.to);
+          const rendered = renderInlineRange(src, child, pFrom, child.to, false, pageLinks);
           if (rendered.html) inlinePartsHtml.push(rendered.html);
           if (rendered.text) inlinePartsText.push(rendered.text);
         }
@@ -466,11 +525,11 @@ function renderList(
           const mark = src.slice(tm.from, tm.to);
           checkbox = mark === "[x]" || mark === "[X]" ? "checked" : "unchecked";
         }
-        const rendered = renderInlineNode(src, child, child.from, child.to);
+        const rendered = renderInlineNode(src, child, child.from, child.to, false, pageLinks);
         if (rendered.html) inlinePartsHtml.push(rendered.html);
         if (rendered.text) inlinePartsText.push(rendered.text);
       } else {
-        const block = renderBlockNode(src, child);
+        const block = renderBlockNode(src, child, pageLinks);
         if (block) {
           nestedHtml.push(block.html);
           if (block.text) nestedTextLines.push(block.text);
@@ -534,27 +593,28 @@ function renderList(
 function renderBlockNode(
   src: string,
   node: SyntaxNode,
+  pageLinks: readonly PageLink[],
 ): FormattedCopy | null {
   switch (node.name) {
     case "ATXHeading1":
-      return renderAtxHeading(src, node, 1);
+      return renderAtxHeading(src, node, 1, pageLinks);
     case "ATXHeading2":
-      return renderAtxHeading(src, node, 2);
+      return renderAtxHeading(src, node, 2, pageLinks);
     case "ATXHeading3":
-      return renderAtxHeading(src, node, 3);
+      return renderAtxHeading(src, node, 3, pageLinks);
     case "ATXHeading4":
-      return renderAtxHeading(src, node, 4);
+      return renderAtxHeading(src, node, 4, pageLinks);
     case "ATXHeading5":
-      return renderAtxHeading(src, node, 5);
+      return renderAtxHeading(src, node, 5, pageLinks);
     case "ATXHeading6":
-      return renderAtxHeading(src, node, 6);
+      return renderAtxHeading(src, node, 6, pageLinks);
     case "SetextHeading1":
-      return renderSetextHeading(src, node, 1);
+      return renderSetextHeading(src, node, 1, pageLinks);
     case "SetextHeading2":
-      return renderSetextHeading(src, node, 2);
+      return renderSetextHeading(src, node, 2, pageLinks);
 
     case "Paragraph": {
-      const inner = renderInlineRange(src, node, node.from, node.to);
+      const inner = renderInlineRange(src, node, node.from, node.to, false, pageLinks);
       if (inner.html === "" && inner.text === "") return null;
       return { html: `<p>${inner.html}</p>`, text: inner.text };
     }
@@ -566,7 +626,7 @@ function renderBlockNode(
       const innerBlocks: FormattedCopy[] = [];
       for (let child = node.firstChild; child; child = child.nextSibling) {
         if (child.name === "QuoteMark") continue;
-        const rendered = renderBlockNode(src, child);
+        const rendered = renderBlockNode(src, child, pageLinks);
         if (rendered) innerBlocks.push(rendered);
       }
       const html = `<blockquote>${innerBlocks.map((b) => b.html).join("\n")}</blockquote>`;
@@ -585,10 +645,10 @@ function renderBlockNode(
       return renderIndentedCode(src, node);
 
     case "BulletList":
-      return renderList(src, node, false, 0);
+      return renderList(src, node, false, 0, pageLinks);
 
     case "OrderedList":
-      return renderList(src, node, true, 0);
+      return renderList(src, node, true, 0, pageLinks);
 
     case "HTMLBlock": {
       const raw = src.slice(node.from, node.to).replace(/\n+$/, "");
@@ -612,9 +672,10 @@ function renderMarkdownBlocks(chunk: string): FormattedCopy[] {
     return [];
   }
   const tree = parser.parse(chunk);
+  const pageLinks = findPageLinks(chunk);
   const blocks: FormattedCopy[] = [];
   for (let child = tree.topNode.firstChild; child; child = child.nextSibling) {
-    const rendered = renderBlockNode(chunk, child);
+    const rendered = renderBlockNode(chunk, child, pageLinks);
     if (rendered) {
       blocks.push(rendered);
     }
