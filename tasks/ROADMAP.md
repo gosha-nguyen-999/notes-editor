@@ -26,14 +26,15 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | # | Feature | Tasks | Status |
 |---|---|---|---|
 | 5 | Notion importer (HTML + Markdown `.zip`, `fflate`) | 048 Notion importer core · 049 Notion importer UI | Done |
+| – | Editor polish (`0.2.0` feedback + Notion polish) | 050 Clean checkboxes, text menu & `/` slash menu, Notion polish | 050 To do |
 | 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 
-## Collected `0.2.0` feedback (to plan after Notion importer)
-- Lightweight text menu: compact selection option bar (or right-click) + `/` slash menu (simpler than Notion's full bar).
-- Checkbox display: hide leading `- ` on checkbox lines in the editor so `- [ ] task` renders as `☐ task` instead of `- ☐ task`.
+## Collected `0.2.0` feedback
+- (Planned in task 050) Lightweight text menu: compact selection bar + `/` slash menu.
+- (Planned in task 050) Checkbox display: hide leading `- ` on bullet checkbox lines in the editor so `- [ ] task` renders as `☐ task`.
 
 ## Later
-- Notion importer (`src/core/notion-import.ts`): `extractZipEntries` unpacks any `.zip` entry up to depth 3; restrict nested-zip unpacking to top-level export parts (or fall back to storing as a regular entry on error / when it has no `.html`/`.md` files) so a `.zip` attached to a Notion page is kept as an attachment instead of unpacked or failing the import.
-- Notion importer (`src/core/notion-import.ts`): in Markdown exports, convert Notion's `<aside>...</aside>` callout blocks into `> ...` Markdown blockquotes instead of leaving raw `<aside>` tags.
+- (Planned in task 050) Notion importer (`src/core/notion-import.ts`): keep `.zip` files attached inside subfolders as attachments instead of unpacking or failing.
+- (Planned in task 050) Notion importer (`src/core/notion-import.ts`): convert Notion Markdown `<aside>...</aside>` callout blocks into `> ` blockquotes.
 
