@@ -1,6 +1,6 @@
 # Task 043: Page history (read-only, from GitHub commits)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -101,7 +101,7 @@ Sample tree / test fixtures only (never a real notes repo or token).
 - Google Drive revision history (comes with V2 feature 7).
 
 ## Done when
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Screenshots in `tasks/screenshots/043/` and the checks described in the pull request.
-- [ ] No new dependencies.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Screenshots in `tasks/screenshots/043/` and the checks described in the pull request.
+- [x] No new dependencies.
+- [x] Pull request opened with the description from `AGENTS.md`.
