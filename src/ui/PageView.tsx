@@ -67,6 +67,9 @@ interface PageViewProps {
   onOpenPage: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
+  onInsertImage?: () => void;
+  onAssetAdded?: () => void;
+  onNotice?: (message: string) => void;
   conflict?: StoredConflict | null;
   compareOpen?: boolean;
   compareLocalText?: string;
@@ -109,6 +112,9 @@ export function PageView({
   onOpenPage,
   onBack,
   onOpenPageMenu,
+  onInsertImage,
+  onAssetAdded,
+  onNotice,
   conflict = null,
   compareOpen = false,
   compareLocalText = "",
@@ -199,6 +205,51 @@ export function PageView({
     </div>
   ) : null;
 
+  const insertImageBtn =
+    !narrow && onInsertImage ? (
+      <button
+        type="button"
+        className="page-header-action-btn"
+        aria-label="Insert image"
+        title="Insert image"
+        onClick={onInsertImage}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect
+            x="2"
+            y="3"
+            width="12"
+            height="10"
+            rx="1.5"
+            stroke="currentColor"
+            strokeWidth="1.3"
+          />
+          <circle cx="5.5" cy="6.5" r="1.1" fill="currentColor" />
+          <path
+            d="M3.5 11.5L6.7 8.3L9 10.6L10.8 8.8L12.8 11.5"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+    ) : null;
+
+  const headerRightSlot =
+    matchBar || insertImageBtn ? (
+      <div className="page-header-right">
+        {matchBar}
+        {insertImageBtn}
+      </div>
+    ) : null;
+
   return (
     <main className="page-area">
       <Breadcrumb
@@ -208,7 +259,7 @@ export function PageView({
         onBack={onBack}
         onOpenMenu={() => onOpenPageMenu(openPath)}
         leftSlot={navButtons}
-        rightSlot={matchBar}
+        rightSlot={headerRightSlot}
       />
       {narrow && matchBar}
       {findBar && (
@@ -277,6 +328,8 @@ export function PageView({
             onPlaceChange={onPlaceChange}
             onFoldsChange={onFoldsChange}
             onPeeksChange={onPeeksChange}
+            onAssetAdded={onAssetAdded}
+            onNotice={onNotice}
           />
           {conflict && compareOpen && onToggleCompare && (
             <ConflictCompare

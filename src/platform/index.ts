@@ -328,6 +328,76 @@ export async function openNotificationSettings(): Promise<void> {
   await invoke("open_notification_settings");
 }
 
+export interface PickedImageFile {
+  name: string;
+  type: string;
+  bytes: Uint8Array;
+}
+
+/** Opens the system file picker for supported raster images and returns their raw bytes. */
+export function pickImageFiles(): Promise<PickedImageFile[]> {
+  if (typeof document === "undefined") {
+    return Promise.resolve([]);
+  }
+  return new Promise<PickedImageFile[]>((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept =
+      "image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif";
+    input.multiple = true;
+    input.style.position = "fixed";
+    input.style.left = "-9999px";
+    input.style.opacity = "0";
+    input.style.pointerEvents = "none";
+
+    let settled = false;
+    const cleanup = () => {
+      window.removeEventListener("focus", onWindowFocus);
+      input.remove();
+    };
+    const finish = (files: PickedImageFile[]) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(files);
+    };
+
+    const onWindowFocus = () => {
+      window.setTimeout(() => {
+        if (!settled && (!input.files || input.files.length === 0)) {
+          finish([]);
+        }
+      }, 350);
+    };
+
+    input.addEventListener("cancel", () => {
+      finish([]);
+    });
+
+    input.addEventListener("change", () => {
+      const list = input.files ? Array.from(input.files) : [];
+      if (list.length === 0) {
+        finish([]);
+        return;
+      }
+      void Promise.all(
+        list.map(async (file) => ({
+          name: file.name,
+          type: file.type,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        })),
+      ).then(
+        (picked) => finish(picked),
+        () => finish([]),
+      );
+    });
+
+    document.body.appendChild(input);
+    window.addEventListener("focus", onWindowFocus);
+    input.click();
+  });
+}
+
 /** Checks GitHub repo access using GET /repos/{owner}/{repo} with the given token. */
 export async function checkGitHubRepoAccess(
   ref: RepoRef,

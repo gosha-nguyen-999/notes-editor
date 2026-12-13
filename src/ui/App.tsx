@@ -150,6 +150,7 @@ import {
   onQuitRequested,
   openMainWindow,
   openNotificationSettings,
+  pickImageFiles,
   pickNotesFolder,
   registerCaptureShortcut,
   requestReminderPermission,
@@ -4902,6 +4903,15 @@ export default function App() {
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
+          onInsertImage={() => {
+            void pickImageFiles().then((files) => {
+              if (files.length > 0) {
+                return editorRef.current?.insertImageFiles(files);
+              }
+            });
+          }}
+          onAssetAdded={notifyStructuralChange}
+          onNotice={showNoticeToast}
           conflict={activeConflict}
           compareOpen={compareOpen}
           compareLocalText={compareLocalText}
@@ -4949,6 +4959,18 @@ export default function App() {
           onFindInPage={
             menuState.fromPageHeader
               ? () => openFindBar({ showReplace: true, forceFocusFind: true })
+              : undefined
+          }
+          onInsertImage={
+            menuState.fromPageHeader
+              ? () => {
+                  setMenuState(null);
+                  void pickImageFiles().then((files) => {
+                    if (files.length > 0) {
+                      return editorRef.current?.insertImageFiles(files);
+                    }
+                  });
+                }
               : undefined
           }
           onKeyboardShortcuts={
