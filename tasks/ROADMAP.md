@@ -26,15 +26,10 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | # | Feature | Tasks | Status |
 |---|---|---|---|
 | 5 | Notion importer (HTML + Markdown `.zip`, `fflate`) | 048 Notion importer core · 049 Notion importer UI | Done |
-| – | Editor polish (`0.2.0` feedback + Notion polish) | 050 Clean checkboxes, text menu & `/` slash menu, Notion polish | 050 To do |
+| – | Editor polish (`0.2.0` feedback + Notion polish) | 050 Clean checkboxes, text menu & `/` slash menu, Notion polish | Done |
 | 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 
-## Collected `0.2.0` feedback
-- (Planned in task 050) Lightweight text menu: compact selection bar + `/` slash menu.
-- (Planned in task 050) Checkbox display: hide leading `- ` on bullet checkbox lines in the editor so `- [ ] task` renders as `☐ task`.
-
 ## Later
-- (Planned in task 050) Notion importer (`src/core/notion-import.ts`): keep `.zip` files attached inside subfolders as attachments instead of unpacking or failing.
-- (Planned in task 050) Notion importer (`src/core/notion-import.ts`): convert Notion Markdown `<aside>...</aside>` callout blocks into `> ` blockquotes.
+(None right now.)
 

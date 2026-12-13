@@ -1,6 +1,6 @@
 # Task 050: Editor polish (clean checkboxes, text menu & `/` slash menu) + Notion importer polish
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
