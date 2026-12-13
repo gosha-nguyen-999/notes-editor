@@ -91,8 +91,17 @@ import {
 } from "../editor/page-links-editor";
 import {
   formatImageMarkdown,
+  resolveAssetLink,
   savePageAsset,
 } from "../core/attachments";
+import {
+  formatAssetEmbed,
+  formatFileAttachmentError,
+} from "../editor/attachments-editor";
+import {
+  attachmentsExtension,
+  setAttachmentsPagePath,
+} from "../editor/attachments-extension";
 import {
   formatAttachmentError,
   insertImageMarkdown,
@@ -109,6 +118,7 @@ import {
   BLOCKED_LINK_MESSAGE,
   copyText,
   notesFileSystem,
+  openAttachment,
   openExternal,
   type PickedImageFile,
 } from "../platform/index";
@@ -218,6 +228,11 @@ export interface EditorHandle {
   replaceExternalText(nextText: string): void;
   /** Save image files into the current page's `.assets/` folder and insert markdown embeds at cursor (or `atPos`). */
   insertImageFiles(
+    files: readonly PickedImageFile[],
+    atPos?: number,
+  ): Promise<void>;
+  /** Save general attachment files (images or other files) into `.assets/` and insert markdown embeds/links. */
+  attachFiles(
     files: readonly PickedImageFile[],
     atPos?: number,
   ): Promise<void>;
@@ -471,8 +486,23 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   onFoldsChangeRef.current = onFoldsChange;
   onPeeksChangeRef.current = onPeeksChange;
 
-  const insertImageFilesImpl = async (
+  const handleOpenAttachment = async (repoPath: string) => {
+    try {
+      await openAttachment(repoPath);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : typeof err === "string" && err
+            ? err
+            : "Couldn't open attachment.";
+      onNoticeRef.current?.(msg);
+    }
+  };
+
+  const insertPickedFilesImpl = async (
     files: readonly PickedImageFile[],
+    imagesOnly: boolean,
     atPos?: number,
   ) => {
     const targetPage = pagePathRef.current;
@@ -490,13 +520,19 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           bytes: file.bytes,
           fileName: file.name || undefined,
           mimeType: file.type,
-          imagesOnly: true,
+          imagesOnly,
         });
         imageCacheRef.current.invalidate(saved.repoPath);
-        embeds.push(formatImageMarkdown(targetPage, saved.fileName));
+        embeds.push(
+          imagesOnly
+            ? formatImageMarkdown(targetPage, saved.fileName)
+            : formatAssetEmbed(targetPage, saved.fileName),
+        );
       } catch (err: unknown) {
         if (firstError === null) {
-          firstError = formatAttachmentError(err);
+          firstError = imagesOnly
+            ? formatAttachmentError(err)
+            : formatFileAttachmentError(err);
         }
       }
     }
@@ -538,11 +574,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           bytes: new Uint8Array(buf),
         });
       } catch (err: unknown) {
-        onNoticeRef.current?.(formatAttachmentError(err));
+        onNoticeRef.current?.(formatFileAttachmentError(err));
       }
     }
     if (picked.length > 0) {
-      await insertImageFilesImpl(picked, atPos);
+      await insertPickedFilesImpl(picked, false, atPos);
     }
   };
 
@@ -572,6 +608,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           imageCacheRef.current,
           (req) => setLightbox(req),
         ),
+        attachmentsExtension(pagePathRef.current, (repoPath) => {
+          void handleOpenAttachment(repoPath);
+        }),
         linksExtension(),
         pageLinksExtension(treeRef.current),
         checkboxExtension(),
@@ -893,7 +932,10 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         files: readonly PickedImageFile[],
         atPos?: number,
       ) {
-        await insertImageFilesImpl(files, atPos);
+        await insertPickedFilesImpl(files, true, atPos);
+      },
+      async attachFiles(files: readonly PickedImageFile[], atPos?: number) {
+        await insertPickedFilesImpl(files, false, atPos);
       },
     }),
     [],
@@ -912,6 +954,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     registerToggleMenuHandler(view, (info) => setToggleMenu(info));
     registerLinkUiHandlers(view, {
       onOpenPopup: (req) => {
+        if (resolveAssetLink(pagePathRef.current, req.link.url) !== null) {
+          return;
+        }
         setLinkForm(null);
         setPageLinkPopup(null);
         setPageLinkForm(null);
@@ -925,6 +970,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         setLinkForm(req);
       },
       onOpenLink: (href) => {
+        if (resolveAssetLink(pagePathRef.current, href) !== null) {
+          return;
+        }
         void handleOpenExternalLink(href);
       },
     });
@@ -1171,7 +1219,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
   }, [tree]);
 
-  // Keep inline image previews resolved against the latest page path (e.g. after rename/move)
+  // Keep inline image previews and attachment chips resolved against the latest page path (e.g. after rename/move)
   const lastImagesPagePathRef = useRef<string>(pagePath);
   useEffect(() => {
     if (lastImagesPagePathRef.current === pagePath) return;
@@ -1180,7 +1228,10 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     if (!view) return;
     imageCacheRef.current.clear();
     view.dispatch({
-      effects: setImagesPagePath.of(pagePath),
+      effects: [
+        setImagesPagePath.of(pagePath),
+        setAttachmentsPagePath.of(pagePath),
+      ],
       annotations: externalSync.of(true),
     });
   }, [pagePath]);
