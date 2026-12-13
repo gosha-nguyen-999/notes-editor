@@ -1,6 +1,6 @@
 # Task 044: Binary files, page asset storage & binary GitHub sync
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
