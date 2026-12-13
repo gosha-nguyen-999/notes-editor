@@ -17,20 +17,14 @@ Features 1–4 from `docs/DECISIONS.md` section 2, ending with the V2 (`0.2.0`) 
 | 2 | `[[Page links]]`, kept correct on rename and move | 041 `[[Page links]]` core & duplicate options · 042 `[[Page links]]` editor & formatted copy | Done |
 | 3 | Page history (read-only, from GitHub commits) | 043 Page history | Done |
 | 4 | Images and attachments (images first; size limit) | 044 Binary files, page asset storage & binary GitHub sync · 045 Images in the editor · 046 Other attachments | Done |
-| – | V2 polish & release builds (`0.2.0`) | 047 V2 polish & release builds | 047 To do |
+| – | V2 polish & release builds (`0.2.0`) | 047 V2 polish & release builds | Done |
+
+## V2 complete (2026-12-13)
+All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS installer (1.99 MB) and signed Android `aarch64` APK (6.48 MB) (see PR #47). All items from the previous "Later" list are fixed.
 
 ## V3 (not planned yet)
 Deferred from V2; do not plan tasks until the user says go.
 - Google sign-in + Google Drive (prototype task first)
 - Web version + public demo (prototype task first)
 - Notion importer (after images)
-
-## Later (small polish, from the PR #38 review)
-- `PageStore.readMany`: skip missing pages in the batch path too (now they become empty text).
-- `read_many_text`: report an error if a worker thread panics instead of dropping its files.
-- Phone welcome screen: add space between the subtitle and the first option card.
-- `handleDuplicate` (`src/ui/App.tsx`): refresh `listTree()` if `duplicate` fails with `"not-found"` so any stale row disappears.
-- `renderList` (`src/editor/copy-formatted.ts`): indent continuation lines of a multi-line list item in plain-text output.
-- Phone duplicate dialog (`ConfirmDialog` / `.dialog-actions`): use `align-items: stretch` so wrapped buttons match height on narrow screens.
-- `copyText` (`src/platform/index.ts`): add a native Tauri clipboard write path (like `copyFormatted`) so plain-text copies don't rely on WebView focus/user-activation.
 

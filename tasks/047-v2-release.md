@@ -1,6 +1,6 @@
 # Task 047: V2 polish and release builds (0.2.0)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
