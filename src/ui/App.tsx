@@ -48,6 +48,8 @@ import { GitHubRemote } from "../core/github-remote";
 import { displayRoot, longPaths } from "../core/long-paths";
 import { mergeText } from "../core/merge";
 import { NavHistory } from "../core/nav-history";
+import { importNotionZip } from "../core/notion-import";
+import { firstImportedPagePath } from "../core/notion-import-ui";
 import { formatPageLink } from "../core/page-links";
 import {
   countSubPages,
@@ -153,6 +155,7 @@ import {
   pickAttachmentFiles,
   pickImageFiles,
   pickNotesFolder,
+  pickNotionZipFile,
   registerCaptureShortcut,
   requestReminderPermission,
   scheduleSyncReminder,
@@ -166,6 +169,7 @@ import type { EditorHandle, EditorMatchHighlight } from "./Editor";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { NotesFolderDialog } from "./NotesFolderDialog";
+import { NotionImportDialog } from "./NotionImportDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
 import { QuickSwitcher } from "./QuickSwitcher";
@@ -477,6 +481,7 @@ export default function App() {
   const syncLogOpenRef = useRef(syncLogOpen);
   syncLogOpenRef.current = syncLogOpen;
   const [historyPath, setHistoryPath] = useState<string | null>(null);
+  const [notionImportOpen, setNotionImportOpen] = useState(false);
   const historyPathRef = useRef(historyPath);
   historyPathRef.current = historyPath;
   const [quitOverlay, setQuitOverlay] = useState<
@@ -4788,6 +4793,13 @@ export default function App() {
                 }
               : undefined
           }
+          onImportFromNotion={() => {
+            void flushBeforeAction().then((ok) => {
+              if (ok) {
+                setNotionImportOpen(true);
+              }
+            });
+          }}
           onFillSampleNotes={
             import.meta.env.DEV ? () => void handleFillSampleNotes() : undefined
           }
@@ -5188,6 +5200,36 @@ export default function App() {
             setFolderDialogOpen(false);
             setFolderError(null);
           }}
+        />
+      )}
+      {notionImportOpen && (
+        <NotionImportDialog
+          narrow={narrow}
+          onPickZip={pickNotionZipFile}
+          onRunImport={async (zipBytes, onProgress) => {
+            const result = await importNotionZip({
+              fs: notesFileSystem(),
+              zipBytes,
+              onProgress,
+            });
+            const nextTree = await storeRef.current!.listTree();
+            setTree(nextTree);
+            setTreeError(null);
+            setExpanded((prev) => {
+              const next = new Set(prev);
+              next.add(result.rootPath);
+              return next;
+            });
+            notifyStructuralChange();
+            const firstPagePath = firstImportedPagePath(result, nextTree);
+            return { result, firstPagePath };
+          }}
+          onOpenImported={(target) => {
+            setNotionImportOpen(false);
+            setTrashOpen(false);
+            openPage(target);
+          }}
+          onClose={() => setNotionImportOpen(false)}
         />
       )}
       {toast && (
