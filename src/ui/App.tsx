@@ -138,6 +138,7 @@ import {
   logEntryFor,
   parseSyncLog,
   serializeSyncLog,
+  shouldPauseAutoSync,
   SYNC_LOG_PATH,
   SyncScheduler,
   syncStatus,
@@ -1868,14 +1869,14 @@ export default function App() {
         await recordSyncResult(res, finishedAt);
 
         if (!res.ok) {
+          if (schedulerRef.current && shouldPauseAutoSync(res)) {
+            schedulerRef.current.paused = true;
+          }
           if (res.error === "mass-delete") {
             setLastError({ message: res.message, needsToken: false });
             setConfirmError(null);
             setConfirmState({ kind: "mass-delete", message: res.message });
           } else if (res.error === "auth") {
-            if (schedulerRef.current) {
-              schedulerRef.current.paused = true;
-            }
             setLastError({ message: res.message, needsToken: true });
             if (isManual) {
               showNoticeToast(res.message, {
@@ -4704,7 +4705,8 @@ export default function App() {
       confirmProps = {
         title: "Delete pages on GitHub?",
         body: confirmState.message,
-        muted: null,
+        muted:
+          "Canceling pauses auto-sync until you click Sync now or Reset sync data.",
         confirmLabel: "Delete them",
       };
     } else if (confirmState.kind === "take-theirs") {

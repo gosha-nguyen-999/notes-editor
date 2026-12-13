@@ -2,6 +2,11 @@ import type { SyncResult } from "./sync-run";
 
 export const SYNC_LOG_PATH = "sync-log.json";
 
+/** True when a sync failure requires user action before background auto-sync should run again. */
+export function shouldPauseAutoSync(result: SyncResult): boolean {
+  return !result.ok && (result.error === "auth" || result.error === "mass-delete");
+}
+
 export type SyncStatus =
   | { kind: "not-connected" }
   | { kind: "syncing" }

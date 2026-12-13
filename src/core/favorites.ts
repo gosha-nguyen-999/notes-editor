@@ -1,6 +1,6 @@
 import type { FileSystem } from "./fs";
 import { isSameOrInside, remapPath } from "./page-paths";
-import type { TreeNode } from "./pages";
+import { splitPath, type TreeNode } from "./pages";
 
 export const FAVORITES_PATH = ".notes-editor/favorites.json";
 export const DEFAULT_FAVORITES_SHOWN = 15;
@@ -136,6 +136,104 @@ export function recentPagesFromPlaces(
     }
   }
   return out;
+}
+
+export interface SectionTreeRow {
+  /** Unique key within the section (e.g. `${rootPath}::${path}`) so duplicate roots/subtrees never collide in React keys. */
+  key: string;
+  rootPath: string;
+  path: string;
+  name: string;
+  depth: number;
+  hasChildren: boolean;
+  expanded: boolean;
+  /** Immediate parent folder name when another root in this section has the same `name` (at depth 0), else null. */
+  disambiguator: string | null;
+}
+
+function indexTreeNodes(nodes: TreeNode[], out: Map<string, TreeNode>): void {
+  for (const node of nodes) {
+    out.set(node.path, node);
+    if (node.children.length > 0) {
+      indexTreeNodes(node.children, out);
+    }
+  }
+}
+
+export function flattenSectionTree(
+  rootPaths: readonly string[],
+  tree: TreeNode[],
+  expandedKeys: ReadonlySet<string>,
+): SectionTreeRow[] {
+  const byPath = new Map<string, TreeNode>();
+  indexTreeNodes(tree, byPath);
+
+  const validRoots: TreeNode[] = [];
+  const seenRoots = new Set<string>();
+  for (const rootPath of rootPaths) {
+    if (seenRoots.has(rootPath)) continue;
+    const node = byPath.get(rootPath);
+    if (!node) continue;
+    seenRoots.add(rootPath);
+    validRoots.push(node);
+  }
+
+  const nameCounts = new Map<string, number>();
+  for (const node of validRoots) {
+    nameCounts.set(node.name, (nameCounts.get(node.name) ?? 0) + 1);
+  }
+
+  const rows: SectionTreeRow[] = [];
+
+  const emitChildren = (rootPath: string, children: TreeNode[], depth: number) => {
+    for (const child of children) {
+      const key = `${rootPath}::${child.path}`;
+      const hasChildren = child.children.length > 0;
+      const expanded = hasChildren && expandedKeys.has(key);
+      rows.push({
+        key,
+        rootPath,
+        path: child.path,
+        name: child.name,
+        depth,
+        hasChildren,
+        expanded,
+        disambiguator: null,
+      });
+      if (expanded) {
+        emitChildren(rootPath, child.children, depth + 1);
+      }
+    }
+  };
+
+  for (const root of validRoots) {
+    const rootPath = root.path;
+    const key = `${rootPath}::${rootPath}`;
+    const hasChildren = root.children.length > 0;
+    const expanded = hasChildren && expandedKeys.has(key);
+    let disambiguator: string | null = null;
+    if ((nameCounts.get(root.name) ?? 0) > 1) {
+      const parent = splitPath(rootPath).parent;
+      if (parent !== "") {
+        disambiguator = splitPath(parent).name;
+      }
+    }
+    rows.push({
+      key,
+      rootPath,
+      path: rootPath,
+      name: root.name,
+      depth: 0,
+      hasChildren,
+      expanded,
+      disambiguator,
+    });
+    if (expanded) {
+      emitChildren(rootPath, root.children, 1);
+    }
+  }
+
+  return rows;
 }
 
 export class FavoritesStore {
