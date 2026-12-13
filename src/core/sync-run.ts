@@ -428,18 +428,18 @@ export async function runSync(o: {
         path: string,
         item: SyncAction,
       ): Promise<void> => {
-        const remoteSha = remoteView[path];
-        const remoteBytes = await remoteGetBlobBytes(remote, remoteSha);
         const localBytes = await readLocalBytes(fs, path);
-
         if (localBytes.byteLength > MAX_ATTACHMENT_BYTES) {
           skipped.push(path);
-        } else {
-          const localBlobSha = await remoteCreateBlobBytes(remote, localBytes);
-          treeChanges.push({ path, sha: localBlobSha });
-          uploaded.push(path);
-          nextFiles[path] = localBlobSha;
+          return;
         }
+
+        const remoteSha = remoteView[path];
+        const remoteBytes = await remoteGetBlobBytes(remote, remoteSha);
+        const localBlobSha = await remoteCreateBlobBytes(remote, localBytes);
+        treeChanges.push({ path, sha: localBlobSha });
+        uploaded.push(path);
+        nextFiles[path] = localBlobSha;
 
         const slash = path.lastIndexOf("/");
         const dir = slash === -1 ? "" : path.slice(0, slash);
