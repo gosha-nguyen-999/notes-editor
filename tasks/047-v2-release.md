@@ -1,6 +1,6 @@
 # Task 047: V2 polish and release builds (0.2.0)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -57,11 +57,11 @@ Sample tree + small fixture assets only (never a real notes repo or token).
 - Windows code signing, Play Store publishing, auto-update, or publishing a GitHub Release.
 
 ## Done when
-- [ ] All 7 "Later" polish items fixed.
-- [ ] Version bumped to `0.2.0` across `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`.
-- [ ] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
-- [ ] Windows NSIS installer and signed Android `aarch64` release APK built, with paths and sizes in the PR description.
-- [ ] Screenshots in `tasks/screenshots/047/`.
-- [ ] No keystore, passwords, or secrets in `git log -p`.
-- [ ] No new dependencies (neither npm nor Cargo).
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] All 7 "Later" polish items fixed.
+- [x] Version bumped to `0.2.0` across `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`.
+- [x] `npm test`, `npm run typecheck` and `npm run test:rust` pass.
+- [x] Windows NSIS installer and signed Android `aarch64` release APK built, with paths and sizes in the PR description.
+- [x] Screenshots in `tasks/screenshots/047/`.
+- [x] No keystore, passwords, or secrets in `git log -p`.
+- [x] No new dependencies (neither npm nor Cargo).
+- [x] Pull request opened with the description from `AGENTS.md`.
