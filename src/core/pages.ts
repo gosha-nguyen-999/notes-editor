@@ -1,3 +1,4 @@
+import { ASSETS_DIR, rewritePageAssetLinks } from "./attachments";
 import type { FileSystem } from "./fs";
 import {
   cleanPageName,
@@ -191,11 +192,20 @@ export class PageStore {
     }
 
     const newPath = joinPath(parent, cleanedName);
-    if ((await this.fs.exists(mdPath(path))) === "file") {
+    const hasMdFile = (await this.fs.exists(mdPath(path))) === "file";
+    if (hasMdFile) {
       await this.fs.rename(mdPath(path), mdPath(newPath));
     }
     if ((await this.fs.exists(path)) === "dir") {
       await this.fs.rename(path, newPath);
+    }
+
+    if (hasMdFile) {
+      const text = await this.fs.readText(mdPath(newPath));
+      const next = rewritePageAssetLinks(text, currentName, cleanedName);
+      if (next !== text) {
+        await this.fs.writeText(mdPath(newPath), next);
+      }
     }
 
     await this.rewriteLinksAcrossAllPages(path, newPath);
@@ -280,12 +290,16 @@ export class PageStore {
 
     const { parent, name } = splitPath(path);
     const siblings = await this.listSiblingNames(parent);
-    const destRoot = joinPath(parent, copyName(name, siblings));
+    const destName = copyName(name, siblings);
+    const destRoot = joinPath(parent, destName);
     const includeSubPages = options?.includeSubPages ?? true;
 
     if (!includeSubPages) {
-      const text = rootHasFile ? await this.fs.readText(mdPath(path)) : "";
+      const raw = rootHasFile ? await this.fs.readText(mdPath(path)) : "";
+      const assets = await this.readPageAssetsForCopy(path, destRoot);
+      const text = rewritePageAssetLinks(raw, name, destName);
       await this.fs.writeText(mdPath(destRoot), text);
+      await this.writeCopiedAssets(assets);
       return destRoot;
     }
 
@@ -307,19 +321,26 @@ export class PageStore {
     };
     collect(childNodes);
 
-    // Read every source file first before writing anything. Do not use readMany (it hides read errors).
+    // Read every source file and asset first before writing anything. Do not use readMany (it hides read errors).
     const toWrite = await Promise.all(
       plan.map(async (entry) => {
         const raw = entry.hasFile ? await this.fs.readText(mdPath(entry.src)) : "";
+        let text = remapPageLinks(raw, path, destRoot);
+        if (entry.src === path) {
+          text = rewritePageAssetLinks(text, name, destName);
+        }
+        const assets = await this.readPageAssetsForCopy(entry.src, entry.dest);
         return {
           dest: entry.dest,
-          text: remapPageLinks(raw, path, destRoot),
+          text,
+          assets,
         };
       }),
     );
 
     for (const file of toWrite) {
       await this.fs.writeText(mdPath(file.dest), file.text);
+      await this.writeCopiedAssets(file.assets);
     }
 
     return destRoot;
@@ -513,11 +534,67 @@ export class PageStore {
     return cleaned.name;
   }
 
+  private async readPageAssetsForCopy(
+    srcPagePath: string,
+    destPagePath: string,
+  ): Promise<Array<{ dest: string; data: Uint8Array | string }>> {
+    const srcAssetsDir = `${srcPagePath}/${ASSETS_DIR}`;
+    const entries = await this.fs.list(srcAssetsDir);
+    const files = entries.filter(
+      (e) => e.kind === "file" && !e.name.startsWith("."),
+    );
+    if (files.length === 0) return [];
+
+    return Promise.all(
+      files.map(async (entry) => {
+        const srcPath = `${srcAssetsDir}/${entry.name}`;
+        const destPath = `${destPagePath}/${ASSETS_DIR}/${entry.name}`;
+        const data = this.fs.readBytes
+          ? await this.fs.readBytes(srcPath)
+          : await this.fs.readText(srcPath);
+        return { dest: destPath, data };
+      }),
+    );
+  }
+
+  private async writeCopiedAssets(
+    assets: Array<{ dest: string; data: Uint8Array | string }>,
+  ): Promise<void> {
+    for (const asset of assets) {
+      if (asset.data instanceof Uint8Array && this.fs.writeBytes) {
+        await this.fs.writeBytes(asset.dest, asset.data);
+      } else {
+        const text =
+          typeof asset.data === "string"
+            ? asset.data
+            : new TextDecoder("utf-8").decode(asset.data);
+        await this.fs.writeText(asset.dest, text);
+      }
+    }
+  }
+
+  private async deleteAssetsDir(assetsDir: string): Promise<void> {
+    const entries = await this.fs.list(assetsDir);
+    for (const entry of entries) {
+      if (entry.kind === "file" && !entry.name.startsWith(".")) {
+        await this.fs.remove(`${assetsDir}/${entry.name}`);
+      }
+    }
+    const remaining = await this.fs.list(assetsDir);
+    if (remaining.length === 0) {
+      await this.fs.remove(assetsDir);
+    }
+  }
+
   private async deleteMarkdownSubtree(dir: string): Promise<void> {
     const entries = await this.fs.list(dir);
     for (const entry of entries) {
-      if (entry.name.startsWith(".")) continue;
       const childPath = `${dir}/${entry.name}`;
+      if (entry.kind === "dir" && entry.name === ASSETS_DIR) {
+        await this.deleteAssetsDir(childPath);
+        continue;
+      }
+      if (entry.name.startsWith(".")) continue;
       if (entry.kind === "file") {
         if (entry.name.endsWith(".md")) {
           await this.fs.remove(childPath);
