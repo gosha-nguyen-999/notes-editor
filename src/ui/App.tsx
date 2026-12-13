@@ -150,6 +150,7 @@ import {
   onQuitRequested,
   openMainWindow,
   openNotificationSettings,
+  pickAttachmentFiles,
   pickImageFiles,
   pickNotesFolder,
   registerCaptureShortcut,
@@ -4910,6 +4911,13 @@ export default function App() {
               }
             });
           }}
+          onAttachFile={() => {
+            void pickAttachmentFiles().then((files) => {
+              if (files.length > 0) {
+                return editorRef.current?.attachFiles(files);
+              }
+            });
+          }}
           onAssetAdded={notifyStructuralChange}
           onNotice={showNoticeToast}
           conflict={activeConflict}
@@ -4968,6 +4976,18 @@ export default function App() {
                   void pickImageFiles().then((files) => {
                     if (files.length > 0) {
                       return editorRef.current?.insertImageFiles(files);
+                    }
+                  });
+                }
+              : undefined
+          }
+          onAttachFile={
+            menuState.fromPageHeader
+              ? () => {
+                  setMenuState(null);
+                  void pickAttachmentFiles().then((files) => {
+                    if (files.length > 0) {
+                      return editorRef.current?.attachFiles(files);
                     }
                   });
                 }

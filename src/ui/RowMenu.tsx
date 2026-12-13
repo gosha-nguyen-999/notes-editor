@@ -5,6 +5,7 @@ interface RowMenuProps {
   anchor: { x: number; y: number } | null;
   onFindInPage?: () => void;
   onInsertImage?: () => void;
+  onAttachFile?: () => void;
   onKeyboardShortcuts?: () => void;
   onNewSubPage: () => void;
   onRename: () => void;
@@ -22,6 +23,7 @@ export function RowMenu({
   anchor,
   onFindInPage,
   onInsertImage,
+  onAttachFile,
   onKeyboardShortcuts,
   onNewSubPage,
   onRename,
@@ -106,6 +108,16 @@ export function RowMenu({
               onClick={onInsertImage}
             >
               Insert image…
+            </button>
+          )}
+          {onAttachFile && (
+            <button
+              type="button"
+              className="sheet-item"
+              role="menuitem"
+              onClick={onAttachFile}
+            >
+              Attach file…
             </button>
           )}
           {onKeyboardShortcuts && (

@@ -1,7 +1,6 @@
 import { type Extension, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
-import { isImageFileName } from "../core/attachments";
 import { readClipboardText } from "../platform/index";
 import { pasteUrl } from "./links";
 import { currentTextState, minimalChange } from "./list-keymap";
@@ -66,33 +65,29 @@ export function runPlainTextPaste(view: EditorView): void {
   });
 }
 
-function extractClipboardImageFiles(dt: DataTransfer): File[] {
-  const images: File[] = [];
+function extractClipboardFiles(dt: DataTransfer): File[] {
+  const files: File[] = [];
   if (dt.items && dt.items.length > 0) {
     for (let i = 0; i < dt.items.length; i++) {
       const item = dt.items[i];
       if (item.kind !== "file") continue;
       const file = item.getAsFile();
-      if (!file) continue;
-      if (file.type.startsWith("image/") || isImageFileName(file.name)) {
-        images.push(file);
+      if (file) {
+        files.push(file);
       }
     }
   }
-  if (images.length === 0 && dt.files && dt.files.length > 0) {
+  if (files.length === 0 && dt.files && dt.files.length > 0) {
     for (let i = 0; i < dt.files.length; i++) {
-      const file = dt.files[i];
-      if (file.type.startsWith("image/") || isImageFileName(file.name)) {
-        images.push(file);
-      }
+      files.push(dt.files[i]);
     }
   }
-  return images;
+  return files;
 }
 
-/** CodeMirror extension for image paste, URL paste over selection, and formatted HTML-to-markdown paste. */
+/** CodeMirror extension for file/image paste, URL paste over selection, and formatted HTML-to-markdown paste. */
 export function pasteExtension(
-  onPasteImageFiles?: (files: File[], view: EditorView) => void,
+  onPasteFiles?: (files: File[], view: EditorView) => void,
 ): Extension {
   return Prec.highest(
     EditorView.domEventHandlers({
@@ -100,12 +95,12 @@ export function pasteExtension(
         const dt = event.clipboardData;
         if (!dt) return false;
 
-        // 0. Clipboard image files -> save into <Page>/.assets/ and insert markdown embeds
-        if (onPasteImageFiles) {
-          const imageFiles = extractClipboardImageFiles(dt);
-          if (imageFiles.length > 0) {
+        // 0. Clipboard files (images and attachments) -> save into <Page>/.assets/ and insert markdown embeds
+        if (onPasteFiles) {
+          const files = extractClipboardFiles(dt);
+          if (files.length > 0) {
             event.preventDefault();
-            onPasteImageFiles(imageFiles, view);
+            onPasteFiles(files, view);
             return true;
           }
         }

@@ -6,10 +6,13 @@ import {
   type RepoRef,
 } from "../core/account";
 import type { FileSystem } from "../core/fs";
+import { isBlockedAttachmentFile } from "../editor/attachments-editor";
 import { isBlockedLink } from "../editor/links";
 import { TauriFileSystem } from "./tauri-fs";
 
 export const BLOCKED_LINK_MESSAGE = "This kind of link can't be opened.";
+export const BLOCKED_ATTACHMENT_MESSAGE =
+  "This file type can't be opened directly.";
 
 const sharedNotesFs: FileSystem = new TauriFileSystem("notes");
 const sharedDeviceFs: FileSystem = new TauriFileSystem("device");
@@ -77,6 +80,14 @@ export async function openExternal(href: string): Promise<void> {
     throw new Error(BLOCKED_LINK_MESSAGE);
   }
   await invoke("open_external", { href: trimmed });
+}
+
+/** Safely opens a local `<Page>/.assets/<file>` attachment in the system default app, blocking executables. */
+export async function openAttachment(repoPath: string): Promise<void> {
+  if (isBlockedAttachmentFile(repoPath)) {
+    throw new Error(BLOCKED_ATTACHMENT_MESSAGE);
+  }
+  await invoke("open_attachment", { path: repoPath });
 }
 
 /** Copies plain text to the system clipboard. */
@@ -334,16 +345,16 @@ export interface PickedImageFile {
   bytes: Uint8Array;
 }
 
-/** Opens the system file picker for supported raster images and returns their raw bytes. */
-export function pickImageFiles(): Promise<PickedImageFile[]> {
+function pickFiles(accept?: string): Promise<PickedImageFile[]> {
   if (typeof document === "undefined") {
     return Promise.resolve([]);
   }
   return new Promise<PickedImageFile[]>((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept =
-      "image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif";
+    if (accept) {
+      input.accept = accept;
+    }
     input.multiple = true;
     input.style.position = "fixed";
     input.style.left = "-9999px";
@@ -396,6 +407,18 @@ export function pickImageFiles(): Promise<PickedImageFile[]> {
     window.addEventListener("focus", onWindowFocus);
     input.click();
   });
+}
+
+/** Opens the system file picker for supported raster images and returns their raw bytes. */
+export function pickImageFiles(): Promise<PickedImageFile[]> {
+  return pickFiles(
+    "image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif",
+  );
+}
+
+/** Opens the system file picker for any attachment file and returns raw bytes. */
+export function pickAttachmentFiles(): Promise<PickedImageFile[]> {
+  return pickFiles();
 }
 
 /** Checks GitHub repo access using GET /repos/{owner}/{repo} with the given token. */

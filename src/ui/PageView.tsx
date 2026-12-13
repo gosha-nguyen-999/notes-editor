@@ -68,6 +68,7 @@ interface PageViewProps {
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
   onInsertImage?: () => void;
+  onAttachFile?: () => void;
   onAssetAdded?: () => void;
   onNotice?: (message: string) => void;
   conflict?: StoredConflict | null;
@@ -113,6 +114,7 @@ export function PageView({
   onBack,
   onOpenPageMenu,
   onInsertImage,
+  onAttachFile,
   onAssetAdded,
   onNotice,
   conflict = null,
@@ -242,11 +244,39 @@ export function PageView({
       </button>
     ) : null;
 
+  const attachFileBtn =
+    !narrow && onAttachFile ? (
+      <button
+        type="button"
+        className="page-header-action-btn"
+        aria-label="Attach file"
+        title="Attach file"
+        onClick={onAttachFile}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M11.8 4.8L6.5 10.1a1.75 1.75 0 01-2.5-2.5l5.8-5.8a2.85 2.85 0 014 4L7.7 11.9a3.9 3.9 0 01-5.5-5.5l5.4-5.4"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+    ) : null;
+
   const headerRightSlot =
-    matchBar || insertImageBtn ? (
+    matchBar || insertImageBtn || attachFileBtn ? (
       <div className="page-header-right">
         {matchBar}
         {insertImageBtn}
+        {attachFileBtn}
       </div>
     ) : null;
 

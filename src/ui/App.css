@@ -3530,3 +3530,44 @@ html.is-capture #root {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Inline non-image attachment chip (task 046) */
+.cm-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 8px;
+  margin: 0 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-small);
+  line-height: 1.5;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+
+.cm-attachment-chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.cm-attachment-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.cm-attachment-chip-icon {
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.cm-attachment-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
