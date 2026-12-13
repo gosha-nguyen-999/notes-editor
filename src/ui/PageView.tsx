@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import type { StoredConflict } from "../core/conflicts";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
+import type { TreeNode } from "../core/pages";
 import type { FindOptions } from "../editor/find-replace";
 import { Breadcrumb } from "./Breadcrumb";
 import { ConflictBanner } from "./ConflictBanner";
@@ -51,6 +52,9 @@ interface PageViewProps {
   editorRef: RefObject<EditorHandle | null>;
   listIndent: 2 | 4;
   shortcutsByKey: ReadonlyMap<string, string>;
+  tree: TreeNode[];
+  recentPages: string[];
+  onOpenPageLink: (target: string) => void;
   matchHighlight: EditorMatchHighlight | null;
   findBar: PageFindBarProps | null;
   onPrevMatch: () => void;
@@ -90,6 +94,9 @@ export function PageView({
   editorRef,
   listIndent,
   shortcutsByKey,
+  tree,
+  recentPages,
+  onOpenPageLink,
   matchHighlight,
   findBar,
   onPrevMatch,
@@ -263,6 +270,9 @@ export function PageView({
             narrow={narrow}
             listIndent={listIndent}
             shortcutsByKey={shortcutsByKey}
+            tree={tree}
+            recentPages={recentPages}
+            onOpenPageLink={onOpenPageLink}
             onChange={onChange}
             onPlaceChange={onPlaceChange}
             onFoldsChange={onFoldsChange}

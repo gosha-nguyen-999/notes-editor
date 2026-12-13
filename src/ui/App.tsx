@@ -93,6 +93,7 @@ import {
   type SearchResult,
 } from "../core/search";
 import { markdownToFormatted } from "../editor/copy-formatted";
+import { resolvePageTarget } from "../editor/page-links-editor";
 import {
   filterVisibleMatches,
   findInText,
@@ -2957,6 +2958,85 @@ export default function App() {
     [showNoticeToast],
   );
 
+  const handleOpenPageLink = useCallback(
+    async (target: string) => {
+      const existing = resolvePageTarget(treeRef.current, target);
+      if (existing !== null) {
+        openPage(existing);
+        return;
+      }
+
+      const flushed = await flushBeforeAction();
+      if (!flushed) {
+        return;
+      }
+
+      const store = storeRef.current!;
+      const norm = target.normalize("NFC").trim();
+      const segments = norm.split("/").map((seg) => seg.trim());
+      if (segments.length === 0 || segments.some((seg) => seg.length === 0)) {
+        return;
+      }
+
+      let createdAny = false;
+      try {
+        const freshTree = await store.listTree();
+        let level = freshTree;
+        let parent = "";
+        let finalPath = "";
+
+        for (const seg of segments) {
+          const segLower = seg.toLowerCase();
+          const match =
+            level.find(
+              (node) => node.name.normalize("NFC").toLowerCase() === segLower,
+            ) ?? null;
+          if (match) {
+            parent = match.path;
+            finalPath = match.path;
+            level = match.children;
+          } else {
+            const created = await store.createPage(parent, seg);
+            createdAny = true;
+            parent = created;
+            finalPath = created;
+            level = [];
+          }
+        }
+
+        const nextTree = await store.listTree();
+        setTree(nextTree);
+        setTreeError(null);
+        if (finalPath) {
+          setExpanded((prev) => expandTo(finalPath, prev));
+          openPage(finalPath);
+          warnIfLongPath(nextTree, finalPath);
+        }
+        if (createdAny) {
+          notifyStructuralChange();
+        }
+      } catch (err: unknown) {
+        if (createdAny) {
+          try {
+            const nextTree = await store.listTree();
+            setTree(nextTree);
+            notifyStructuralChange();
+          } catch {
+            // Keep surfacing the original creation error below
+          }
+        }
+        showNoticeToast(pageErrorMessage(err));
+      }
+    },
+    [
+      flushBeforeAction,
+      notifyStructuralChange,
+      openPage,
+      showNoticeToast,
+      warnIfLongPath,
+    ],
+  );
+
   const handleCopyFormatted = useCallback(
     async (path: string) => {
       setMenuState(null);
@@ -4811,6 +4891,9 @@ export default function App() {
           onPlaceChange={handleEditorPlaceChange}
           onFoldsChange={handleEditorFoldsChange}
           onPeeksChange={handleEditorPeeksChange}
+          tree={tree}
+          recentPages={deviceStateRef.current.places.map((p) => p.path)}
+          onOpenPageLink={(target) => void handleOpenPageLink(target)}
           onOpenPage={openPage}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
