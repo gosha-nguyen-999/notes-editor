@@ -9,7 +9,7 @@ Claude (planner and reviewer) keeps this list. One task at a time; each task fil
 All v1 tasks are merged. Release builds: Windows NSIS installer and signed Android APK (see PR #38).
 
 ## V2
-The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers continue at 039; each feature may take more than one task.
+Features 1–4 from `docs/DECISIONS.md` section 2, ending with the V2 (`0.2.0`) polish & release build (task 047).
 
 | # | Feature | Tasks | Status |
 |---|---|---|---|
@@ -17,9 +17,13 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 | 2 | `[[Page links]]`, kept correct on rename and move | 041 `[[Page links]]` core & duplicate options · 042 `[[Page links]]` editor & formatted copy | Done |
 | 3 | Page history (read-only, from GitHub commits) | 043 Page history | Done |
 | 4 | Images and attachments (images first; size limit) | 044 Binary files, page asset storage & binary GitHub sync · 045 Images in the editor · 046 Other attachments | 044–045 Done · 046 To do |
-| 5 | Google sign-in + Google Drive (prototype task first) | – | |
-| 6 | Web version + public demo (prototype task first) | – | |
-| 7 | Notion importer (after images) | – | |
+| – | V2 polish & release builds (`0.2.0`) | 047 V2 polish & release builds | 047 To do |
+
+## V3 (not planned yet)
+Deferred from V2; do not plan tasks until the user says go.
+- Google sign-in + Google Drive (prototype task first)
+- Web version + public demo (prototype task first)
+- Notion importer (after images)
 
 ## Later (small polish, from the PR #38 review)
 - `PageStore.readMany`: skip missing pages in the batch path too (now they become empty text).
