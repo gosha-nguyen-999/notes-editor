@@ -4,7 +4,7 @@ Two agents work on this project, each in its own session and its own folder:
 - **Implementer** (Gemini, in `C:\Claude\notes-editor`): builds one task at a time and opens a pull request.
 - **Planner and reviewer** (Claude, in the worktree `C:\Claude\notes-editor-claude`, branch `main-claude`): writes the task files and tests, and reviews the implementer's pull requests.
 
-The user starts each step, settles product decisions, reviews how things look, and is the only one who merges. Find your role below and read this file before every task.
+The user starts each step, settles product decisions, reviews how things look, and decides when to merge. Find your role below and read this file before every task.
 
 ## The project
 A light personal notes editor: plain markdown files with nested pages, synced to the user's own GitHub repo. Windows and Android apps in v1 (released as 0.1.0); V2 adds the 7 features listed in `docs/DECISIONS.md` section 2.
@@ -16,7 +16,7 @@ A light personal notes editor: plain markdown files with nested pages, synced to
 - **Quota cap (50% weekly limit):** stop all activities immediately (and cancel any scheduled/background watchers) if the weekly usage limit reaches 50%, and re-confirm with the user before doing anything further.
 - **No agent-polling crons:** never use an agent cron or recurring `schedule` timer to poll. Any recurring watcher or cron must be a **non-agent script** (e.g., a PowerShell script or OS scheduled task) that checks cheaply outside the LLM and only triggers an action/agent when something actually changes.
 - **Waiting:** Before waiting for anything, read and follow `C:\Claude\.claude\review\WAITING-GUIDE.md` (one-command wait with `wait-for-pr.ps1`; 5 empty or failed responses in a row → pause 2 hours or until the user says go). Repeated checks use a script cron (`C:\Claude\.claude\review\SCRIPT-CRON-GUIDE.md`), never an agent cron; ask the user before creating a scheduled task.
-- **Only the user merges** pull requests. No agent merges, even with another agent's approval.
+- **No unprompted merges:** never merge a pull request automatically (even after approval); only merge when the user explicitly asks you to merge it.
 - **The interface never calls Tauri directly.** All native calls (files, token, paths) go through the storage and platform layer in `src/platform/`.
 - **Notes are private.** Never use a real notes repo or a real token in code, tests, screenshots or logs. Use the test fixtures. Never log a token.
 - **No new dependencies** unless the user approved them.
