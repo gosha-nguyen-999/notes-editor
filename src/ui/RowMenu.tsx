@@ -10,6 +10,7 @@ interface RowMenuProps {
   onDuplicate: () => void;
   onCopyLink: () => void;
   onCopyFormatted: () => void;
+  onHistory: () => void;
   onMoveTo: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -25,6 +26,7 @@ export function RowMenu({
   onDuplicate,
   onCopyLink,
   onCopyFormatted,
+  onHistory,
   onMoveTo,
   onDelete,
   onClose,
@@ -148,6 +150,14 @@ export function RowMenu({
             type="button"
             className="sheet-item"
             role="menuitem"
+            onClick={onHistory}
+          >
+            History
+          </button>
+          <button
+            type="button"
+            className="sheet-item"
+            role="menuitem"
             onClick={onMoveTo}
           >
             Move to…
@@ -220,6 +230,14 @@ export function RowMenu({
         onClick={onCopyFormatted}
       >
         Copy as formatted text
+      </button>
+      <button
+        type="button"
+        className="row-menu-item"
+        role="menuitem"
+        onClick={onHistory}
+      >
+        History
       </button>
       <button
         type="button"

@@ -116,7 +116,7 @@ import {
   type ResolvedShortcuts,
 } from "../core/shortcuts";
 import { isPagePath, scanLocal } from "../core/sync-plan";
-import { runSync, type SyncResult } from "../core/sync-run";
+import { runSync, RemoteError, type SyncResult } from "../core/sync-run";
 import {
   addLogEntry,
   logEntryFor,
@@ -175,6 +175,7 @@ import {
 } from "./SecondDeviceDialog";
 import { SearchPanel } from "./SearchPanel";
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
+import { PageHistoryDialog } from "./PageHistoryDialog";
 import { SyncLogDialog } from "./SyncLogDialog";
 import { Toast } from "./Toast";
 import { TrashView } from "./TrashView";
@@ -473,6 +474,9 @@ export default function App() {
   const [syncLogOpen, setSyncLogOpen] = useState(false);
   const syncLogOpenRef = useRef(syncLogOpen);
   syncLogOpenRef.current = syncLogOpen;
+  const [historyPath, setHistoryPath] = useState<string | null>(null);
+  const historyPathRef = useRef(historyPath);
+  historyPathRef.current = historyPath;
   const [quitOverlay, setQuitOverlay] = useState<
     "syncing" | "save-failed" | null
   >(null);
@@ -3512,6 +3516,7 @@ export default function App() {
         folderDialogOpenRef.current ||
         conflictListOpenRef.current ||
         syncLogOpenRef.current ||
+        historyPathRef.current !== null ||
         confirmStateRef.current !== null ||
         secondDeviceFlowRef.current !== null ||
         movePathRef.current !== null
@@ -4959,6 +4964,13 @@ export default function App() {
           onDuplicate={() => startDuplicate(menuState.path)}
           onCopyLink={() => void handleCopyLink(menuState.path)}
           onCopyFormatted={() => void handleCopyFormatted(menuState.path)}
+          onHistory={() => {
+            const target = menuState.path;
+            setMenuState(null);
+            setNameEdit(null);
+            setNameError(null);
+            setHistoryPath(target);
+          }}
           onMoveTo={() => startMove(menuState.path)}
           onDelete={() => startDelete(menuState.path)}
           onClose={() => setMenuState(null)}
@@ -5046,6 +5058,46 @@ export default function App() {
           entries={syncLog}
           narrow={narrow}
           onClose={() => setSyncLogOpen(false)}
+        />
+      )}
+      {historyPath !== null && (
+        <PageHistoryDialog
+          pagePath={historyPath}
+          pageTitle={pageTitleFromPath(historyPath)}
+          account={account}
+          narrow={narrow}
+          loadSource={async () => {
+            const cur = accountRef.current;
+            if (!cur || cur.mode !== "github") {
+              throw new RemoteError(
+                "other",
+                "Connect a GitHub repo to view page history.",
+              );
+            }
+            const token = await loadToken(accountKey(cur.owner, cur.repo));
+            if (!token) {
+              throw new RemoteError(
+                "auth",
+                "GitHub didn't accept the token. Update it in the account menu.",
+              );
+            }
+            return new GitHubRemote({
+              owner: cur.owner,
+              repo: cur.repo,
+              branch: cur.branch,
+              token,
+            });
+          }}
+          onCopyText={async (text) => {
+            try {
+              await copyText(text);
+              showNoticeToast("Copied revision text.");
+            } catch (err: unknown) {
+              console.error("Failed to copy revision text:", err);
+              showNoticeToast("Couldn't copy to the clipboard.");
+            }
+          }}
+          onClose={() => setHistoryPath(null)}
         />
       )}
       {quitOverlay !== null && (
