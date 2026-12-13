@@ -170,7 +170,7 @@ describe("notionHtmlToMarkdown", () => {
     expect(md).toContain("`code`");
     expect(md).toContain("[[Imported from Notion/Work/Week 1]]");
     expect(md).toContain("[Docs](https://example.com)");
-    expect(md).toContain("- [x] Done task\n  - [ ] Sub task");
+    expect(md).toContain("- [x] Done task\n\t- [ ] Sub task");
     expect(md).toContain("<details>\n<summary>Ideas</summary>\n\nNested thought\n\n</details>");
     expect(md).toContain("```ts\nconst x = 1 < 2;\n```");
     expect(md).toContain("![Board](Week%202/.assets/board.png)");
