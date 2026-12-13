@@ -1,6 +1,6 @@
 # Task 052: Search modal & Sidebar overhaul (Favorites, Recent, Trash, Settings footer, resizable width, compact tree)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

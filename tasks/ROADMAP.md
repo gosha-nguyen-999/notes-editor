@@ -28,7 +28,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | 5 | Notion importer (HTML + Markdown `.zip`, `fflate`) | 048 Notion importer core · 049 Notion importer UI | Done |
 | – | Editor polish (`0.2.0` feedback + Notion polish) | 050 Clean checkboxes, text menu & `/` slash menu, Notion polish | Done |
 | – | Tab indentation & jump-free live preview | 051 Tab indentation & jump-free links, page links, images | Done |
-| – | Search modal & Sidebar overhaul | 052 Search modal, Favorites, Recent, Trash, Settings footer, resizable sidebar | To do |
+| – | Search modal & Sidebar overhaul | 052 Search modal, Favorites, Recent, Trash, Settings footer, resizable sidebar | Done |
 | 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 
