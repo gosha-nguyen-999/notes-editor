@@ -1,6 +1,6 @@
 # Task 049: Notion importer UI (App menu action, `.zip` picker, progress & summary dialog)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -134,9 +134,9 @@ Save in `tasks/screenshots/049/` (using a synthetic test Notion `.zip` — **nev
 - Release builds or installer packaging (we'll test and polish after merging).
 
 ## Done when
-- [ ] `pickNotionZipFile()` added to `src/platform/index.ts` (no direct Tauri calls from UI; no new dependencies).
-- [ ] `src/core/notion-import-ui.ts` implemented and `tests/notion-import-ui.test.ts` passes.
-- [ ] `NotionImportDialog` wired to App menu (`⋯`) in `PageTree.tsx` and `App.tsx`, refreshing tree, expanding imported root, and triggering `notifyStructuralChange()`.
-- [ ] Screenshots saved in `tasks/screenshots/049/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `pickNotionZipFile()` added to `src/platform/index.ts` (no direct Tauri calls from UI; no new dependencies).
+- [x] `src/core/notion-import-ui.ts` implemented and `tests/notion-import-ui.test.ts` passes.
+- [x] `NotionImportDialog` wired to App menu (`⋯`) in `PageTree.tsx` and `App.tsx`, refreshing tree, expanding imported root, and triggering `notifyStructuralChange()`.
+- [x] Screenshots saved in `tasks/screenshots/049/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
