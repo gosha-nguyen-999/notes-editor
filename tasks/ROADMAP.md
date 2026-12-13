@@ -17,9 +17,9 @@ The 7 features from `docs/DECISIONS.md` section 2, in this order. Task numbers c
 | 2 | `[[Page links]]`, kept correct on rename and move | 041 `[[Page links]]` core & duplicate options · 042 `[[Page links]]` editor & formatted copy | Done |
 | 3 | Page history (read-only, from GitHub commits) | 043 Page history | 043 To do |
 | 4 | Images and attachments (images first; size limit) | – | |
-| 5 | Notion importer (after images) | – | |
+| 5 | Google sign-in + Google Drive (prototype task first) | – | |
 | 6 | Web version + public demo (prototype task first) | – | |
-| 7 | Google sign-in + Google Drive (prototype task first) | – | |
+| 7 | Notion importer (after images) | – | |
 
 ## Later (small polish, from the PR #38 review)
 - `PageStore.readMany`: skip missing pages in the batch path too (now they become empty text).

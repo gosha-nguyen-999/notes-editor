@@ -68,7 +68,7 @@ Notes for review:
 1. Write `tasks/NNN-*.md` in the same format as earlier tasks: Goal, Read first, the steps, Screenshots, Tests, Out of scope, Done when. Keep it small: one pull request.
 2. Write its tests (`tests/*.test.ts`, and `src-tauri/tests/` for Rust).
 3. Check that the tests fail on `main` and pass against a throwaway reference implementation in `C:\Claude\.claude\review\scratch\`. Delete the reference before committing.
-4. Before V2 features 6 (web) and 7 (Google Drive), plan a throwaway prototype task first, like stage 0.
+4. Before V2 features 5 (Google Drive) and 6 (web), plan a throwaway prototype task first, like stage 0.
 5. Add the task to `tasks/ROADMAP.md`, commit, push, then tell the user: "Task NNN is ready. Tell Gemini: Do task NNN."
 
 ### "Review PR N"
