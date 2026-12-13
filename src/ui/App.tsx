@@ -2916,6 +2916,14 @@ export default function App() {
         warnIfLongPath(nextTree, newPath);
         notifyStructuralChange();
       } catch (err: unknown) {
+        if (err instanceof PageError && err.code === "not-found") {
+          try {
+            const nextTree = await storeRef.current!.listTree();
+            setTree(nextTree);
+          } catch {
+            // Keep surfacing the original error below
+          }
+        }
         const msg = pageErrorMessage(err);
         if (fromDialog) {
           setDuplicateError(msg);

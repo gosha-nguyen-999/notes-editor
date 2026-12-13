@@ -947,6 +947,11 @@ async fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn write_clipboard_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn write_clipboard_html(
     app: AppHandle,
     html: String,
@@ -1402,6 +1407,7 @@ pub fn run() {
             open_external,
             open_attachment,
             read_clipboard_text,
+            write_clipboard_text,
             write_clipboard_html,
             token_save,
             token_load,

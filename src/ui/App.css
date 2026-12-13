@@ -1130,6 +1130,7 @@
 
 .dialog-actions {
   display: flex;
+  align-items: stretch;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-3);
@@ -2348,6 +2349,10 @@ html.is-capture #root {
 
   .setup-column {
     margin: var(--space-2) 0 0;
+  }
+
+  .welcome-options {
+    margin-top: var(--space-3);
   }
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "notes-editor"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lightweight personal markdown notes editor"
 authors = ["gosha-nguyen-999"]
 edition = "2024"

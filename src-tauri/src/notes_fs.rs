@@ -156,7 +156,7 @@ impl NotesFs {
             .map(|n| n.get().clamp(2, 6))
             .unwrap_or(4);
         let chunk_size = resolved.len().div_ceil(workers);
-        let partial: Vec<Vec<(String, String)>> = std::thread::scope(|scope| {
+        let partial: Result<Vec<Vec<(String, String)>>, String> = std::thread::scope(|scope| {
             let handles: Vec<_> = resolved
                 .chunks(chunk_size)
                 .map(|chunk| {
@@ -171,11 +171,16 @@ impl NotesFs {
                     })
                 })
                 .collect();
-            handles
-                .into_iter()
-                .filter_map(|h| h.join().ok())
-                .collect()
+            let mut results = Vec::with_capacity(handles.len());
+            for h in handles {
+                let batch = h
+                    .join()
+                    .map_err(|_| "Worker thread panicked while reading files.".to_string())?;
+                results.push(batch);
+            }
+            Ok(results)
         });
+        let partial = partial?;
 
         let mut out = HashMap::with_capacity(resolved.len());
         for batch in partial {
