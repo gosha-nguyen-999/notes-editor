@@ -24,7 +24,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 
 ## V3 (not planned yet)
 Deferred from V2; do not plan tasks until the user says go.
-- Google sign-in + Google Drive (prototype task first)
-- Web version + public demo (prototype task first)
-- Notion importer (after images)
+5. Notion importer (after images)
+6. Google sign-in + Google Drive (prototype task first)
+7. Web version + public demo (prototype task first)
 
