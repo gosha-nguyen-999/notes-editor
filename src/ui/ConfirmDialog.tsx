@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 interface ConfirmDialogProps {
   title: string;
   body?: string | null;
+  details?: ReactNode;
   muted?: string | null;
   confirmLabel: string;
   confirmTone?: "danger" | "primary";
@@ -20,6 +21,7 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({
   title,
   body,
+  details,
   muted,
   confirmLabel,
   confirmTone = "danger",
@@ -65,7 +67,7 @@ export function ConfirmDialog({
       }}
     >
       <div
-        className="dialog"
+        className={`dialog${details ? " dialog-wide" : ""}`}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
@@ -74,6 +76,7 @@ export function ConfirmDialog({
           {title}
         </div>
         {body && <div className="dialog-body">{body}</div>}
+        {details && <div className="dialog-details">{details}</div>}
         {muted && <div className="dialog-muted">{muted}</div>}
         {error && (
           <div className="dialog-error" role="alert">

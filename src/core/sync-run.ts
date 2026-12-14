@@ -112,7 +112,30 @@ export type SyncResult =
         | "busy"
         | "other";
       message: string;
+      deletingPages?: string[];
+      uploadingCount?: number;
     };
+
+export interface FolderDeleteSummary {
+  /** Top-level folder name, or "(Top level)" for root pages without a "/". */
+  folder: string;
+  count: number;
+}
+
+export function summarizeDeletingPages(
+  deletingPages: readonly string[],
+): FolderDeleteSummary[] {
+  if (deletingPages.length === 0) return [];
+  const counts = new Map<string, number>();
+  for (const path of deletingPages) {
+    const slash = path.indexOf("/");
+    const folder = slash === -1 ? "(Top level)" : path.slice(0, slash);
+    counts.set(folder, (counts.get(folder) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([folder, count]) => ({ folder, count }))
+    .sort((a, b) => b.count - a.count || comparePlain(a.folder, b.folder));
+}
 
 export const MAX_ATTEMPTS = 3;
 export const MASS_DELETE_MIN = 10;
@@ -378,19 +401,28 @@ export async function runSync(o: {
       const plan = planSync(baseView, localView, remoteView);
 
       const remotePageCount = Object.keys(remoteView).filter(isPagePath).length;
-      const deletingPagesCount = plan.filter(
-        (item) => item.action === "delete-remote" && isPagePath(item.path),
-      ).length;
+      const deletingPages = plan
+        .filter(
+          (item) => item.action === "delete-remote" && isPagePath(item.path),
+        )
+        .map((item) => item.path.slice(0, -3))
+        .sort(comparePlain);
+      const deletingPagesCount = deletingPages.length;
 
       if (
         !allowMassDelete &&
         deletingPagesCount >= MASS_DELETE_MIN &&
         deletingPagesCount * 2 > remotePageCount
       ) {
+        const uploadingCount = plan.filter(
+          (item) => item.action === "upload" && isPagePath(item.path),
+        ).length;
         return {
           ok: false,
           error: "mass-delete",
           message: `This sync would delete ${deletingPagesCount} of ${remotePageCount} pages on GitHub. Delete them?`,
+          deletingPages,
+          uploadingCount,
         };
       }
 
