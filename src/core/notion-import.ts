@@ -362,8 +362,15 @@ function shortTitleOf(pagePath: string): string {
   return slash === -1 ? pagePath : pagePath.slice(slash + 1);
 }
 
+function cleanPageLinkLabel(rawLabel: string): string {
+  return rawLabel
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function formatResolvedPageLink(target: string, label: string): string {
-  const trimmedLabel = label.normalize("NFC").trim();
+  const trimmedLabel = cleanPageLinkLabel(label).normalize("NFC");
   const shortTitle = shortTitleOf(target).normalize("NFC");
   if (
     trimmedLabel.length > 0 &&
@@ -442,9 +449,13 @@ function wrapInlineCode(code: string): string {
   return `${fence}${pad}${code}${pad}${fence}`;
 }
 
+const NOTION_ICON_SRC_RE =
+  /^https?:\/\/(?:app\.notion\.com|www\.notion\.so)\/icons\//i;
+
 function renderInline(
   nodes: readonly HtmlNode[],
   ctx: NotionConvertContext,
+  insideLink = false,
 ): string {
   let out = "";
   for (const node of nodes) {
@@ -459,20 +470,20 @@ function renderInline(
         break;
       case "strong":
       case "b": {
-        const inner = renderInline(node.children, ctx).trim();
+        const inner = renderInline(node.children, ctx, insideLink).trim();
         if (inner) out += `**${inner}**`;
         break;
       }
       case "em":
       case "i": {
-        const inner = renderInline(node.children, ctx).trim();
+        const inner = renderInline(node.children, ctx, insideLink).trim();
         if (inner) out += `*${inner}*`;
         break;
       }
       case "s":
       case "del":
       case "strike": {
-        const inner = renderInline(node.children, ctx).trim();
+        const inner = renderInline(node.children, ctx, insideLink).trim();
         if (inner) out += `~~${inner}~~`;
         break;
       }
@@ -483,11 +494,18 @@ function renderInline(
       }
       case "a": {
         const href = node.attrs.href ?? "";
-        const label = renderInline(node.children, ctx);
+        const label = renderInline(node.children, ctx, true);
         out += renderAnchor(href, label, ctx);
         break;
       }
       case "img": {
+        const src = (node.attrs.src ?? "").trim();
+        if (
+          insideLink &&
+          (hasClass(node, "icon") || NOTION_ICON_SRC_RE.test(src))
+        ) {
+          break;
+        }
         out += renderImageElement(node, ctx);
         break;
       }
@@ -497,7 +515,7 @@ function renderInline(
         if (node.tag === "div" && hasClass(node, "checkbox")) {
           break;
         }
-        out += renderInline(node.children, ctx);
+        out += renderInline(node.children, ctx, insideLink);
         break;
       }
     }

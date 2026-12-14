@@ -20,6 +20,11 @@ export interface MarkStyle {
   cls: string;
 }
 
+export interface HiddenRange {
+  from: number;
+  to: number;
+}
+
 const LINE_NODE_CLASS: Record<string, string> = {
   ATXHeading1: "md-h1",
   ATXHeading2: "md-h2",
@@ -48,6 +53,7 @@ const MARK_NODE_CLASS: Record<string, string> = {
 
 const LINE_DECO_CACHE = new Map<string, Decoration>();
 const MARK_DECO_CACHE = new Map<string, Decoration>();
+const HIDDEN_REPLACE_DECO = Decoration.replace({});
 
 function lineDecoration(cls: string): Decoration {
   let deco = LINE_DECO_CACHE.get(cls);
@@ -67,9 +73,12 @@ function markDecoration(cls: string): Decoration {
   return deco;
 }
 
-/** The markdown language for the editor: GFM (markdown({ base: markdownLanguage }) from @codemirror/lang-markdown), so ~~strike~~ works. */
+/** The markdown language for the editor: GFM with legacy IndentedCode disabled so `\t`-indented lists format cleanly. */
 export function markdownExtension(): Extension {
-  return markdown({ base: markdownLanguage });
+  return markdown({
+    base: markdownLanguage,
+    extensions: [{ remove: ["IndentedCode"] }],
+  });
 }
 
 function collectMarkdownStyles(
@@ -159,9 +168,93 @@ export function markdownStyles(state: EditorState): {
   ]);
 }
 
-function buildVisibleDecorations(view: EditorView): DecorationSet {
+const ATX_HEADING_RE = /^ATXHeading[1-6]$/;
+
+function collectHiddenMarkerRanges(
+  state: EditorState,
+  tree: ReturnType<typeof syntaxTree>,
+  ranges: readonly { from: number; to: number }[],
+): HiddenRange[] {
+  const doc = state.doc;
+  const raw: HiddenRange[] = [];
+
+  for (const range of ranges) {
+    const rangeFrom = Math.max(0, Math.min(range.from, doc.length));
+    const rangeTo = Math.max(rangeFrom, Math.min(range.to, doc.length));
+
+    tree.iterate({
+      from: rangeFrom,
+      to: rangeTo,
+      enter(node) {
+        if (node.from >= node.to) return;
+
+        if (
+          node.name === "EmphasisMark" ||
+          node.name === "StrikethroughMark"
+        ) {
+          raw.push({ from: node.from, to: node.to });
+        } else if (
+          node.name === "CodeMark" &&
+          node.node.parent?.name === "InlineCode"
+        ) {
+          raw.push({ from: node.from, to: node.to });
+        } else if (
+          node.name === "HeaderMark" &&
+          ATX_HEADING_RE.test(node.node.parent?.name ?? "")
+        ) {
+          const end =
+            node.to < doc.length && doc.sliceString(node.to, node.to + 1) === " "
+              ? node.to + 1
+              : node.to;
+          raw.push({ from: node.from, to: end });
+        }
+      },
+    });
+  }
+
+  raw.sort((a, b) => (a.from !== b.from ? a.from - b.from : a.to - b.to));
+
+  const merged: HiddenRange[] = [];
+  for (const r of raw) {
+    const last = merged[merged.length - 1];
+    if (!last || r.from >= last.to) {
+      merged.push(r);
+    } else if (r.to > last.to) {
+      last.to = r.to;
+    }
+  }
+  return merged;
+}
+
+/** Sorted, non-overlapping ranges of Markdown markers to hide jump-free (bold, italic, strike, inline code, ATX headings). */
+export function hiddenMarkerRanges(state: EditorState): HiddenRange[] {
+  const tree =
+    ensureSyntaxTree(state, state.doc.length, 5000) ?? syntaxTree(state);
+  return collectHiddenMarkerRanges(state, tree, [
+    { from: 0, to: state.doc.length },
+  ]);
+}
+
+function isCoveredByHidden(
+  from: number,
+  to: number,
+  hidden: readonly HiddenRange[],
+): boolean {
+  for (const h of hidden) {
+    if (h.from > from) break;
+    if (h.from <= from && h.to >= to) return true;
+  }
+  return false;
+}
+
+function buildVisibleDecorations(view: EditorView): {
+  decorations: DecorationSet;
+  atomic: DecorationSet;
+} {
   const ranges = view.visibleRanges;
-  if (ranges.length === 0) return Decoration.none;
+  if (ranges.length === 0) {
+    return { decorations: Decoration.none, atomic: Decoration.none };
+  }
 
   let maxTo = 0;
   for (const r of ranges) {
@@ -170,8 +263,10 @@ function buildVisibleDecorations(view: EditorView): DecorationSet {
 
   const tree = ensureSyntaxTree(view.state, maxTo, 50) ?? syntaxTree(view.state);
   const { lines, marks } = collectMarkdownStyles(view.state, tree, ranges);
+  const hidden = collectHiddenMarkerRanges(view.state, tree, ranges);
 
   const decos: Range<Decoration>[] = [];
+  const atomicDecos: Range<Decoration>[] = [];
   const doc = view.state.doc;
 
   for (const l of lines) {
@@ -180,20 +275,35 @@ function buildVisibleDecorations(view: EditorView): DecorationSet {
   }
 
   for (const m of marks) {
+    if (m.cls === "md-symbol" && isCoveredByHidden(m.from, m.to, hidden)) {
+      continue;
+    }
     decos.push(markDecoration(m.cls).range(m.from, m.to));
   }
 
-  return Decoration.set(decos, true);
+  for (const h of hidden) {
+    const r = HIDDEN_REPLACE_DECO.range(h.from, h.to);
+    decos.push(r);
+    atomicDecos.push(r);
+  }
+
+  return {
+    decorations: Decoration.set(decos, true),
+    atomic: Decoration.set(atomicDecos, true),
+  };
 }
 
-/** ViewPlugin extension applying markdown styling decorations to the visible ranges only. */
+/** ViewPlugin extension applying markdown styling and jump-free hidden marker decorations to visible ranges. */
 export function markdownStylePlugin(): Extension {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      atomic: DecorationSet;
 
       constructor(view: EditorView) {
-        this.decorations = buildVisibleDecorations(view);
+        const built = buildVisibleDecorations(view);
+        this.decorations = built.decorations;
+        this.atomic = built.atomic;
       }
 
       update(update: ViewUpdate) {
@@ -202,12 +312,18 @@ export function markdownStylePlugin(): Extension {
           update.viewportChanged ||
           syntaxTree(update.state) !== syntaxTree(update.startState)
         ) {
-          this.decorations = buildVisibleDecorations(update.view);
+          const built = buildVisibleDecorations(update.view);
+          this.decorations = built.decorations;
+          this.atomic = built.atomic;
         }
       }
     },
     {
       decorations: (v) => v.decorations,
+      provide: (plugin) =>
+        EditorView.atomicRanges.of(
+          (view) => view.plugin(plugin)?.atomic ?? Decoration.none,
+        ),
     },
   );
 }
