@@ -183,12 +183,38 @@ export function makeSnippet(text: string, match: Range): Snippet {
 const CLEAN_TOKEN_RE =
   /!\[([^\]]*)\]\([^)]*\)|\[\[([^\]\n]+)\]\]|\[([^\]]+)\]\((?:[^)]+\)|[^)\n]*…$)/g;
 
-/** Cleans raw Markdown links, `[[Page links]]`, and image syntax in a search snippet while remapping `from..to`.
+/** Formats a parent folder path for search results, keeping at most `maxSegments` trailing folders. */
+export function formatBreadcrumbTail(
+  parentPath: string,
+  maxSegments = 3,
+): string {
+  const segments = parentPath.split("/").filter((s) => s.length > 0);
+  if (segments.length === 0) return "";
+  if (segments.length <= maxSegments) {
+    return segments.join(" › ");
+  }
+  return `… › ${segments.slice(-maxSegments).join(" › ")}`;
+}
+
+/** Cleans raw Markdown links, `[[Page links]]`, image syntax, leading heading markers,
+ *  and trailing unmatched `]]` in a search snippet while remapping `from..to`.
  *  Leaves a link/page-link intact if the highlighted match itself overlaps the hidden URL or target prefix. */
 export function cleanSnippet(snippet: Snippet): Snippet {
-  const raw = snippet.text;
-  const origFrom = Math.max(0, Math.min(raw.length, snippet.from));
-  const origTo = Math.max(origFrom, Math.min(raw.length, snippet.to));
+  let raw = snippet.text;
+  let origFrom = Math.max(0, Math.min(raw.length, snippet.from));
+  let origTo = Math.max(origFrom, Math.min(raw.length, snippet.to));
+
+  // Strip leading Markdown heading prefix (`# ` .. `###### `) when highlight does not overlap `#`
+  const headingMatch = /^(#{1,6})\s+/.exec(raw);
+  if (headingMatch) {
+    const hashLen = headingMatch[1].length;
+    const prefixLen = headingMatch[0].length;
+    if (origFrom === origTo || origFrom >= hashLen) {
+      raw = raw.slice(prefixLen);
+      origFrom = Math.max(0, origFrom - prefixLen);
+      origTo = Math.max(origFrom, origTo - prefixLen);
+    }
+  }
 
   const posMap = new Array<number>(raw.length + 1);
   let out = "";
@@ -303,10 +329,21 @@ export function cleanSnippet(snippet: Snippet): Snippet {
 
   const newFrom = Math.max(0, Math.min(out.length, posMap[origFrom]));
   const newTo = Math.max(newFrom, Math.min(out.length, posMap[origTo]));
+
+  // Strip trailing unmatched `]]` from truncated `[[...` wiki-link fragments
+  let finalOut = out;
+  if (
+    finalOut.endsWith("]]") &&
+    !finalOut.includes("[[") &&
+    (newFrom === newTo || newTo <= finalOut.length - 2)
+  ) {
+    finalOut = finalOut.slice(0, -2);
+  }
+
   return {
-    text: out,
-    from: newFrom,
-    to: newTo,
+    text: finalOut,
+    from: Math.min(newFrom, finalOut.length),
+    to: Math.min(newTo, finalOut.length),
     line: snippet.line,
   };
 }

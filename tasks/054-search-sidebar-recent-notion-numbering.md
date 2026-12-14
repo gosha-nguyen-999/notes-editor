@@ -1,6 +1,6 @@
 # Task 054: Search hierarchy, sidebar polish (Recent above Favorites + disambiguator + explicit Recent), and Notion numbered-list import fix
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -95,10 +95,10 @@ Save in `tasks/screenshots/054/` (using synthetic test notes only):
 - Release builds.
 
 ## Done when
-- [ ] `recordRecent`, `removeRecent`, `clearRecent` implemented in `src/core/device-state.ts` and wired to explicit user opens only (+ Clear / hover `×` in `PageTree.tsx`).
-- [ ] **Recent** renders above **Favorites**, and `.tree-row-disambiguator` never crushes the main page title.
-- [ ] `formatBreadcrumbTail` and enhanced `cleanSnippet` implemented in `src/core/search.ts`, and `SearchPanel.tsx` / `App.css` clearly separate titles, muted tail breadcrumbs, and left-bordered `<mark>` snippets.
-- [ ] Notion HTML (`<ol start>`) and Markdown per-level ordered list renumbering fixed in `src/core/notion-import.ts`.
-- [ ] Screenshots saved in `tasks/screenshots/054/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `recordRecent`, `removeRecent`, `clearRecent` implemented in `src/core/device-state.ts` and wired to explicit user opens only (+ Clear / hover `×` in `PageTree.tsx`).
+- [x] **Recent** renders above **Favorites**, and `.tree-row-disambiguator` never crushes the main page title.
+- [x] `formatBreadcrumbTail` and enhanced `cleanSnippet` implemented in `src/core/search.ts`, and `SearchPanel.tsx` / `App.css` clearly separate titles, muted tail breadcrumbs, and left-bordered `<mark>` snippets.
+- [x] Notion HTML (`<ol start>`) and Markdown per-level ordered list renumbering fixed in `src/core/notion-import.ts`.
+- [x] Screenshots saved in `tasks/screenshots/054/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
