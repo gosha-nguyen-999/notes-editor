@@ -1,6 +1,6 @@
 # Task 055: Mass-delete confirmation details (folder summary, uploading count & page list)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

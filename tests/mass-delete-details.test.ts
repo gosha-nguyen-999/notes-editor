@@ -16,7 +16,7 @@ import {
   type TreeChange,
 } from "../src/core/sync-run";
 
-const noopMerge: MergeFn = (_b, l) => ({ text: l, conflict: false });
+const noopMerge: MergeFn = (_b, l) => l;
 
 class MinimalRemote implements Remote {
   private files: ShaMap;
@@ -45,10 +45,10 @@ class MinimalRemote implements Remote {
   async createCommit(): Promise<string> {
     return this.commitId;
   }
-  async updateRef(): Promise<void> {}
-  async createFirstFile(): Promise<RemoteHead> {
-    return { commit: this.commitId, tree: this.treeId };
+  async updateRef(): Promise<boolean> {
+    return true;
   }
+  async createFirstFile(): Promise<void> {}
 }
 
 class MemorySyncStore implements SyncStoreLike {
@@ -56,10 +56,13 @@ class MemorySyncStore implements SyncStoreLike {
   constructor(state: SyncState) {
     this.state = state;
   }
-  async load(): Promise<SyncState> {
+  async load(): Promise<SyncState | null> {
     return this.state;
   }
-  async save(s: SyncState): Promise<void> {
+  async readBase(): Promise<string | null> {
+    return null;
+  }
+  async commit(s: SyncState): Promise<void> {
     this.state = s;
   }
 }
@@ -89,7 +92,7 @@ describe("mass-delete details in runSync", () => {
 
     const remote = new MinimalRemote(baseFiles);
     const store = new MemorySyncStore({
-      ...emptySyncState(),
+      ...emptySyncState("main"),
       commit: "a".repeat(40),
       files: { ...baseFiles },
     });

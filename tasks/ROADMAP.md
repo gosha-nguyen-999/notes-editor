@@ -31,7 +31,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Search modal & Sidebar overhaul | 052 Search modal, Favorites, Recent, Trash, Settings footer, resizable sidebar | Done |
 | – | Sidebar sub-pages & sync pause fix | 053 Expandable sub-pages in Favorites & Recent, pause auto-sync on mass-delete cancel | Done |
 | – | Search, sidebar & Notion numbering polish | 054 Search hierarchy, Recent above Favorites, explicit Recent, disambiguator & Notion numbering | Done |
-| – | Mass-delete confirmation details | 055 Show folder summary, uploading count & page list in mass-delete dialog | To do |
+| – | Mass-delete confirmation details | 055 Show folder summary, uploading count & page list in mass-delete dialog | Done |
 | 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 
