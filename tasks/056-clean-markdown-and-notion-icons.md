@@ -1,6 +1,6 @@
 # Task 056: Jump-free hidden Markdown markers, fix `\t`-indented bold/lists (`IndentedCode`), and strip Notion icon images from `[[Page links]]`
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -59,9 +59,9 @@ Save in `tasks/screenshots/056/` (using synthetic test notes only):
 - Release builds.
 
 ## Done when
-- [ ] Legacy `IndentedCode` removed from `markdownExtension()` so `\t`-indented lists always format bold/links/checkboxes properly.
-- [ ] `hiddenMarkerRanges` exported from `src/editor/md-style.ts` and `markdownStylePlugin()` hides `**`, `*`, `~~`, inline `` ` ``, and `# ` jump-free with `atomicRanges`.
-- [ ] Notion importer strips icon `![](...)` images from `[[Page link]]` labels in both HTML and Markdown exports.
-- [ ] Screenshot saved in `tasks/screenshots/056/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] Legacy `IndentedCode` removed from `markdownExtension()` so `\t`-indented lists always format bold/links/checkboxes properly.
+- [x] `hiddenMarkerRanges` exported from `src/editor/md-style.ts` and `markdownStylePlugin()` hides `**`, `*`, `~~`, inline `` ` ``, and `# ` jump-free with `atomicRanges`.
+- [x] Notion importer strips icon `![](...)` images from `[[Page link]]` labels in both HTML and Markdown exports.
+- [x] Screenshot saved in `tasks/screenshots/056/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
