@@ -3,6 +3,7 @@ import { isSameOrInside, remapPath } from "./page-paths";
 import type { TreeNode } from "./pages";
 
 export const MAX_PLACES = 200;
+export const DEFAULT_RECENT_LIMIT = 10;
 export const DEFAULT_SIDEBAR_WIDTH = 260;
 export const MIN_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 480;
@@ -18,6 +19,7 @@ export interface DeviceState {
   expanded: string[];
   places: ({ path: string } & PagePlace)[];
   sidebarWidth?: number;
+  recent?: string[];
 }
 
 export function clampSidebarWidth(width: number): number {
@@ -118,6 +120,20 @@ export function parseDeviceState(text: string | null): DeviceState {
   if (typeof obj.sidebarWidth === "number" && Number.isFinite(obj.sidebarWidth)) {
     state.sidebarWidth = clampSidebarWidth(obj.sidebarWidth);
   }
+  if (Array.isArray(obj.recent)) {
+    const recent: string[] = [];
+    const seenRecent = new Set<string>();
+    for (const item of obj.recent) {
+      if (recent.length >= DEFAULT_RECENT_LIMIT) break;
+      if (typeof item === "string" && item.length > 0 && !seenRecent.has(item)) {
+        seenRecent.add(item);
+        recent.push(item);
+      }
+    }
+    if (recent.length > 0) {
+      state.recent = recent;
+    }
+  }
   return state;
 }
 
@@ -169,6 +185,39 @@ export function placeOf(s: DeviceState, path: string): PagePlace | null {
   return { cursor: entry.cursor, scrollTop: entry.scrollTop };
 }
 
+export function recordRecent(
+  s: DeviceState,
+  path: string,
+  limit: number = DEFAULT_RECENT_LIMIT,
+): DeviceState {
+  if (!path || limit <= 0) return s;
+  const rest = (s.recent ?? []).filter((p) => p !== path);
+  const next = [path, ...rest].slice(0, limit);
+  return {
+    ...s,
+    recent: next,
+  };
+}
+
+export function removeRecent(s: DeviceState, path: string): DeviceState {
+  if (!s.recent) return s;
+  const next = s.recent.filter((p) => p !== path);
+  if (next.length === 0) {
+    const { recent: _omit, ...rest } = s;
+    return rest;
+  }
+  return {
+    ...s,
+    recent: next,
+  };
+}
+
+export function clearRecent(s: DeviceState): DeviceState {
+  if (!("recent" in s)) return s;
+  const { recent: _omit, ...rest } = s;
+  return rest;
+}
+
 export function setSidebarWidth(
   s: DeviceState,
   width: number | null,
@@ -210,6 +259,20 @@ export function remapInside(
   if (s.sidebarWidth !== undefined) {
     next.sidebarWidth = s.sidebarWidth;
   }
+  if (s.recent !== undefined) {
+    const remappedRecent: string[] = [];
+    const seenRecent = new Set<string>();
+    for (const p of s.recent) {
+      const mapped = remapPath(p, from, to);
+      if (!seenRecent.has(mapped)) {
+        seenRecent.add(mapped);
+        remappedRecent.push(mapped);
+      }
+    }
+    if (remappedRecent.length > 0) {
+      next.recent = remappedRecent;
+    }
+  }
   return next;
 }
 
@@ -225,6 +288,12 @@ export function forgetInside(s: DeviceState, path: string): DeviceState {
   };
   if (s.sidebarWidth !== undefined) {
     next.sidebarWidth = s.sidebarWidth;
+  }
+  if (s.recent !== undefined) {
+    const keptRecent = s.recent.filter((p) => !isSameOrInside(p, path));
+    if (keptRecent.length > 0) {
+      next.recent = keptRecent;
+    }
   }
   return next;
 }
@@ -250,6 +319,12 @@ export function pruneToTree(s: DeviceState, tree: TreeNode[]): DeviceState {
   };
   if (s.sidebarWidth !== undefined) {
     next.sidebarWidth = s.sidebarWidth;
+  }
+  if (s.recent !== undefined) {
+    const keptRecent = s.recent.filter((p) => valid.has(p));
+    if (keptRecent.length > 0) {
+      next.recent = keptRecent;
+    }
   }
   return next;
 }

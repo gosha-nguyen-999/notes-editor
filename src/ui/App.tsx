@@ -18,6 +18,7 @@ import {
   type StoredConflict,
 } from "../core/conflicts";
 import {
+  clearRecent,
   DEFAULT_SIDEBAR_WIDTH,
   type DeviceState,
   DeviceStateStore,
@@ -26,8 +27,10 @@ import {
   type PagePlace,
   placeOf,
   pruneToTree,
+  recordRecent,
   remapInside,
   rememberPlace,
+  removeRecent,
   serializeDeviceState,
   setExpanded as setDeviceExpanded,
   setLastPage as setDeviceLastPage,
@@ -991,12 +994,16 @@ export default function App() {
           syncNavFlags();
           if (opts?.recordLastPage !== false) {
             updateDeviceState((s) =>
-              rememberPlace(
-                setDeviceLastPage(s, path),
+              recordRecent(
+                rememberPlace(
+                  setDeviceLastPage(s, path),
+                  path,
+                  place ?? { cursor: 0, scrollTop: 0 },
+                ),
                 path,
-                place ?? { cursor: 0, scrollTop: 0 },
               ),
             );
+            setPlacesTick((n) => n + 1);
           }
         } catch (err: unknown) {
           if (readSeqRef.current !== seq) return;
@@ -1684,6 +1691,19 @@ export default function App() {
     },
     [updateDeviceState],
   );
+
+  const handleRemoveRecent = useCallback(
+    (path: string) => {
+      updateDeviceState((s) => removeRecent(s, path));
+      setPlacesTick((n) => n + 1);
+    },
+    [updateDeviceState],
+  );
+
+  const handleClearRecent = useCallback(() => {
+    updateDeviceState((s) => clearRecent(s));
+    setPlacesTick((n) => n + 1);
+  }, [updateDeviceState]);
 
   markSavedPathRef.current = (relPath: string) => {
     if (accountRef.current?.mode !== "github") return;
@@ -4645,7 +4665,11 @@ export default function App() {
     [favorites, tree],
   );
   const recentPaths = useMemo(
-    () => recentPagesFromPlaces(deviceStateRef.current.places, tree),
+    () =>
+      recentPagesFromPlaces(
+        (deviceStateRef.current.recent ?? []).map((path) => ({ path })),
+        tree,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tree, openPath, placesTick],
   );
@@ -4865,6 +4889,8 @@ export default function App() {
           trashOpen={trashOpen}
           favoritePaths={visibleFavoritePaths}
           recentPaths={recentPaths}
+          onRemoveRecent={handleRemoveRecent}
+          onClearRecent={handleClearRecent}
           sidebarWidth={sidebarWidth}
           onSidebarWidthChange={handleSidebarWidthChange}
           onOpenSearch={() => openSearch()}

@@ -568,6 +568,12 @@ function renderListElement(
   const indent = "\t".repeat(depth);
   const lines: string[] = [];
   let itemNum = 1;
+  if (isOrdered && el.attrs.start) {
+    const parsedStart = Number.parseInt(el.attrs.start, 10);
+    if (Number.isInteger(parsedStart) && parsedStart > 0) {
+      itemNum = parsedStart;
+    }
+  }
 
   for (const child of el.children) {
     if (child.type !== "element" || child.tag !== "li") continue;
@@ -664,14 +670,18 @@ function renderBlocks(
   ctx: NotionConvertContext,
   listDepth: number,
 ): string {
-  const blocks: string[] = [];
+  const blocks: { text: string; isOrderedList: boolean }[] = [];
   let inlineBuf: HtmlNode[] = [];
+
+  const pushBlock = (text: string, isOrderedList = false) => {
+    if (text) blocks.push({ text, isOrderedList });
+  };
 
   const flushInline = () => {
     if (inlineBuf.length === 0) return;
     const text = renderInline(inlineBuf, ctx).trim();
     inlineBuf = [];
-    if (text) blocks.push(text);
+    if (text) pushBlock(text);
   };
 
   for (const node of nodes) {
@@ -694,7 +704,7 @@ function renderBlocks(
       case "div": {
         flushInline();
         const inner = renderBlocks(node.children, ctx, listDepth);
-        if (inner) blocks.push(inner);
+        if (inner) pushBlock(inner);
         break;
       }
 
@@ -709,20 +719,20 @@ function renderBlocks(
         const text = renderInline(node.children, ctx)
           .replace(/\n+/g, " ")
           .trim();
-        if (text) blocks.push(`${"#".repeat(level)} ${text}`);
+        if (text) pushBlock(`${"#".repeat(level)} ${text}`);
         break;
       }
 
       case "p": {
         flushInline();
         const text = renderInline(node.children, ctx).trim();
-        if (text) blocks.push(text);
+        if (text) pushBlock(text);
         break;
       }
 
       case "hr": {
         flushInline();
-        blocks.push("---");
+        pushBlock("---");
         break;
       }
 
@@ -742,7 +752,7 @@ function renderBlocks(
           ...(raw.match(/`+/g) ?? []).map((t) => t.length),
         );
         const fence = "`".repeat(maxTicks + 1);
-        blocks.push(`${fence}${lang}\n${raw}\n${fence}`);
+        pushBlock(`${fence}${lang}\n${raw}\n${fence}`);
         break;
       }
 
@@ -750,7 +760,7 @@ function renderBlocks(
         flushInline();
         const inner = renderBlocks(node.children, ctx, 0).trim();
         if (inner) {
-          blocks.push(
+          pushBlock(
             inner
               .split("\n")
               .map((line) => (line.length > 0 ? `> ${line}` : ">"))
@@ -762,7 +772,7 @@ function renderBlocks(
 
       case "details": {
         flushInline();
-        blocks.push(renderDetailsElement(node, ctx));
+        pushBlock(renderDetailsElement(node, ctx));
         break;
       }
 
@@ -770,7 +780,7 @@ function renderBlocks(
       case "ol": {
         flushInline();
         const list = renderListElement(node, ctx, listDepth);
-        if (list) blocks.push(list);
+        if (list) pushBlock(list, node.tag === "ol");
         break;
       }
 
@@ -779,7 +789,7 @@ function renderBlocks(
         if (hasClass(node, "callout")) {
           const inner = renderBlocks(node.children, ctx, 0).trim();
           if (inner) {
-            blocks.push(
+            pushBlock(
               inner
                 .split("\n")
                 .map((line) => (line.length > 0 ? `> ${line}` : ">"))
@@ -794,7 +804,7 @@ function renderBlocks(
               renderInline(a.children, ctx),
               ctx,
             );
-            if (linked) blocks.push(linked);
+            if (linked) pushBlock(linked);
           }
         } else {
           const img = findFirstElement(node.children, (e) => e.tag === "img");
@@ -805,10 +815,10 @@ function renderBlocks(
             );
             const fallbackAlt = cap ? renderInline(cap.children, ctx) : "";
             const rendered = renderImageElement(img, ctx, fallbackAlt);
-            if (rendered) blocks.push(rendered);
+            if (rendered) pushBlock(rendered);
           } else {
             const inner = renderBlocks(node.children, ctx, listDepth);
-            if (inner) blocks.push(inner);
+            if (inner) pushBlock(inner);
           }
         }
         break;
@@ -820,7 +830,7 @@ function renderBlocks(
           break;
         }
         const tbl = renderTable(node, ctx);
-        if (tbl) blocks.push(tbl);
+        if (tbl) pushBlock(tbl);
         break;
       }
 
@@ -831,7 +841,15 @@ function renderBlocks(
   }
 
   flushInline();
-  return blocks.join("\n\n");
+  let joined = "";
+  for (let i = 0; i < blocks.length; i++) {
+    if (i > 0) {
+      const mergeOrdered = blocks[i - 1].isOrderedList && blocks[i].isOrderedList;
+      joined += mergeOrdered ? "\n" : "\n\n";
+    }
+    joined += blocks[i].text;
+  }
+  return joined;
 }
 
 /** Converts a Notion HTML export page into clean Markdown. Pure TS — does not use DOMParser. */
@@ -1107,12 +1125,68 @@ function normalizeNotionListIndentation(markdown: string): string {
   return lines.join("\n");
 }
 
+function listIndentLevel(ws: string): number {
+  let width = 0;
+  for (let i = 0; i < ws.length; i++) {
+    width += ws[i] === "\t" ? 2 : 1;
+  }
+  return width;
+}
+
+function renumberOrderedLists(markdown: string): string {
+  const lines = markdown.split("\n");
+  const inFence = computeFencedLines(lines);
+  const counters = new Map<number, number>();
+  const orderedRe = /^([ \t]*)(\d+)([.)]) (.*)$/;
+  const bulletRe = /^([ \t]*)[-*+] /;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (inFence[i]) {
+      counters.clear();
+      continue;
+    }
+    const line = lines[i];
+    const om = orderedRe.exec(line);
+    if (om) {
+      const level = listIndentLevel(om[1]);
+      for (const key of counters.keys()) {
+        if (key > level) counters.delete(key);
+      }
+      let nextNum: number;
+      if (counters.has(level)) {
+        nextNum = counters.get(level)! + 1;
+      } else {
+        const parsed = Number.parseInt(om[2], 10);
+        nextNum = Number.isInteger(parsed) && parsed > 1 ? parsed : 1;
+      }
+      counters.set(level, nextNum);
+      lines[i] = `${om[1]}${nextNum}${om[3]} ${om[4]}`;
+      continue;
+    }
+
+    const bm = bulletRe.exec(line);
+    if (bm) {
+      const level = listIndentLevel(bm[1]);
+      for (const key of counters.keys()) {
+        if (key >= level) counters.delete(key);
+      }
+      continue;
+    }
+
+    counters.clear();
+  }
+
+  return lines.join("\n");
+}
+
 function convertNotionMarkdown(
   markdown: string,
   ctx: NotionConvertContext,
 ): string {
-  const text = normalizeNotionListIndentation(
-    convertNotionAsideBlocks(markdown.replace(/\r\n?/g, "\n")),
+  const text = renumberOrderedLists(
+    normalizeNotionListIndentation(
+      convertNotionAsideBlocks(markdown.replace(/\r\n?/g, "\n")),
+    ),
   );
   const lines = text.split("\n");
   const inFence = computeFencedLines(lines);

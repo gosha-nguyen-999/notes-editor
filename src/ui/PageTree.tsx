@@ -53,6 +53,8 @@ interface PageTreeProps {
   trashOpen: boolean;
   favoritePaths: string[];
   recentPaths: string[];
+  onRemoveRecent?: (path: string) => void;
+  onClearRecent?: () => void;
   sidebarWidth?: number;
   onSidebarWidthChange?: (width: number | null) => void;
   onOpenSearch: () => void;
@@ -109,6 +111,8 @@ export function PageTree({
   trashOpen,
   favoritePaths,
   recentPaths,
+  onRemoveRecent,
+  onClearRecent,
   sidebarWidth = DEFAULT_SIDEBAR_WIDTH,
   onSidebarWidthChange,
   onOpenSearch,
@@ -314,14 +318,18 @@ export function PageTree({
 
   const renderSectionRow = (
     row: SectionTreeRow,
-    showStar: boolean,
-    onToggleKey: (key: string) => void,
+    options: {
+      showStar: boolean;
+      onToggleKey: (key: string) => void;
+      onRemove?: (path: string) => void;
+    },
   ) => {
     const isOpen = !trashOpen && row.path === openPath;
     const isMenuOpen = row.path === menuTargetPath;
     const rowClass = [
       "tree-row",
       "sidebar-section-row",
+      row.disambiguator ? "has-disambiguator" : "",
       isOpen ? "is-open" : "",
       isMenuOpen ? "is-menu-open" : "",
     ]
@@ -361,7 +369,7 @@ export function PageTree({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              onToggleKey(row.key);
+              options.onToggleKey(row.key);
             }}
           >
             {row.expanded ? "▾" : "▸"}
@@ -369,35 +377,52 @@ export function PageTree({
         ) : (
           <span className="tree-arrow-spacer" aria-hidden="true" />
         )}
-        {showStar && row.depth === 0 && (
+        {options.showStar && row.depth === 0 && (
           <span className="sidebar-quick-star" aria-hidden="true">
             ★
           </span>
         )}
-        <span className="tree-label">{row.name}</span>
+        <span className="tree-label tree-row-name">{row.name}</span>
         {row.disambiguator && (
-          <span className="sidebar-row-disambiguator">
+          <span className="sidebar-row-disambiguator tree-row-disambiguator">
             {row.disambiguator}
           </span>
         )}
         {!narrow && (
-          <button
-            type="button"
-            className="tree-row-menu-btn"
-            tabIndex={-1}
-            aria-label={`Actions for ${row.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectPath(row.path);
-              const rect = e.currentTarget.getBoundingClientRect();
-              onOpenRowMenu(row.path, {
-                x: rect.left,
-                y: rect.bottom + 2,
-              });
-            }}
-          >
-            ⋯
-          </button>
+          <span className="sidebar-section-row-actions">
+            {options.onRemove && row.depth === 0 && (
+              <button
+                type="button"
+                className="tree-row-menu-btn sidebar-recent-remove-btn"
+                tabIndex={-1}
+                aria-label={`Remove ${row.name} from recent`}
+                title="Remove from recent"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  options.onRemove!(row.path);
+                }}
+              >
+                ×
+              </button>
+            )}
+            <button
+              type="button"
+              className="tree-row-menu-btn"
+              tabIndex={-1}
+              aria-label={`Actions for ${row.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectPath(row.path);
+                const rect = e.currentTarget.getBoundingClientRect();
+                onOpenRowMenu(row.path, {
+                  x: rect.left,
+                  y: rect.bottom + 2,
+                });
+              }}
+            >
+              ⋯
+            </button>
+          </span>
         )}
       </div>
     );
@@ -676,6 +701,46 @@ export function PageTree({
         </div>
       )}
       <div className="sidebar-scroll">
+        {recentRows.length > 0 && (
+          <section className="sidebar-section" aria-label="Recent">
+            <div className="sidebar-section-header-row">
+              <button
+                type="button"
+                className="sidebar-section-header"
+                aria-expanded={recentExpanded}
+                onClick={() => setRecentExpanded((v) => !v)}
+              >
+                <span className="sidebar-section-arrow" aria-hidden="true">
+                  {recentExpanded ? "▾" : "▸"}
+                </span>
+                <span>Recent</span>
+              </button>
+              {onClearRecent && (
+                <button
+                  type="button"
+                  className="sidebar-section-clear"
+                  aria-label="Clear recent pages"
+                  onClick={onClearRecent}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {recentExpanded && (
+              <div className="sidebar-section-list" role="tree" aria-label="Recent">
+                {recentRows.map((row) =>
+                  renderSectionRow(row, {
+                    showStar: false,
+                    onToggleKey: (key) =>
+                      toggleSectionKey(setRecentExpandedKeys, key),
+                    onRemove: onRemoveRecent,
+                  }),
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
         {favoritePaths.length > 0 && (
           <section className="sidebar-section" aria-label="Favorites">
             <button
@@ -692,9 +757,11 @@ export function PageTree({
             {favoritesExpanded && (
               <div className="sidebar-section-list" role="tree" aria-label="Favorites">
                 {favoriteRows.map((row) =>
-                  renderSectionRow(row, true, (key) =>
-                    toggleSectionKey(setFavExpandedKeys, key),
-                  ),
+                  renderSectionRow(row, {
+                    showStar: true,
+                    onToggleKey: (key) =>
+                      toggleSectionKey(setFavExpandedKeys, key),
+                  }),
                 )}
                 {!showAllFavorites && extraFavoritesCount > 0 && (
                   <button
@@ -704,31 +771,6 @@ export function PageTree({
                   >
                     See more ({extraFavoritesCount})
                   </button>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-
-        {recentRows.length > 0 && (
-          <section className="sidebar-section" aria-label="Recent">
-            <button
-              type="button"
-              className="sidebar-section-header"
-              aria-expanded={recentExpanded}
-              onClick={() => setRecentExpanded((v) => !v)}
-            >
-              <span className="sidebar-section-arrow" aria-hidden="true">
-                {recentExpanded ? "▾" : "▸"}
-              </span>
-              <span>Recent</span>
-            </button>
-            {recentExpanded && (
-              <div className="sidebar-section-list" role="tree" aria-label="Recent">
-                {recentRows.map((row) =>
-                  renderSectionRow(row, false, (key) =>
-                    toggleSectionKey(setRecentExpandedKeys, key),
-                  ),
                 )}
               </div>
             )}

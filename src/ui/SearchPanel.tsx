@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { splitPath } from "../core/pages";
-import { cleanSnippet, type SearchResult, type Snippet } from "../core/search";
+import {
+  cleanSnippet,
+  formatBreadcrumbTail,
+  type SearchResult,
+  type Snippet,
+} from "../core/search";
 
 interface SearchPanelProps {
   query: string;
@@ -28,15 +33,19 @@ function renderSnippet(rawSnippet: Snippet) {
   return (
     <>
       {before}
-      <strong>{match}</strong>
+      <mark className="search-snippet-mark">{match}</mark>
       {after}
     </>
   );
 }
 
-function parentBreadcrumb(path: string): string {
+function parentBreadcrumbInfo(path: string): { tail: string; full: string } {
   const { parent } = splitPath(path);
-  return parent === "" ? "" : parent.split("/").join(" › ");
+  if (parent === "") return { tail: "", full: "" };
+  return {
+    tail: formatBreadcrumbTail(parent, 3),
+    full: parent.split("/").join(" › "),
+  };
 }
 
 export function SearchPanel({
@@ -159,7 +168,7 @@ export function SearchPanel({
         <div className="search-results" role="listbox" aria-label="Recent pages">
           {recentPaths.map((path, idx) => {
             const { name } = splitPath(path);
-            const parentLabel = parentBreadcrumb(path);
+            const { tail, full } = parentBreadcrumbInfo(path);
             const highlighted = idx === activeIdx;
             return (
               <button
@@ -174,8 +183,10 @@ export function SearchPanel({
               >
                 <div className="search-page-info">
                   <span className="search-page-title">{name}</span>
-                  {parentLabel && (
-                    <span className="search-page-parent">{parentLabel}</span>
+                  {tail && (
+                    <span className="search-page-parent" title={full}>
+                      {tail}
+                    </span>
                   )}
                 </div>
               </button>
@@ -199,7 +210,7 @@ export function SearchPanel({
         <div className="search-results" role="listbox" aria-label="Search results">
           {results.map((result) => {
             const { name } = splitPath(result.path);
-            const parentLabel = parentBreadcrumb(result.path);
+            const { tail, full } = parentBreadcrumbInfo(result.path);
             const pageNavIdx = navCursor++;
             const pageHighlighted = pageNavIdx === activeIdx;
 
@@ -221,8 +232,10 @@ export function SearchPanel({
                 >
                   <div className="search-page-info">
                     <span className="search-page-title">{name}</span>
-                    {parentLabel && (
-                      <span className="search-page-parent">{parentLabel}</span>
+                    {tail && (
+                      <span className="search-page-parent" title={full}>
+                        {tail}
+                      </span>
                     )}
                   </div>
                   {result.matchCount > 0 && (
