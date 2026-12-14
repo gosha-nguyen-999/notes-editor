@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ACCOUNT_PATH,
   accountKey,
@@ -135,7 +142,12 @@ import {
   type ResolvedShortcuts,
 } from "../core/shortcuts";
 import { isPagePath, scanLocal } from "../core/sync-plan";
-import { runSync, RemoteError, type SyncResult } from "../core/sync-run";
+import {
+  runSync,
+  RemoteError,
+  summarizeDeletingPages,
+  type SyncResult,
+} from "../core/sync-run";
 import {
   addLogEntry,
   logEntryFor,
@@ -290,7 +302,12 @@ type ConfirmState =
   | { kind: "empty-trash"; count: number }
   | { kind: "sign-out"; owner: string; repo: string; deviceName: string }
   | { kind: "reset-sync" }
-  | { kind: "mass-delete"; message: string }
+  | {
+      kind: "mass-delete";
+      message: string;
+      deletingPages: string[];
+      uploadingCount: number;
+    }
   | { kind: "take-theirs"; conflict: StoredConflict };
 
 type SecondDeviceOrigin = "connect" | "reset" | "folder-changed";
@@ -1895,7 +1912,12 @@ export default function App() {
           if (res.error === "mass-delete") {
             setLastError({ message: res.message, needsToken: false });
             setConfirmError(null);
-            setConfirmState({ kind: "mass-delete", message: res.message });
+            setConfirmState({
+              kind: "mass-delete",
+              message: res.message,
+              deletingPages: res.deletingPages ?? [],
+              uploadingCount: res.uploadingCount ?? 0,
+            });
           } else if (res.error === "auth") {
             setLastError({ message: res.message, needsToken: true });
             if (isManual) {
@@ -4684,6 +4706,7 @@ export default function App() {
   let confirmProps: {
     title: string;
     body?: string | null;
+    details?: ReactNode;
     muted?: string | null;
     confirmLabel: string;
     secondaryAction?: {
@@ -4726,9 +4749,63 @@ export default function App() {
         confirmLabel: "Reset sync data",
       };
     } else if (confirmState.kind === "mass-delete") {
+      const folderSummaries = summarizeDeletingPages(confirmState.deletingPages);
+      const MAX_LISTED = 500;
+      const shownPages = confirmState.deletingPages.slice(0, MAX_LISTED);
+      const remainingPages = Math.max(
+        0,
+        confirmState.deletingPages.length - MAX_LISTED,
+      );
       confirmProps = {
         title: "Delete pages on GitHub?",
         body: confirmState.message,
+        details: (
+          <div className="mass-delete-details">
+            {confirmState.uploadingCount > 0 && (
+              <div className="mass-delete-upload-note">
+                Also uploading {confirmState.uploadingCount} new or updated{" "}
+                {confirmState.uploadingCount === 1 ? "page" : "pages"} in this
+                sync.
+              </div>
+            )}
+            {folderSummaries.length > 0 && (
+              <div
+                className="mass-delete-folders"
+                aria-label="Folders affected"
+              >
+                {folderSummaries.map((entry) => (
+                  <span key={entry.folder} className="mass-delete-folder-chip">
+                    <span className="mass-delete-folder-name">
+                      {entry.folder}
+                    </span>
+                    <span className="mass-delete-folder-count">
+                      {" "}
+                      — {entry.count} {entry.count === 1 ? "page" : "pages"}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+            {shownPages.length > 0 && (
+              <div
+                className="mass-delete-list"
+                role="list"
+                aria-label="Pages to be deleted on GitHub"
+              >
+                {shownPages.map((p) => (
+                  <div key={p} role="listitem" className="mass-delete-item">
+                    {p}
+                  </div>
+                ))}
+                {remainingPages > 0 && (
+                  <div className="mass-delete-more">
+                    … and {remainingPages} more
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ),
         muted:
           "Canceling pauses auto-sync until you click Sync now or Reset sync data.",
         confirmLabel: "Delete them",
@@ -5242,6 +5319,7 @@ export default function App() {
         <ConfirmDialog
           title={confirmProps.title}
           body={confirmProps.body}
+          details={confirmProps.details}
           muted={confirmProps.muted}
           confirmLabel={confirmProps.confirmLabel}
           secondaryAction={confirmProps.secondaryAction}

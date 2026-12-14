@@ -1,6 +1,6 @@
 # Task 055: Mass-delete confirmation details (folder summary, uploading count & page list)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -62,8 +62,8 @@ Save in `tasks/screenshots/055/` (using synthetic test notes only):
 - Release builds.
 
 ## Done when
-- [ ] `runSync` populates `deletingPages` (sorted, without `.md`) and `uploadingCount` on `mass-delete`, and `summarizeDeletingPages` is exported from `src/core/sync-run.ts`.
-- [ ] `ConfirmDialog` displays the folder summary, uploading count (when > 0), and scrollable page list for `mass-delete`.
-- [ ] Screenshot saved in `tasks/screenshots/055/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `runSync` populates `deletingPages` (sorted, without `.md`) and `uploadingCount` on `mass-delete`, and `summarizeDeletingPages` is exported from `src/core/sync-run.ts`.
+- [x] `ConfirmDialog` displays the folder summary, uploading count (when > 0), and scrollable page list for `mass-delete`.
+- [x] Screenshot saved in `tasks/screenshots/055/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
