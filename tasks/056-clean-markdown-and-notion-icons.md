@@ -1,6 +1,6 @@
 # Task 056: Jump-free hidden Markdown markers, fix `\t`-indented bold/lists (`IndentedCode`), and strip Notion icon images from `[[Page links]]`
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
