@@ -1,6 +1,6 @@
 # Task 054: Search hierarchy, sidebar polish (Recent above Favorites + disambiguator + explicit Recent), and Notion numbered-list import fix
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
