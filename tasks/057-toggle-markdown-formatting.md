@@ -1,6 +1,6 @@
 # Task 057: Fix Markdown formatting & links inside `<details>` toggles (`HTMLBlock`)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
