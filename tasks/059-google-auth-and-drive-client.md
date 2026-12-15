@@ -1,6 +1,6 @@
 # Task 059: Google account model, OAuth PKCE & Drive v3 core client
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
