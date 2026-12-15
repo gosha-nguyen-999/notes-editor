@@ -1,6 +1,7 @@
 # Next Builder Instruction
 
-Status: idle
-Action: None
+Status: ready
+Action: Do task 060
+Task: tasks/060-gdrive-sync-engine.md
 Updated: 2026-12-15
-Notes: Task 059 merged. Waiting for Task 060 (Google Drive sync engine).
+Notes: Implement Google Drive sync engine & Drive page history in `src/core/gdrive-sync.ts` (`FileDriveSyncStore`, `runDriveSync`, `createDriveHistorySource`). Open PR to `main` when all tests pass.
