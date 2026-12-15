@@ -26,7 +26,8 @@ A light personal notes editor: plain markdown files with nested pages, synced to
 ## Implementer
 
 ### How a task works
-1. The user says "Do task NNN". Open `tasks/NNN-*.md` and read all of it.
+1. The user says "Do task NNN" (or `tasks/NEXT.md` has `Status: ready` with `Action: Do task NNN` / `Fix review comments on PR N`). Open `tasks/NNN-*.md` and read all of it.
+   - To wait for the next instruction with zero tokens, the builder can run `powershell -NoProfile -ExecutionPolicy Bypass -File C:\Claude\.claude\review\wait-for-task.ps1`.
 2. If anything is unclear or seems wrong, **stop and ask** before writing code. Don't guess.
 3. Create a branch `task-NNN` from an up-to-date `main`. Set the task's status to `In progress`.
 4. Run the task's tests first and confirm they fail, then write code until they pass. Run the whole test suite before you finish.
@@ -69,7 +70,7 @@ Notes for review:
 2. Write its tests (`tests/*.test.ts`, and `src-tauri/tests/` for Rust).
 3. Check that the tests fail on `main`. For sync, merge, and file-storage tasks, also verify they pass against a throwaway reference implementation in `C:\Claude\.claude\review\scratch\` and delete the reference before committing; skip the throwaway reference for small/UI tasks.
 4. Before V2 features 5 (Google Drive) and 6 (web), plan a throwaway prototype task first, like stage 0.
-5. Add the task to `tasks/ROADMAP.md`, commit, push, then tell the user: "Task NNN is ready. Tell Gemini: Do task NNN."
+5. Add the task to `tasks/ROADMAP.md`, update `tasks/NEXT.md` (`Status: ready`, `Action: Do task NNN`), commit, push, then tell the user: "Task NNN is ready. Tell Gemini: Do task NNN."
 
 ### "Review PR N"
 Check in this order:
@@ -79,7 +80,7 @@ Check in this order:
 4. Look at every screenshot.
 5. Secrets: `git log -p origin/main..HEAD` has no tokens, keystore or passwords.
 
-Post one comment with `gh pr comment N --body-file <file>`, titled "Review (Claude)": verdict first ("ready to merge" or "needs changes"), then numbered must-fix items, then non-blocking notes. Short and plain. If "ready to merge", merge the PR right away (`gh pr merge N --merge --delete-branch`), update the task and roadmap to Done, and tell the user in two lines.
+Post one comment with `gh pr comment N --body-file <file>`, titled "Review (Claude)": verdict first ("ready to merge" or "needs changes"), then numbered must-fix items, then non-blocking notes. Short and plain. If "ready to merge", merge the PR right away (`gh pr merge N --merge --delete-branch`), update the task and roadmap to Done (and set `tasks/NEXT.md` to `Status: idle` unless another task is queued), and tell the user in two lines. If "needs changes", also update `tasks/NEXT.md` (`Status: ready`, `Action: Fix review comments on PR N`) and push so the builder picks it up automatically.
 
 ### After the user merges
 Set the task to Done in its file and in `tasks/ROADMAP.md`, put small review findings under "Later" in the roadmap, push, and plan the next task.
