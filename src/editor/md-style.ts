@@ -73,11 +73,11 @@ function markDecoration(cls: string): Decoration {
   return deco;
 }
 
-/** The markdown language for the editor: GFM with legacy IndentedCode disabled so `\t`-indented lists format cleanly. */
+/** The markdown language for the editor: GFM with legacy IndentedCode and HTMLBlock disabled so `\t`-indented lists and `<details>` toggles format cleanly. */
 export function markdownExtension(): Extension {
   return markdown({
     base: markdownLanguage,
-    extensions: [{ remove: ["IndentedCode"] }],
+    extensions: [{ remove: ["IndentedCode", "HTMLBlock"] }],
   });
 }
 
