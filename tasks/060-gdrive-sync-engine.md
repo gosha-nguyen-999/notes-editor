@@ -1,6 +1,6 @@
 # Task 060: Google Drive sync engine & Drive page history
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
