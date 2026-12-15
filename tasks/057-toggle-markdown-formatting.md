@@ -1,6 +1,6 @@
 # Task 057: Fix Markdown formatting & links inside `<details>` toggles (`HTMLBlock`)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -51,7 +51,7 @@ Save in `tasks/screenshots/057/` (using synthetic test notes only):
 - Release builds.
 
 ## Done when
-- [ ] `"HTMLBlock"` removed alongside `"IndentedCode"` in `src/editor/md-style.ts` `markdownExtension()`.
-- [ ] Screenshot saved in `tasks/screenshots/057/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `"HTMLBlock"` removed alongside `"IndentedCode"` in `src/editor/md-style.ts` `markdownExtension()`.
+- [x] Screenshot saved in `tasks/screenshots/057/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
