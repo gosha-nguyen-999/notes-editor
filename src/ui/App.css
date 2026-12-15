@@ -2797,6 +2797,10 @@ html.is-capture #root {
   cursor: pointer;
 }
 
+.welcome-option-primary {
+  border-color: var(--accent);
+}
+
 .welcome-option:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--accent);

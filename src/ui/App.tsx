@@ -10,6 +10,7 @@ import {
   ACCOUNT_PATH,
   accountKey,
   defaultDeviceName,
+  googleAccountKey,
   parseAccount,
   serializeAccount,
   type Account,
@@ -68,7 +69,14 @@ import {
   setPageFolds,
 } from "../core/fold-state";
 import type { FileSystem } from "../core/fs";
+import {
+  FileDriveSyncStore,
+  createDriveHistorySource,
+  runDriveSync,
+} from "../core/gdrive-sync";
 import { GitHubRemote } from "../core/github-remote";
+import { GoogleAuthError, refreshAccessToken } from "../core/google-auth";
+import { GoogleDriveClient } from "../core/google-drive";
 import { displayRoot, longPaths } from "../core/long-paths";
 import { mergeText } from "../core/merge";
 import { NavHistory } from "../core/nav-history";
@@ -195,6 +203,10 @@ import { ChooseFolderScreen } from "./ChooseFolderScreen";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ConflictListDialog } from "./ConflictListDialog";
 import { ConnectGitHubScreen } from "./ConnectGitHubScreen";
+import {
+  ConnectGoogleScreen,
+  type GoogleOAuthClientConfig,
+} from "./ConnectGoogleScreen";
 import type { EditorHandle, EditorMatchHighlight } from "./Editor";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
@@ -300,7 +312,19 @@ type ConfirmState =
   | { kind: "trash"; path: string; name: string; subPageCount: number }
   | { kind: "delete-forever"; item: TrashItem }
   | { kind: "empty-trash"; count: number }
-  | { kind: "sign-out"; owner: string; repo: string; deviceName: string }
+  | {
+      kind: "sign-out";
+      provider: "github";
+      owner: string;
+      repo: string;
+      deviceName: string;
+    }
+  | {
+      kind: "sign-out";
+      provider: "google";
+      email: string;
+      deviceName: string;
+    }
   | { kind: "reset-sync" }
   | {
       kind: "mass-delete";
@@ -345,6 +369,7 @@ type SecondDeviceFlow =
 type SetupStep =
   | "none"
   | "welcome"
+  | "connect-google"
   | "connect-github"
   | "choose-folder"
   | "update-token";
@@ -402,6 +427,20 @@ export default function App() {
   if (!syncStoreRef.current) {
     syncStoreRef.current = new SyncStore(deviceFileSystem());
   }
+  const driveSyncStoreRef = useRef<FileDriveSyncStore | null>(null);
+  if (!driveSyncStoreRef.current) {
+    driveSyncStoreRef.current = new FileDriveSyncStore(deviceFileSystem());
+  }
+  const googleTokenCacheRef = useRef<{
+    email: string;
+    accessToken: string;
+    expiresAt: number;
+  } | null>(null);
+  const googleOAuthConfigRef = useRef<GoogleOAuthClientConfig | null>(null);
+  const pendingGoogleConnectRef = useRef<{
+    account: Extract<Account, { mode: "google" }>;
+    isExisting: boolean;
+  } | null>(null);
   const syncingRef = useRef(false);
 
   const [tree, setTree] = useState<TreeNode[]>([]);
@@ -1392,6 +1431,93 @@ export default function App() {
     showNoticeToast,
   ]);
 
+  const finalizeGoogleConnection = useCallback(
+    async (
+      nextAccount: Extract<Account, { mode: "google" }>,
+      isExisting: boolean,
+    ) => {
+      const deviceFs = deviceFileSystem();
+      const deviceId =
+        nextAccount.deviceId ?? accountRef.current?.deviceId ?? newDeviceId();
+      const finalAccount: Extract<Account, { mode: "google" }> = {
+        ...nextAccount,
+        deviceId,
+      };
+
+      await driveSyncStoreRef.current!.reset();
+      try {
+        if ((await deviceFs.exists(CONFLICTS_PATH)) === "file") {
+          await deviceFs.remove(CONFLICTS_PATH);
+        }
+      } catch {
+        // Non-fatal
+      }
+      setConflicts([]);
+      setCompareOpen(false);
+      setConflictListOpen(false);
+
+      skipNextStartupSyncRef.current = true;
+      await saveAccountToDisk(finalAccount);
+      accountRef.current = finalAccount;
+
+      if (platform === "desktop" && notesRootRef.current !== null) {
+        try {
+          await deviceFs.writeText(
+            SYNC_ROOT_PATH,
+            `${displayRoot(notesRootRef.current)}\n`,
+          );
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      setFolderChangedPaused(false);
+      setLastError(null);
+      setSetupStep("none");
+
+      if (schedulerRef.current) {
+        schedulerRef.current.paused = false;
+        const isOnline =
+          typeof navigator === "undefined" ? true : navigator.onLine;
+        schedulerRef.current.online = isOnline;
+        setOnline(isOnline);
+      }
+
+      showNoticeToast(
+        isExisting
+          ? "Connected to Google Drive."
+          : `Created ${finalAccount.rootFolderName} folder in Google Drive.`,
+      );
+      schedulerRef.current?.trigger("start");
+    },
+    [platform, saveAccountToDisk, showNoticeToast],
+  );
+
+  const handleGoogleConnected = useCallback(
+    async (
+      nextAccount: Extract<Account, { mode: "google" }>,
+      isExisting: boolean,
+      oauthClient: GoogleOAuthClientConfig,
+    ) => {
+      googleOAuthConfigRef.current = oauthClient;
+      googleTokenCacheRef.current = null;
+      setPendingDeviceMode(false);
+      setLastError(null);
+
+      if (notesRootRef.current === null && platform === "desktop") {
+        pendingGoogleConnectRef.current = {
+          account: nextAccount,
+          isExisting,
+        };
+        setFolderError(null);
+        setSetupStep("choose-folder");
+      } else {
+        await finalizeGoogleConnection(nextAccount, isExisting);
+      }
+    },
+    [finalizeGoogleConnection, platform],
+  );
+
   const handleGitHubConnected = useCallback(
     async (nextAccount: Extract<Account, { mode: "github" }>) => {
       const wasUpdate = setupStepRef.current === "update-token";
@@ -1519,6 +1645,10 @@ export default function App() {
           pendingConnectRef.current = null;
           gitHubSetupActiveRef.current = true;
         }
+        const pendingGoogle = pendingGoogleConnectRef.current;
+        if (pendingGoogle !== null) {
+          pendingGoogleConnectRef.current = null;
+        }
 
         setNotesRootState(chosen);
         notesRootRef.current = chosen;
@@ -1533,6 +1663,11 @@ export default function App() {
             origin: "connect",
             previousAccount: pendingConnect.previousAccount,
           });
+        } else if (pendingGoogle !== null) {
+          void finalizeGoogleConnection(
+            pendingGoogle.account,
+            pendingGoogle.isExisting,
+          );
         }
       } catch (err: unknown) {
         setFolderError(errorText(err, "Couldn't use that folder."));
@@ -1639,7 +1774,7 @@ export default function App() {
     const curAccount = accountRef.current;
     if (
       !curAccount ||
-      curAccount.mode !== "github" ||
+      (curAccount.mode !== "github" && curAccount.mode !== "google") ||
       notesRootRef.current === null
     ) {
       pendingPathsRef.current = new Set();
@@ -1647,6 +1782,26 @@ export default function App() {
       return;
     }
     try {
+      if (curAccount.mode === "google") {
+        const [state, local] = await Promise.all([
+          driveSyncStoreRef.current!.load(curAccount.rootFolderId),
+          scanLocal(fsRef.current!),
+        ]);
+        const pending = new Set<string>();
+        if (state === null) {
+          for (const p of Object.keys(local)) pending.add(p);
+        } else {
+          for (const [p, sha] of Object.entries(local)) {
+            if (state.files[p]?.localSha !== sha) pending.add(p);
+          }
+          for (const p of Object.keys(state.files)) {
+            if (local[p] === undefined) pending.add(p);
+          }
+        }
+        pendingPathsRef.current = pending;
+        setPendingCount(pending.size);
+        return;
+      }
       const [state, local] = await Promise.all([
         syncStoreRef.current!.load(curAccount.branch),
         scanLocal(fsRef.current!),
@@ -1670,7 +1825,8 @@ export default function App() {
   }, []);
 
   const notifyStructuralChange = useCallback(() => {
-    if (accountRef.current?.mode !== "github") return;
+    const mode = accountRef.current?.mode;
+    if (mode !== "github" && mode !== "google") return;
     void refreshPendingFromDisk().then(() => {
       schedulerRef.current?.trigger("edit");
     });
@@ -1723,11 +1879,56 @@ export default function App() {
   }, [updateDeviceState]);
 
   markSavedPathRef.current = (relPath: string) => {
-    if (accountRef.current?.mode !== "github") return;
+    const mode = accountRef.current?.mode;
+    if (mode !== "github" && mode !== "google") return;
     pendingPathsRef.current.add(relPath);
     setPendingCount(pendingPathsRef.current.size);
     schedulerRef.current?.trigger("edit");
   };
+
+  const getGoogleAccessToken = useCallback(async (email: string): Promise<string> => {
+    const cached = googleTokenCacheRef.current;
+    if (
+      cached &&
+      cached.email === email &&
+      Date.now() < cached.expiresAt - 60_000
+    ) {
+      return cached.accessToken;
+    }
+    const refreshToken = await loadToken(googleAccountKey(email));
+    if (!refreshToken) {
+      throw new GoogleAuthError(
+        "invalid-grant",
+        "No Google sign-in token saved. Sign in again to sync.",
+      );
+    }
+    const envClientId =
+      (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ??
+      "";
+    const envClientSecret =
+      (import.meta.env.VITE_GOOGLE_CLIENT_SECRET as string | undefined)?.trim() ??
+      "";
+    const clientId = googleOAuthConfigRef.current?.clientId || envClientId;
+    const clientSecret =
+      googleOAuthConfigRef.current?.clientSecret || envClientSecret || undefined;
+    if (!clientId) {
+      throw new GoogleAuthError(
+        "invalid-client",
+        "Google OAuth Client ID is not configured. Sign in again to continue.",
+      );
+    }
+    const refreshed = await refreshAccessToken({
+      clientId,
+      clientSecret,
+      refreshToken,
+    });
+    googleTokenCacheRef.current = {
+      email,
+      accessToken: refreshed.accessToken,
+      expiresAt: Date.now() + Math.max(60, refreshed.expiresIn) * 1000,
+    };
+    return refreshed.accessToken;
+  }, []);
 
   const recordSyncResult = useCallback(async (res: SyncResult, at: Date) => {
     const entry = logEntryFor(res, at);
@@ -1754,9 +1955,12 @@ export default function App() {
     if (syncingRef.current) return;
 
     const curAccount = accountRef.current;
-    if (!curAccount || curAccount.mode !== "github") {
+    if (
+      !curAccount ||
+      (curAccount.mode !== "github" && curAccount.mode !== "google")
+    ) {
       if (isManual) {
-        showNoticeToast("Not connected to GitHub");
+        showNoticeToast("Not connected to a cloud account");
       }
       return;
     }
@@ -1805,102 +2009,170 @@ export default function App() {
         const flushed = await flushBeforeAction();
         if (!flushed) return;
 
-        const key = accountKey(curAccount.owner, curAccount.repo);
-        let token: string | null;
-        try {
-          token = await loadToken(key);
-        } catch (err: unknown) {
-          const msg = errorText(
-            err,
-            "Couldn't read the saved GitHub token. Please try syncing again.",
-          );
-          setLastError({ message: msg, needsToken: false });
-          await recordSyncResult(
-            { ok: false, error: "other", message: msg },
-            new Date(),
-          );
-          if (isManual) {
-            showNoticeToast(msg);
-          }
-          return;
-        }
-        if (!token) {
-          const msg = "No GitHub token saved. Update it to sync.";
-          if (schedulerRef.current) {
-            schedulerRef.current.paused = true;
-          }
-          setLastError({ message: msg, needsToken: true });
-          await recordSyncResult(
-            { ok: false, error: "auth", message: msg },
-            new Date(),
-          );
-          if (isManual) {
-            showNoticeToast(msg, {
-              label: "Update token",
-              onAction: () => {
-                setToast(null);
-                setSetupStep("update-token");
-              },
-            });
-          }
-          return;
-        }
-
-        let activeAccount = curAccount;
-        if (!activeAccount.deviceId) {
-          activeAccount = { ...activeAccount, deviceId: newDeviceId() };
+        let res: SyncResult;
+        if (curAccount.mode === "google") {
+          let accessToken: string;
           try {
-            skipNextStartupSyncRef.current = true;
-            await saveAccountToDisk(activeAccount);
-            accountRef.current = activeAccount;
-          } catch {
-            // Non-fatal
-          }
-        }
-
-        let extraFileOnPush: { path: string; text: string } | undefined;
-        if (activeAccount.deviceId) {
-          const entryPath = deviceEntryPath(activeAccount.deviceId);
-          let existingEntry: DeviceEntry | null = null;
-          try {
-            if ((await fsRef.current!.exists(entryPath)) === "file") {
-              existingEntry = parseDeviceEntry(
-                await fsRef.current!.readText(entryPath),
+            accessToken = await getGoogleAccessToken(curAccount.email);
+          } catch (err: unknown) {
+            const isAuthErr =
+              err instanceof GoogleAuthError &&
+              (err.kind === "invalid-grant" || err.kind === "invalid-client");
+            const isOfflineErr =
+              err instanceof GoogleAuthError && err.kind === "offline";
+            const msg =
+              err instanceof GoogleAuthError
+                ? err.message
+                : "Couldn't refresh Google sign-in. Please try again.";
+            if (isAuthErr) {
+              if (schedulerRef.current) {
+                schedulerRef.current.paused = true;
+              }
+              setLastError({ message: msg, needsToken: true });
+              await recordSyncResult(
+                { ok: false, error: "auth", message: msg },
+                new Date(),
               );
+              if (isManual) {
+                showNoticeToast(msg, {
+                  label: "Sign in again",
+                  onAction: () => {
+                    setToast(null);
+                    setSetupStep("connect-google");
+                  },
+                });
+              }
+            } else if (isOfflineErr) {
+              if (schedulerRef.current) {
+                schedulerRef.current.online = false;
+              }
+              setOnline(false);
+              await recordSyncResult(
+                { ok: false, error: "offline", message: msg },
+                new Date(),
+              );
+              if (isManual) {
+                showNoticeToast("Offline");
+              }
+            } else {
+              setLastError({ message: msg, needsToken: false });
+              await recordSyncResult(
+                { ok: false, error: "other", message: msg },
+                new Date(),
+              );
+              if (isManual) {
+                showNoticeToast(msg);
+              }
             }
-          } catch {
-            existingEntry = null;
+            return;
           }
 
-          const now = new Date();
-          if (deviceEntryDue(existingEntry, now)) {
-            extraFileOnPush = {
-              path: entryPath,
-              text: serializeDeviceEntry({
-                name: activeAccount.deviceName,
-                platform: devicePlatform,
-                lastSync: now.toISOString(),
-              }),
-            };
+          res = await runDriveSync({
+            fs: fsRef.current!,
+            store: driveSyncStoreRef.current!,
+            client: new GoogleDriveClient(accessToken),
+            rootFolderId: curAccount.rootFolderId,
+            merge: mergeText,
+            allowMassDelete,
+          });
+        } else {
+          const key = accountKey(curAccount.owner, curAccount.repo);
+          let token: string | null;
+          try {
+            token = await loadToken(key);
+          } catch (err: unknown) {
+            const msg = errorText(
+              err,
+              "Couldn't read the saved GitHub token. Please try syncing again.",
+            );
+            setLastError({ message: msg, needsToken: false });
+            await recordSyncResult(
+              { ok: false, error: "other", message: msg },
+              new Date(),
+            );
+            if (isManual) {
+              showNoticeToast(msg);
+            }
+            return;
           }
+          if (!token) {
+            const msg = "No GitHub token saved. Update it to sync.";
+            if (schedulerRef.current) {
+              schedulerRef.current.paused = true;
+            }
+            setLastError({ message: msg, needsToken: true });
+            await recordSyncResult(
+              { ok: false, error: "auth", message: msg },
+              new Date(),
+            );
+            if (isManual) {
+              showNoticeToast(msg, {
+                label: "Update token",
+                onAction: () => {
+                  setToast(null);
+                  setSetupStep("update-token");
+                },
+              });
+            }
+            return;
+          }
+
+          let activeAccount = curAccount;
+          if (!activeAccount.deviceId) {
+            activeAccount = { ...activeAccount, deviceId: newDeviceId() };
+            try {
+              skipNextStartupSyncRef.current = true;
+              await saveAccountToDisk(activeAccount);
+              accountRef.current = activeAccount;
+            } catch {
+              // Non-fatal
+            }
+          }
+
+          let extraFileOnPush: { path: string; text: string } | undefined;
+          if (activeAccount.deviceId) {
+            const entryPath = deviceEntryPath(activeAccount.deviceId);
+            let existingEntry: DeviceEntry | null = null;
+            try {
+              if ((await fsRef.current!.exists(entryPath)) === "file") {
+                existingEntry = parseDeviceEntry(
+                  await fsRef.current!.readText(entryPath),
+                );
+              }
+            } catch {
+              existingEntry = null;
+            }
+
+            const now = new Date();
+            if (deviceEntryDue(existingEntry, now)) {
+              extraFileOnPush = {
+                path: entryPath,
+                text: serializeDeviceEntry({
+                  name: activeAccount.deviceName,
+                  platform: devicePlatform,
+                  lastSync: now.toISOString(),
+                }),
+              };
+            }
+          }
+
+          const remote = new GitHubRemote({
+            owner: activeAccount.owner,
+            repo: activeAccount.repo,
+            branch: activeAccount.branch,
+            token,
+          });
+
+          res = await runSync({
+            fs: fsRef.current!,
+            store: syncStoreRef.current!,
+            remote,
+            branch: activeAccount.branch,
+            merge: mergeText,
+            allowMassDelete,
+            extraFileOnPush,
+          });
         }
-
-        const remote = new GitHubRemote({
-          owner: activeAccount.owner,
-          repo: activeAccount.repo,
-          branch: activeAccount.branch,
-          token,
-        });
-
-        const res = await runSync({
-          fs: fsRef.current!,
-          store: syncStoreRef.current!,
-          remote,
-          branch: activeAccount.branch,
-          merge: mergeText,
-          allowMassDelete,
-          extraFileOnPush,
-        });
 
         const finishedAt = new Date();
         await recordSyncResult(res, finishedAt);
@@ -1920,12 +2192,22 @@ export default function App() {
             });
           } else if (res.error === "auth") {
             setLastError({ message: res.message, needsToken: true });
+            if (curAccount.mode === "google") {
+              googleTokenCacheRef.current = null;
+            }
             if (isManual) {
               showNoticeToast(res.message, {
-                label: "Update token",
+                label:
+                  curAccount.mode === "google"
+                    ? "Sign in again"
+                    : "Update token",
                 onAction: () => {
                   setToast(null);
-                  setSetupStep("update-token");
+                  setSetupStep(
+                    curAccount.mode === "google"
+                      ? "connect-google"
+                      : "update-token",
+                  );
                 },
               });
             }
@@ -2091,6 +2373,7 @@ export default function App() {
   }, [
     devicePlatform,
     flushBeforeAction,
+    getGoogleAccessToken,
     loadSettingsFromDisk,
     platform,
     recordSyncResult,
@@ -2118,6 +2401,7 @@ export default function App() {
       };
 
       await syncStoreRef.current!.reset();
+    await driveSyncStoreRef.current!.reset();
       try {
         if ((await deviceFs.exists(CONFLICTS_PATH)) === "file") {
           await deviceFs.remove(CONFLICTS_PATH);
@@ -2494,6 +2778,7 @@ export default function App() {
       }
     }
     await syncStoreRef.current!.reset();
+    await driveSyncStoreRef.current!.reset();
     try {
       const deviceFs = deviceFileSystem();
       if ((await deviceFs.exists(CONFLICTS_PATH)) === "file") {
@@ -2527,8 +2812,9 @@ export default function App() {
       opts?: { allowMassDelete?: boolean; quietSuccess?: boolean },
     ) => {
       if (trigger === "manual") {
-        if (!accountRef.current || accountRef.current.mode !== "github") {
-          showNoticeToast("Not connected to GitHub");
+        const mode = accountRef.current?.mode;
+        if (mode !== "github" && mode !== "google") {
+          showNoticeToast("Not connected to a cloud account");
           return;
         }
         if (opts?.quietSuccess) {
@@ -3518,7 +3804,14 @@ export default function App() {
         setConfirmError(null);
         notifyStructuralChange();
       } else if (dialog.kind === "sign-out") {
-        await clearToken(accountKey(dialog.owner, dialog.repo));
+        if (dialog.provider === "google") {
+          await clearToken(googleAccountKey(dialog.email));
+          googleTokenCacheRef.current = null;
+          googleOAuthConfigRef.current = null;
+          await driveSyncStoreRef.current!.reset();
+        } else {
+          await clearToken(accountKey(dialog.owner, dialog.repo));
+        }
         try {
           const deviceFs = deviceFileSystem();
           if ((await deviceFs.exists(SYNC_ROOT_PATH)) === "file") {
@@ -3563,7 +3856,11 @@ export default function App() {
         );
         setConfirmState(null);
         setConfirmError(null);
-        showNoticeToast("Signed out of GitHub.");
+        showNoticeToast(
+          dialog.provider === "google"
+            ? "Signed out of Google Drive."
+            : "Signed out of GitHub.",
+        );
       } else if (dialog.kind === "reset-sync") {
         const curAccount = accountRef.current;
         setConfirmState(null);
@@ -3574,6 +3871,14 @@ export default function App() {
             origin: "reset",
             previousAccount: curAccount,
           });
+        } else if (curAccount && curAccount.mode === "google") {
+          await clearLocalSyncData();
+          googleTokenCacheRef.current = null;
+          if (schedulerRef.current) {
+            schedulerRef.current.paused = false;
+          }
+          showNoticeToast("Sync data reset.");
+          schedulerRef.current?.trigger("start");
         }
       } else if (dialog.kind === "mass-delete") {
         setConfirmState(null);
@@ -4403,8 +4708,12 @@ export default function App() {
         if (serializeFoldState(prunedPeeks) !== serializeFoldState(loadedPeeks)) {
           schedulePeekSave();
         }
-        if (account.mode === "github") {
-          await refreshDevicesFromDisk();
+        if (account.mode === "github" || account.mode === "google") {
+          if (account.mode === "github") {
+            await refreshDevicesFromDisk();
+          } else {
+            setDevices([]);
+          }
           await refreshPendingFromDisk();
           if (skipNextStartupSyncRef.current) {
             skipNextStartupSyncRef.current = false;
@@ -4666,7 +4975,7 @@ export default function App() {
   const currentSyncStatus = useMemo(
     () =>
       syncStatus({
-        connected: account?.mode === "github",
+        connected: account?.mode === "github" || account?.mode === "google",
         online,
         syncing,
         pending: pendingCount,
@@ -4736,7 +5045,10 @@ export default function App() {
       };
     } else if (confirmState.kind === "sign-out") {
       confirmProps = {
-        title: "Sign out of GitHub?",
+        title:
+          confirmState.provider === "google"
+            ? "Sign out of Google Drive?"
+            : "Sign out of GitHub?",
         body: "Your token will be removed from this device and the app will switch to device-only mode. Local notes stay untouched.",
         muted: null,
         confirmLabel: "Sign out",
@@ -4744,7 +5056,10 @@ export default function App() {
     } else if (confirmState.kind === "reset-sync") {
       confirmProps = {
         title: "Reset sync data?",
-        body: "This clears the sync history on this device and reconnects to GitHub. Nothing will be deleted on either side; any pages that differ will appear as conflicts.",
+        body:
+          account?.mode === "google"
+            ? "This clears the sync history on this device and reconnects to Google Drive. Nothing will be deleted on either side; any pages that differ will appear as conflicts."
+            : "This clears the sync history on this device and reconnects to GitHub. Nothing will be deleted on either side; any pages that differ will appear as conflicts.",
         muted: null,
         confirmLabel: "Reset sync data",
       };
@@ -4876,8 +5191,23 @@ export default function App() {
       <div className="app-layout">
         <WelcomeScreen
           onChooseDeviceOnly={() => void handleChooseDeviceOnly()}
+          onChooseGoogle={() => setSetupStep("connect-google")}
           onChooseGitHub={() => setSetupStep("connect-github")}
         />
+      </div>
+    );
+  }
+
+  if (setupStep === "connect-google") {
+    return (
+      <div className="app-layout">
+        <ConnectGoogleScreen
+          defaultDeviceNameValue={defaultName}
+          backLabel={account === null ? "Back" : "Cancel"}
+          onConnected={handleGoogleConnected}
+          onBack={() => setSetupStep(account === null ? "welcome" : "none")}
+        />
+        {toast && <Toast message={toast.message} />}
       </div>
     );
   }
@@ -4988,22 +5318,33 @@ export default function App() {
           account={account}
           devices={devices}
           onOpenAppMenu={() => void refreshDevicesFromDisk()}
+          onConnectGoogle={() => setSetupStep("connect-google")}
           onConnectGitHub={() => setSetupStep("connect-github")}
           onUpdateToken={() => setSetupStep("update-token")}
           onResetSyncData={() => {
-            if (account?.mode !== "github") return;
+            if (account?.mode !== "github" && account?.mode !== "google") return;
             setConfirmError(null);
             setConfirmState({ kind: "reset-sync" });
           }}
           onSignOut={() => {
-            if (account?.mode !== "github") return;
-            setConfirmError(null);
-            setConfirmState({
-              kind: "sign-out",
-              owner: account.owner,
-              repo: account.repo,
-              deviceName: account.deviceName,
-            });
+            if (account?.mode === "github") {
+              setConfirmError(null);
+              setConfirmState({
+                kind: "sign-out",
+                provider: "github",
+                owner: account.owner,
+                repo: account.repo,
+                deviceName: account.deviceName,
+              });
+            } else if (account?.mode === "google") {
+              setConfirmError(null);
+              setConfirmState({
+                kind: "sign-out",
+                provider: "google",
+                email: account.email,
+                deviceName: account.deviceName,
+              });
+            }
           }}
           onOpenNotesFolder={
             platform === "desktop"
@@ -5352,11 +5693,38 @@ export default function App() {
           narrow={narrow}
           loadSource={async () => {
             const cur = accountRef.current;
-            if (!cur || cur.mode !== "github") {
+            if (!cur || (cur.mode !== "github" && cur.mode !== "google")) {
               throw new RemoteError(
                 "other",
-                "Connect a GitHub repo to view page history.",
+                "Connect Google Drive or GitHub to view page history.",
               );
+            }
+            if (cur.mode === "google") {
+              let accessToken: string;
+              try {
+                accessToken = await getGoogleAccessToken(cur.email);
+              } catch (err: unknown) {
+                if (err instanceof GoogleAuthError) {
+                  throw new RemoteError(
+                    err.kind === "offline"
+                      ? "offline"
+                      : err.kind === "rate-limited"
+                        ? "rate-limited"
+                        : "auth",
+                    err.message,
+                  );
+                }
+                throw new RemoteError("other", "Couldn't load page history.");
+              }
+              const rootId = cur.rootFolderId;
+              return createDriveHistorySource({
+                client: new GoogleDriveClient(accessToken),
+                rootFolderId: rootId,
+                getFileId: async (repoPath) => {
+                  const st = await driveSyncStoreRef.current!.load(rootId);
+                  return st?.files[repoPath]?.fileId ?? null;
+                },
+              });
             }
             const token = await loadToken(accountKey(cur.owner, cur.repo));
             if (!token) {
