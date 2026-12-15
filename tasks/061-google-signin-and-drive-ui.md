@@ -1,6 +1,6 @@
 # Task 061: Google Sign-In native loopback + Welcome/Settings UI & App Drive sync wiring
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
