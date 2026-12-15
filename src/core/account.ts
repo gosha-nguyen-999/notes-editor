@@ -213,6 +213,15 @@ export type Account =
       owner: string;
       repo: string;
       branch: string;
+    }
+  | {
+      version: 1;
+      mode: "google";
+      deviceName: string;
+      deviceId?: string;
+      email: string;
+      rootFolderId: string;
+      rootFolderName: string;
     };
 
 const DEVICE_ID_RE = /^[a-z0-9]{12}$/;
@@ -240,6 +249,10 @@ export function isValidBranch(b: string): boolean {
 
 export function accountKey(owner: string, repo: string): string {
   return `github:${owner}/${repo}`;
+}
+
+export function googleAccountKey(email: string): string {
+  return `google:${email.trim().toLowerCase()}`;
 }
 
 export function parseAccount(text: string | null): Account | null {
@@ -305,6 +318,47 @@ export function parseAccount(text: string | null): Account | null {
         };
   }
 
+  if (obj.mode === "google") {
+    if (
+      typeof obj.email !== "string" ||
+      typeof obj.rootFolderId !== "string" ||
+      typeof obj.rootFolderName !== "string"
+    ) {
+      return null;
+    }
+    const email = obj.email.trim();
+    const rootFolderId = obj.rootFolderId.trim();
+    const rootFolderName = obj.rootFolderName.trim();
+    if (
+      !email ||
+      !email.includes("@") ||
+      /\s/.test(email) ||
+      !rootFolderId ||
+      /\s/.test(rootFolderId) ||
+      !rootFolderName
+    ) {
+      return null;
+    }
+    return deviceId
+      ? {
+          version: 1,
+          mode: "google",
+          deviceName,
+          deviceId,
+          email,
+          rootFolderId,
+          rootFolderName,
+        }
+      : {
+          version: 1,
+          mode: "google",
+          deviceName,
+          email,
+          rootFolderId,
+          rootFolderName,
+        };
+  }
+
   return null;
 }
 
@@ -318,6 +372,20 @@ export function serializeAccount(a: Account): string {
     if (a.deviceId) {
       out.deviceId = a.deviceId;
     }
+    return JSON.stringify(out, null, 2) + "\n";
+  }
+  if (a.mode === "google") {
+    const out: Record<string, unknown> = {
+      version: 1,
+      mode: "google",
+      deviceName: a.deviceName,
+    };
+    if (a.deviceId) {
+      out.deviceId = a.deviceId;
+    }
+    out.email = a.email;
+    out.rootFolderId = a.rootFolderId;
+    out.rootFolderName = a.rootFolderName;
     return JSON.stringify(out, null, 2) + "\n";
   }
   const out: Record<string, unknown> = {

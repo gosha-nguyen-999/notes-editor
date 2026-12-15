@@ -964,8 +964,13 @@ async fn write_clipboard_html(
 
 fn validate_account_key(account_key: &str) -> Result<&str, String> {
     let trimmed = account_key.trim();
-    if trimmed.is_empty()
-        || !trimmed.starts_with("github:")
+    let rest = trimmed
+        .strip_prefix("github:")
+        .or_else(|| trimmed.strip_prefix("google:"));
+    let Some(rest) = rest else {
+        return Err("Invalid account key.".to_string());
+    };
+    if rest.is_empty()
         || trimmed.len() > 200
         || trimmed.bytes().any(|b| b < 0x21 || b == 0x7f)
     {
@@ -1648,7 +1653,13 @@ mod tests {
             validate_account_key("github:alice/my-notes"),
             Ok("github:alice/my-notes")
         );
+        assert_eq!(
+            validate_account_key("google:alice@example.com"),
+            Ok("google:alice@example.com")
+        );
         assert!(validate_account_key("").is_err());
+        assert!(validate_account_key("github:").is_err());
+        assert!(validate_account_key("google:").is_err());
         assert!(validate_account_key("other:alice/notes").is_err());
         assert!(validate_account_key("github:alice/my notes").is_err());
         assert!(validate_account_key("github:alice/notes\n").is_ok()); // trimmed

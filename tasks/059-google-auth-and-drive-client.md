@@ -1,6 +1,6 @@
 # Task 059: Google account model, OAuth PKCE & Drive v3 core client
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -211,7 +211,7 @@ None (pure core + Rust validation task — UI comes in Task 061).
 - Native OAuth loopback server & Welcome/Settings Google UI (Task 061).
 
 ## Done when
-- [ ] `Account` in `src/core/account.ts` supports `mode: "google"` + `googleAccountKey`, and `validate_account_key` in `src-tauri/src/lib.rs` accepts `google:` keys.
-- [ ] `src/core/google-auth.ts` and `src/core/google-drive.ts` implemented with zero new dependencies.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `Account` in `src/core/account.ts` supports `mode: "google"` + `googleAccountKey`, and `validate_account_key` in `src-tauri/src/lib.rs` accepts `google:` keys.
+- [x] `src/core/google-auth.ts` and `src/core/google-drive.ts` implemented with zero new dependencies.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
