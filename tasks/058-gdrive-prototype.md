@@ -1,6 +1,6 @@
 # Task 058: Feature 6 throwaway prototype — Google Sign-In & Google Drive sync gate
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
