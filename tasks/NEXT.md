@@ -1,6 +1,7 @@
 # Next Builder Instruction
 
-Status: idle
-Action: None
+Status: ready
+Action: Do task 058
+Task: tasks/058-gdrive-prototype.md
 Updated: 2026-12-15
-Notes: Task 057 merged. Waiting for the next planned task.
+Notes: Throwaway Google Sign-In & Google Drive v3 prototype under `prototypes/gdrive-stage0/`. Zero changes to `src/`, `src-tauri/`, `package.json`, or `Cargo.toml`. Open PR to `main` when all tests pass.

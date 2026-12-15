@@ -34,7 +34,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Mass-delete confirmation details | 055 Show folder summary, uploading count & page list in mass-delete dialog | Done |
 | – | Clean live-preview Markdown & Notion icon links | 056 Hide `**`/`*`/`~~`/`` ` ``/`# ` jump-free, disable IndentedCode, strip Notion icons in `[[Page links]]` | Done |
 | – | Toggle Markdown formatting fix | 057 Disable `HTMLBlock` so bold, links & checkboxes work inside `<details>` toggles | Done |
-| 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
+| 6 | Google sign-in + Google Drive (prototype first) | 058 Throwaway Google Sign-In & Drive v3 prototype | To do |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 
 ## Later
