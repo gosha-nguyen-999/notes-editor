@@ -33,6 +33,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Search, sidebar & Notion numbering polish | 054 Search hierarchy, Recent above Favorites, explicit Recent, disambiguator & Notion numbering | Done |
 | – | Mass-delete confirmation details | 055 Show folder summary, uploading count & page list in mass-delete dialog | Done |
 | – | Clean live-preview Markdown & Notion icon links | 056 Hide `**`/`*`/`~~`/`` ` ``/`# ` jump-free, disable IndentedCode, strip Notion icons in `[[Page links]]` | Done |
+| – | Toggle Markdown formatting fix | 057 Disable `HTMLBlock` so bold, links & checkboxes work inside `<details>` toggles | To do |
 | 6 | Google sign-in + Google Drive (not planned yet; prototype task first) | – | |
 | 7 | Web version + public demo (not planned yet; prototype task first) | – | |
 
