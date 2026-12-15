@@ -1,6 +1,6 @@
 # Task 058: Feature 6 throwaway prototype — Google Sign-In & Google Drive sync gate
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -149,8 +149,8 @@ None (CLI/headless throwaway prototype — no changes to the main app UI).
 - Committing any real OAuth client IDs, secrets, or tokens.
 
 ## Done when
-- [ ] `prototypes/gdrive-stage0/gdrive-proto.ts` implements PKCE, multipart upload, duplicate-name detection, and `DriveProtoClient` with optimistic version conflict checking.
-- [ ] `prototypes/gdrive-stage0/run-proto.mjs` provides a clean zero-dependency live-gate runner reading credentials only from env vars.
-- [ ] `prototypes/gdrive-stage0/RESULTS.md` documents Google Cloud setup, Drive-to-sync-engine mapping, and Android sign-in feasibility.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `prototypes/gdrive-stage0/gdrive-proto.ts` implements PKCE, multipart upload, duplicate-name detection, and `DriveProtoClient` with optimistic version conflict checking.
+- [x] `prototypes/gdrive-stage0/run-proto.mjs` provides a clean zero-dependency live-gate runner reading credentials only from env vars.
+- [x] `prototypes/gdrive-stage0/RESULTS.md` documents Google Cloud setup, Drive-to-sync-engine mapping, and Android sign-in feasibility.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
+- [x] Pull request opened with the description from `AGENTS.md`.
