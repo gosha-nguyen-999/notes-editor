@@ -1,6 +1,6 @@
 # Task 060: Google Drive sync engine & Drive page history
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -171,7 +171,7 @@ None (pure core sync engine — UI comes in Task 061).
 - Real Google Cloud credentials.
 
 ## Done when
-- [ ] `src/core/gdrive-sync.ts` implements `FileDriveSyncStore`, `runDriveSync`, and `createDriveHistorySource`.
-- [ ] All sync scenarios tested: first upload, download, 3-way clean merge, conflict preservation, optimistic `DriveConflictError` skip, local delete, remote delete, binary `.assets/` sync, mass-delete guard, and Drive page history.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `src/core/gdrive-sync.ts` implements `FileDriveSyncStore`, `runDriveSync`, and `createDriveHistorySource`.
+- [x] All sync scenarios tested: first upload, download, 3-way clean merge, conflict preservation, optimistic `DriveConflictError` skip, local delete, remote delete, binary `.assets/` sync, mass-delete guard, and Drive page history.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
