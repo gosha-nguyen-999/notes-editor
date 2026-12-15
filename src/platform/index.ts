@@ -82,6 +82,25 @@ export async function openExternal(href: string): Promise<void> {
   await invoke("open_external", { href: trimmed });
 }
 
+export interface GoogleOAuthLoopbackResult {
+  callbackUrl: string;
+  redirectUri: string;
+}
+
+/**
+ * Starts a temporary 127.0.0.1 loopback HTTP server in the native layer, opens the
+ * Google OAuth URL (with `__REDIRECT_URI__` replaced), and resolves with the callback URL.
+ */
+export async function runGoogleOAuthLoopback(
+  authUrlTemplate: string,
+  timeoutSecs?: number,
+): Promise<GoogleOAuthLoopbackResult> {
+  return invoke<GoogleOAuthLoopbackResult>("google_oauth_loopback", {
+    authUrlTemplate,
+    timeoutSecs: timeoutSecs ?? null,
+  });
+}
+
 /** Safely opens a local `<Page>/.assets/<file>` attachment in the system default app, blocking executables. */
 export async function openAttachment(repoPath: string): Promise<void> {
   if (isBlockedAttachmentFile(repoPath)) {

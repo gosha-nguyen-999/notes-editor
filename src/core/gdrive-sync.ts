@@ -297,6 +297,29 @@ export class FileDriveSyncStore implements DriveSyncStoreLike {
       serializeDriveSyncState(state),
     );
   }
+
+  /** Deletes `gdrive-sync-state.json` and `gdrive-sync-base/` so the next sync starts fresh. */
+  async reset(): Promise<void> {
+    const removeRecursive = async (p: string): Promise<void> => {
+      const kind = await this.deviceFs.exists(p);
+      if (kind === null) return;
+      if (kind === "file") {
+        await this.deviceFs.remove(p);
+        return;
+      }
+      const entries = await this.deviceFs.list(p);
+      for (const entry of entries) {
+        await removeRecursive(`${p}/${entry.name}`);
+      }
+      await this.deviceFs.remove(p);
+    };
+    if ((await this.deviceFs.exists(this.statePath)) !== null) {
+      await removeRecursive(this.statePath);
+    }
+    if ((await this.deviceFs.exists(this.basesDir)) !== null) {
+      await removeRecursive(this.basesDir);
+    }
+  }
 }
 
 async function readLocalBytes(

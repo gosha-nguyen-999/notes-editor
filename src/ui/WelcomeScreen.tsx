@@ -3,11 +3,13 @@ import { APP_NAME } from "../core/app";
 
 export interface WelcomeScreenProps {
   onChooseDeviceOnly: () => void;
+  onChooseGoogle?: () => void;
   onChooseGitHub: () => void;
 }
 
 export function WelcomeScreen({
   onChooseDeviceOnly,
+  onChooseGoogle,
   onChooseGitHub,
 }: WelcomeScreenProps) {
   const [online, setOnline] = useState<boolean>(() =>
@@ -31,7 +33,7 @@ export function WelcomeScreen({
         <div className="setup-header">
           <h1 className="setup-title">{APP_NAME}</h1>
           <p className="setup-subtitle">
-            Plain markdown notes, synced to your own GitHub.
+            Plain markdown notes, synced to Google Drive or GitHub.
           </p>
         </div>
 
@@ -43,9 +45,26 @@ export function WelcomeScreen({
           >
             <span className="welcome-option-title">This device only</span>
             <span className="welcome-option-desc">
-              Notes stay on this device. You can connect GitHub later.
+              Notes stay on this device. You can connect Google Drive or GitHub later.
             </span>
           </button>
+
+          {onChooseGoogle && (
+            <button
+              type="button"
+              className={`welcome-option welcome-option-primary${!online ? " is-disabled" : ""}`}
+              disabled={!online}
+              aria-disabled={!online}
+              onClick={onChooseGoogle}
+            >
+              <span className="welcome-option-title">Continue with Google</span>
+              <span className="welcome-option-desc">
+                {online
+                  ? "Sign in with Google to sync notes via Google Drive."
+                  : "Needs an internet connection"}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

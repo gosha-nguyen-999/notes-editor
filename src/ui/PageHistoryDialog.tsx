@@ -46,10 +46,11 @@ export function PageHistoryDialog({
   const listSeqRef = useRef(0);
   const revSeqRef = useRef(0);
 
-  const isGitHub = account?.mode === "github";
+  const hasCloudHistory =
+    account?.mode === "github" || account?.mode === "google";
   const repoPath = mdPath(pagePath);
 
-  const [loadingList, setLoadingList] = useState(isGitHub);
+  const [loadingList, setLoadingList] = useState(hasCloudHistory);
   const [listError, setListError] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<PageRevision[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -113,7 +114,7 @@ export function PageHistoryDialog({
   );
 
   const fetchHistoryList = useCallback(async () => {
-    if (!isGitHub) return;
+    if (!hasCloudHistory) return;
     const seq = ++listSeqRef.current;
     revSeqRef.current++;
     sourceRef.current = null;
@@ -141,11 +142,11 @@ export function PageHistoryDialog({
       setListError(formatHistoryError(err));
       setLoadingList(false);
     }
-  }, [isGitHub, repoPath, fetchRevisionContent]);
+  }, [hasCloudHistory, repoPath, fetchRevisionContent]);
 
   useEffect(() => {
     cacheRef.current.clear();
-    if (!isGitHub) {
+    if (!hasCloudHistory) {
       setLoadingList(false);
       return;
     }
@@ -154,7 +155,7 @@ export function PageHistoryDialog({
       listSeqRef.current++;
       revSeqRef.current++;
     };
-  }, [isGitHub, repoPath, fetchHistoryList]);
+  }, [hasCloudHistory, repoPath, fetchHistoryList]);
 
   const selectedRevision =
     selectedId !== null
@@ -191,9 +192,9 @@ export function PageHistoryDialog({
           </button>
         </div>
 
-        {!isGitHub ? (
+        {!hasCloudHistory ? (
           <div className="dialog-muted">
-            Connect a GitHub repo to view page history.
+            Connect Google Drive or GitHub to view page history.
           </div>
         ) : loadingList ? (
           <div className="dialog-muted">Loading history…</div>

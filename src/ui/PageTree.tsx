@@ -75,6 +75,7 @@ interface PageTreeProps {
   account: Account | null;
   devices?: StoredDeviceEntry[];
   onOpenAppMenu?: () => void;
+  onConnectGoogle?: () => void;
   onConnectGitHub: () => void;
   onUpdateToken: () => void;
   onResetSyncData: () => void;
@@ -133,6 +134,7 @@ export function PageTree({
   account,
   devices = [],
   onOpenAppMenu,
+  onConnectGoogle,
   onConnectGitHub,
   onUpdateToken,
   onResetSyncData,
@@ -615,18 +617,65 @@ export function PageTree({
                 Sign out / clear token
               </button>
             </>
+          ) : account?.mode === "google" ? (
+            <>
+              <div className="app-menu-summary">
+                Google Drive · {account.email}
+                <div className="app-menu-device-meta">
+                  {account.rootFolderName} · {account.deviceName}
+                </div>
+              </div>
+              <div className="app-menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onResetSyncData();
+                }}
+              >
+                Reset sync data…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item is-danger"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onSignOut();
+                }}
+              >
+                Sign out
+              </button>
+            </>
           ) : (
-            <button
-              type="button"
-              role="menuitem"
-              className="row-menu-item"
-              onClick={() => {
-                setAppMenuOpen(false);
-                onConnectGitHub();
-              }}
-            >
-              Connect GitHub…
-            </button>
+            <>
+              {onConnectGoogle && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="row-menu-item"
+                  onClick={() => {
+                    setAppMenuOpen(false);
+                    onConnectGoogle();
+                  }}
+                >
+                  Connect Google Drive…
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="row-menu-item"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  onConnectGitHub();
+                }}
+              >
+                Connect GitHub…
+              </button>
+            </>
           )}
           {onOpenNotesFolder && (
             <>

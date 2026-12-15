@@ -1,6 +1,6 @@
 # Task 061: Google Sign-In native loopback + Welcome/Settings UI & App Drive sync wiring
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -111,9 +111,9 @@ Save in `tasks/screenshots/061/` (using synthetic test state only — no real Go
 - Release builds.
 
 ## Done when
-- [ ] `src/core/google-workspace.ts` implemented and tested.
-- [ ] Desktop loopback OAuth command added in `src-tauri/src/lib.rs` (zero new crates) and wrapped in `src/platform/index.ts`.
-- [ ] `WelcomeScreen.tsx`, `ConnectGoogleScreen.tsx`, `PageTree.tsx`, and `App.tsx` wired for Google Sign-In, Drive sync, and Drive page history.
-- [ ] Screenshots saved in `tasks/screenshots/061/`.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `src/core/google-workspace.ts` implemented and tested.
+- [x] Desktop loopback OAuth command added in `src-tauri/src/lib.rs` (zero new crates) and wrapped in `src/platform/index.ts`.
+- [x] `WelcomeScreen.tsx`, `ConnectGoogleScreen.tsx`, `PageTree.tsx`, and `App.tsx` wired for Google Sign-In, Drive sync, and Drive page history.
+- [x] Screenshots saved in `tasks/screenshots/061/`.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.

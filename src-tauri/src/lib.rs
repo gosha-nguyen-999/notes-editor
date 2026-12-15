@@ -941,6 +941,130 @@ async fn open_external(app: AppHandle, href: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GoogleOAuthLoopbackResult {
+    callback_url: String,
+    redirect_uri: String,
+}
+
+fn percent_encode_uri_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+fn build_google_oauth_url(
+    auth_url_template: &str,
+    redirect_uri: &str,
+) -> Result<String, String> {
+    let trimmed = auth_url_template.trim();
+    if !trimmed.contains("__REDIRECT_URI__") {
+        return Err("Google OAuth URL template is missing redirect placeholder.".to_string());
+    }
+    let encoded_redirect = percent_encode_uri_component(redirect_uri);
+    let url = trimmed.replace("__REDIRECT_URI__", &encoded_redirect);
+    if !url.starts_with("https://accounts.google.com/")
+        || url.bytes().any(|b| b <= 0x20 || b == 0x7f)
+    {
+        return Err("Only https://accounts.google.com/ OAuth URLs are allowed.".to_string());
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+async fn google_oauth_loopback(
+    app: AppHandle,
+    auth_url_template: String,
+    timeout_secs: Option<u64>,
+) -> Result<GoogleOAuthLoopbackResult, String> {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Couldn't start local sign-in server: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("Couldn't read local sign-in port: {e}"))?
+        .port();
+    let redirect_uri = format!("http://127.0.0.1:{port}/callback");
+    let auth_url = build_google_oauth_url(&auth_url_template, &redirect_uri)?;
+
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("Couldn't configure local sign-in server: {e}"))?;
+
+    app.opener()
+        .open_url(&auth_url, None::<&str>)
+        .map_err(|e| format!("Couldn't open browser for Google sign-in: {e}"))?;
+
+    let timeout = Duration::from_secs(timeout_secs.unwrap_or(180).clamp(5, 600));
+    let redirect_uri_for_thread = redirect_uri.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let deadline = Instant::now() + timeout;
+        loop {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let mut buf = [0u8; 8192];
+                    let n = match stream.read(&mut buf) {
+                        Ok(n) if n > 0 => n,
+                        _ => continue,
+                    };
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = req.lines().next().unwrap_or("");
+                    let mut parts = first_line.split_whitespace();
+                    let method = parts.next().unwrap_or("");
+                    let target = parts.next().unwrap_or("");
+
+                    if method == "GET" && (target == "/callback" || target.starts_with("/callback?"))
+                    {
+                        let html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Signed in</title></head><body style=\"font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:48px 16px;color:#222\"><h2>Signed in to Notes Editor</h2><p>You can close this tab and return to the app.</p></body></html>";
+                        let response = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            html.len(),
+                            html
+                        );
+                        let _ = stream.write_all(response.as_bytes());
+                        let _ = stream.flush();
+                        return Ok(GoogleOAuthLoopbackResult {
+                            callback_url: format!("http://127.0.0.1:{port}{target}"),
+                            redirect_uri: redirect_uri_for_thread,
+                        });
+                    } else {
+                        let not_found =
+                            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        let _ = stream.write_all(not_found.as_bytes());
+                        let _ = stream.flush();
+                    }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return Err(
+                            "Google sign-in timed out. Please try again.".to_string(),
+                        );
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => {
+                    return Err(format!("Sign-in listener error: {e}"));
+                }
+            }
+        }
+    })
+    .await
+    .map_err(|e| format!("Sign-in task failed: {e}"))?
+}
+
 #[tauri::command]
 async fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
     app.clipboard().read_text().map_err(|e| e.to_string())
@@ -1410,6 +1534,7 @@ pub fn run() {
             fs_rename,
             fs_remove,
             open_external,
+            google_oauth_loopback,
             open_attachment,
             read_clipboard_text,
             write_clipboard_text,
@@ -1731,5 +1856,35 @@ mod tests {
         assert!(decode_base64("ab=c").is_err());
         assert!(decode_base64("Zg==Zm9v").is_err());
         assert!(decode_base64("!!!!").is_err());
+    }
+
+    #[test]
+    fn google_oauth_url_template_validates_origin_and_encodes_redirect() {
+        let built = build_google_oauth_url(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&redirect_uri=__REDIRECT_URI__&state=xyz",
+            "http://127.0.0.1:54321/callback",
+        )
+        .unwrap();
+        assert_eq!(
+            built,
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&redirect_uri=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback&state=xyz"
+        );
+
+        // Non-Google origins and missing placeholders are rejected
+        assert!(build_google_oauth_url(
+            "https://evil.example.com/auth?redirect_uri=__REDIRECT_URI__",
+            "http://127.0.0.1:54321/callback",
+        )
+        .is_err());
+        assert!(build_google_oauth_url(
+            "http://accounts.google.com/o/oauth2/v2/auth?redirect_uri=__REDIRECT_URI__",
+            "http://127.0.0.1:54321/callback",
+        )
+        .is_err());
+        assert!(build_google_oauth_url(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=abc",
+            "http://127.0.0.1:54321/callback",
+        )
+        .is_err());
     }
 }
