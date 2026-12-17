@@ -1,6 +1,6 @@
 # Task 063: Cloudflare Worker deployment wrapper, OAuth 2.1 + PKCE & deploy guide
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
