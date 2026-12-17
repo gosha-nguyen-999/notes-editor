@@ -1,6 +1,6 @@
 # Task 062: Remote MCP server core — GitHub notes backend, 8 tools & Streamable HTTP JSON-RPC 2.0
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
