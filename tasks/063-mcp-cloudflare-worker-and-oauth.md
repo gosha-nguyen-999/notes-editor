@@ -1,6 +1,6 @@
 # Task 063: Cloudflare Worker deployment wrapper, OAuth 2.1 + PKCE & deploy guide
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -114,8 +114,8 @@ None (headless Cloudflare Worker + OAuth endpoints + docs).
 - Any changes to `src/`, `src-tauri/`, `package.json`, or `Cargo.toml`.
 
 ## Done when
-- [ ] `mcp-server/oauth.ts` implements stateless HMAC-SHA256 OAuth 2.1 + PKCE discovery, registration, authorize, and token/refresh endpoints.
-- [ ] `mcp-server/worker.ts` and `mcp-server/wrangler.toml` wire OAuth + Bearer auth + `/mcp` + `/health`.
-- [ ] `mcp-server/README.md` and `docs/NOTES-FORMAT.md` written cleanly with privacy warning and step-by-step deploy guide.
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `mcp-server/oauth.ts` implements stateless HMAC-SHA256 OAuth 2.1 + PKCE discovery, registration, authorize, and token/refresh endpoints.
+- [x] `mcp-server/worker.ts` and `mcp-server/wrangler.toml` wire OAuth + Bearer auth + `/mcp` + `/health`.
+- [x] `mcp-server/README.md` and `docs/NOTES-FORMAT.md` written cleanly with privacy warning and step-by-step deploy guide.
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
+- [x] Pull request opened with the description from `AGENTS.md`.

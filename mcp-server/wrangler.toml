@@ -1,0 +1,15 @@
+name = "notes-editor-mcp"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_OWNER = "your-github-username"
+GITHUB_REPO = "your-notes-repo"
+GITHUB_BRANCH = "main"
+
+# Set secrets with `npx wrangler secret put <NAME>` (never commit real secrets):
+# - GITHUB_TOKEN          (Fine-grained GitHub PAT scoped ONLY to your notes repo, Contents: Read and write)
+# - MCP_RW_TOKEN          (Strong random Bearer token for read+write CLI/desktop MCP clients)
+# - MCP_RO_TOKEN          (Optional strong random Bearer token for read-only MCP clients)
+# - OAUTH_PASSPHRASE      (Optional passphrase to enable OAuth 2.1 + PKCE for Claude.ai web/mobile)
+# - OAUTH_SIGNING_SECRET  (Optional 32+ char random HMAC-SHA256 secret; defaults to OAUTH_PASSPHRASE if omitted)
