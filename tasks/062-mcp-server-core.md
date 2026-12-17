@@ -1,6 +1,6 @@
 # Task 062: Remote MCP server core — GitHub notes backend, 8 tools & Streamable HTTP JSON-RPC 2.0
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -205,7 +205,7 @@ None (headless remote MCP server core — zero UI changes).
 - Any changes to `src/`, `src-tauri/`, `package.json`, or `Cargo.toml`.
 
 ## Done when
-- [ ] `mcp-server/notes-backend.ts` implements all 8 GitHub-backed tools with strict path sandboxing, `expectedSha` conflict checks, `[[Page link]]` rewriting on move/rename, and `.trash/` safety on delete.
-- [ ] `mcp-server/mcp-handler.ts` implements MCP Streamable HTTP JSON-RPC 2.0 with constant-time Bearer auth (`read-only` and `read-write` enforcement).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `mcp-server/notes-backend.ts` implements all 8 GitHub-backed tools with strict path sandboxing, `expectedSha` conflict checks, `[[Page link]]` rewriting on move/rename, and `.trash/` safety on delete.
+- [x] `mcp-server/mcp-handler.ts` implements MCP Streamable HTTP JSON-RPC 2.0 with constant-time Bearer auth (`read-only` and `read-write` enforcement).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
+- [x] Pull request opened with the description from `AGENTS.md`.
