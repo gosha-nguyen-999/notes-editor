@@ -35,7 +35,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Clean live-preview Markdown & Notion icon links | 056 Hide `**`/`*`/`~~`/`` ` ``/`# ` jump-free, disable IndentedCode, strip Notion icons in `[[Page links]]` | Done |
 | – | Toggle Markdown formatting fix | 057 Disable `HTMLBlock` so bold, links & checkboxes work inside `<details>` toggles | Done |
 | 6 | Google sign-in + Google Drive | 058 Prototype · 059 Auth & Drive client · 060 Drive sync engine · 061 Sign-in loopback & UI | Done |
-| 7 | Remote MCP server (Cloudflare Workers + GitHub) | 062 MCP server core & 8 GitHub tools | In progress |
+| 7 | Remote MCP server (Cloudflare Workers + GitHub) | 062 MCP core & 8 GitHub tools · 063 Cloudflare Worker, OAuth 2.1 & deploy guide | To do |
 | 8 | Web version + public demo (not planned yet; prototype task first) | – | |
 
 ## Later
