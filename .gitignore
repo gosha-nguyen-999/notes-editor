@@ -27,3 +27,7 @@ src-tauri/gen/android/keystore.properties
 # OS / Editor
 .DS_Store
 .idea
+
+# Cloudflare Wrangler local state & secrets
+.wrangler
+.dev.vars
