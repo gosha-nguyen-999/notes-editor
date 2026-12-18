@@ -4376,3 +4376,176 @@ html.is-capture #root {
   margin: 3px 4px;
   background: var(--border);
 }
+
+/* Editable Markdown table widget (task 066) */
+.cm-table-wrap {
+  display: block;
+  margin: var(--space-2) 0 var(--space-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-size);
+  line-height: var(--line-height);
+  color: var(--text);
+  white-space: normal;
+}
+
+.cm-table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.cm-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+.cm-table th,
+.cm-table td {
+  padding: 0;
+  min-width: 96px;
+  vertical-align: top;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  cursor: text;
+  transition: background 100ms ease;
+}
+
+.cm-table th:last-child,
+.cm-table td:last-child {
+  border-right: none;
+}
+
+.cm-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cm-table thead th {
+  background: var(--bg-sidebar);
+  font-weight: 600;
+  text-align: left;
+}
+
+.cm-table th:hover {
+  background: var(--bg-hover);
+}
+
+.cm-table td:hover {
+  background: color-mix(in srgb, var(--bg-hover) 45%, transparent);
+}
+
+.cm-table th.cm-table-cell-editing,
+.cm-table td.cm-table-cell-editing {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.cm-table-cell-view {
+  padding: 6px var(--space-2);
+  min-height: calc(var(--line-height) * 1em + 12px);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.cm-table-cell-view code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--bg-code);
+  border-radius: var(--radius);
+  padding: 1px 4px;
+}
+
+.cm-table-cell-view a[data-table-link] {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cm-table-cell-view a[data-table-link]:hover {
+  text-decoration: underline;
+}
+
+.cm-table-cell-view .table-page-link {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.cm-table-cell-view .table-page-link:hover {
+  text-decoration: underline;
+}
+
+.cm-table-cell-view del {
+  color: var(--text-muted);
+}
+
+.cm-table-cell-input {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--line-height) * 1em + 12px);
+  padding: 6px var(--space-2);
+  margin: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
+}
+
+.cm-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.cm-table-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-small);
+  line-height: 1.3;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cm-table-action-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.cm-table-action-btn.cm-table-action-danger {
+  margin-left: auto;
+}
+
+.cm-table-action-btn.cm-table-action-danger:hover:not(:disabled) {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 40%, var(--border));
+}
+
+.cm-table-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (max-width: 699px) {
+  .cm-table-action-btn {
+    min-height: 32px;
+    padding: var(--space-1) var(--space-2);
+  }
+}

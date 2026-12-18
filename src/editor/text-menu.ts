@@ -1,5 +1,6 @@
 import { formatDate } from "./format";
 import { parseListItem, type TextState } from "./lists";
+import { createStarterTable } from "./tables";
 
 export type BlockType =
   | "text"
@@ -23,6 +24,7 @@ export type SlashCommandId =
   | "quote"
   | "code"
   | "divider"
+  | "table"
   | "page-link"
   | "image"
   | "file"
@@ -117,6 +119,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: "Horizontal dividing line",
     keywords: ["hr", "line", "rule", "separator", "div", "---"],
     shortcut: "---",
+  },
+  {
+    id: "table",
+    label: "Table",
+    description: "Insert an editable Markdown table",
+    keywords: ["grid", "columns", "rows", "spreadsheet", "tab"],
   },
   {
     id: "page-link",
@@ -661,6 +669,21 @@ export function applySlashCommand(
         baseDoc.slice(0, trigger.from) + insert + baseDoc.slice(trigger.from);
       const cursor = trigger.from + insert.length;
       return { doc, from: cursor, to: cursor };
+    }
+
+    case "table": {
+      const before = baseDoc.slice(0, trigger.from);
+      const after = baseDoc.slice(trigger.from);
+      const needLeading = before.length > 0 && !before.endsWith("\n");
+      const hasFollowingNl = after.startsWith("\n");
+      const body = createStarterTable();
+      const inserted = `${needLeading ? "\n" : ""}${body}${hasFollowingNl ? "" : "\n"}`;
+      const cursor = before.length + (needLeading ? 1 : 0) + body.length + 1;
+      return {
+        doc: before + inserted + after,
+        from: cursor,
+        to: cursor,
+      };
     }
 
     case "page-link": {
