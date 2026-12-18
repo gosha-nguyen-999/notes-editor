@@ -1,6 +1,6 @@
 # Task 064: Paste a page path to open it (Quick Switcher & Search)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

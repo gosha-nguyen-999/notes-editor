@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: ready
-Action: Do task 064
+Status: idle
+Action: None
 Updated: 2026-12-19
-Notes: Support pasting a page path (e.g. `A / B / C`, `A/B/C`, `A › B › C`, `[[A/B/C]]`, `A/B.md`) into Quick Switcher and Search to open it immediately.
+Notes: Task 064 (paste a page path to open it in Quick Switcher & Search) merged and marked Done.
