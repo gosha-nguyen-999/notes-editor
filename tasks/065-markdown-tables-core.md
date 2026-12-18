@@ -1,6 +1,6 @@
 # Task 065: Markdown tables core (parse, serialize, edit & safe cell rendering)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
