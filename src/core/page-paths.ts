@@ -1,3 +1,4 @@
+import { foldText } from "./fold";
 import { PageError, type TreeNode } from "./pages";
 
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
@@ -106,4 +107,93 @@ export function pageErrorMessage(err: unknown): string {
   }
 
   return "Something went wrong. Try again.";
+}
+
+const PATH_SEPARATOR_RE = /[\/\\›>]+/;
+
+/**
+ * Parses a pasted page path (spaced slashes, breadcrumbs, backslashes, wikilinks, quotes, backticks, `.md`)
+ * into a clean `/`-separated path, or returns `null` for ordinary keyword queries.
+ */
+export function parsePastedPagePath(raw: string): string | null {
+  let text = raw.trim();
+  if (!text) return null;
+
+  // Strip one outer pair of matching backticks, double quotes, or single quotes
+  if (text.length >= 2) {
+    const first = text[0];
+    const last = text[text.length - 1];
+    if (
+      (first === "`" && last === "`") ||
+      (first === '"' && last === '"') ||
+      (first === "'" && last === "'")
+    ) {
+      text = text.slice(1, -1).trim();
+    }
+  }
+  if (!text) return null;
+
+  let hadWikilink = false;
+  if (text.startsWith("[[") && text.endsWith("]]")) {
+    hadWikilink = true;
+    text = text.slice(2, -2);
+    const pipeIdx = text.indexOf("|");
+    if (pipeIdx !== -1) {
+      text = text.slice(0, pipeIdx);
+    }
+    text = text.trim();
+  }
+  if (!text) return null;
+
+  const hasMdExt = /\.md$/i.test(text);
+  const hasSep = PATH_SEPARATOR_RE.test(text);
+  if (!hadWikilink && !hasMdExt && !hasSep) {
+    return null;
+  }
+
+  const segments = text
+    .split(PATH_SEPARATOR_RE)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+  // Drop leading ellipsis segments ("…" or "...")
+  while (
+    segments.length > 0 &&
+    (segments[0] === "…" || segments[0] === "...")
+  ) {
+    segments.shift();
+  }
+
+  if (segments.length === 0) return null;
+
+  const lastIdx = segments.length - 1;
+  if (/\.md$/i.test(segments[lastIdx])) {
+    const stripped = segments[lastIdx].slice(0, -3).trim();
+    if (stripped.length === 0) {
+      segments.pop();
+    } else {
+      segments[lastIdx] = stripped;
+    }
+  }
+
+  if (segments.length === 0) return null;
+  return segments.join("/");
+}
+
+/**
+ * Matches a page's full path against a parsed pasted path (accent- and case-insensitive).
+ * Returns 0 (exact full path), 1 (exact suffix on segment boundary), 2 (partial), or null.
+ */
+export function matchPastedPagePath(
+  pagePath: string,
+  parsedPath: string,
+): 0 | 1 | 2 | null {
+  const foldedQuery = foldText(parsedPath);
+  if (foldedQuery === "") return null;
+
+  const foldedPage = foldText(pagePath);
+  if (foldedPage === foldedQuery) return 0;
+  if (foldedPage.endsWith(`/${foldedQuery}`)) return 1;
+  if (foldedPage.includes(foldedQuery)) return 2;
+  return null;
 }

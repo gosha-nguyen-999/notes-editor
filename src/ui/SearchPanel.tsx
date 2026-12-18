@@ -294,7 +294,7 @@ export function SearchPanel({
             ref={inputRef}
             type="text"
             className="switcher-screen-input"
-            placeholder="Search all pages…"
+            placeholder="Search notes or paste a path…"
             aria-label="Search all pages"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
@@ -366,7 +366,7 @@ export function SearchPanel({
             ref={inputRef}
             type="text"
             className="search-modal-input"
-            placeholder="Search all pages…"
+            placeholder="Search notes or paste a path…"
             aria-label="Search all pages"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}

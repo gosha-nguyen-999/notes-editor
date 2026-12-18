@@ -158,7 +158,7 @@ export function QuickSwitcher({
             ref={inputRef}
             type="text"
             className="switcher-screen-input"
-            placeholder="Go to page"
+            placeholder="Go to page or paste a path"
             aria-label="Go to page"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -195,7 +195,7 @@ export function QuickSwitcher({
           ref={inputRef}
           type="text"
           className="dialog-input switcher-input"
-          placeholder="Go to page"
+          placeholder="Go to page or paste a path"
           aria-label="Go to page"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
