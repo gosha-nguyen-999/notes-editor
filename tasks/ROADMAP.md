@@ -38,6 +38,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | 7 | Remote MCP server (Cloudflare Workers + GitHub) | 062 MCP core & 8 GitHub tools · 063 Cloudflare Worker, OAuth 2.1 & deploy guide | Done |
 | – | Paste a page path to open it | 064 Paste page path in Quick Switcher & Search | Done |
 | – | Editable Markdown tables (Option A) | 065 Tables core · 066 Editable table widget & `/table` slash command · 067 Notion-style `⋯` & right-click table menu | In progress |
+| – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | Planned |
 | 8 | Web version + public demo (not planned yet; prototype task first) | – | |
 
 ## Later
