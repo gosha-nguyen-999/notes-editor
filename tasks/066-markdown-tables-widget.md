@@ -1,6 +1,6 @@
 # Task 066: Editable Markdown table widget & `/table` slash command
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

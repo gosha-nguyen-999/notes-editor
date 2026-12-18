@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: ready
-Action: Fix review comments on PR 66
+Status: idle
+Action: None
 Updated: 2026-12-19
-Notes: Fix cell-to-cell click handoff on mousedown in src/editor/tables-extension.ts so clicking another cell or link while editing a modified cell is not swallowed by blur-triggered re-render.
+Notes: Task 066 (Editable Markdown table widget & /table slash command) is merged and Done. Waiting for next planning instruction (e.g. build/release or Feature 8 Web version prototype).
