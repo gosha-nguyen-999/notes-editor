@@ -1,6 +1,6 @@
 # Task 066: Editable Markdown table widget & `/table` slash command
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -117,11 +117,11 @@ Open the app on sample/test notes (never any real notes repo or private notes) a
 - Editing raw table Markdown source directly.
 
 ## Done when
-- [ ] `/table` slash command added in `src/editor/text-menu.ts`.
-- [ ] `src/editor/tables-extension.ts` implements the jump-free editable table widget, toggle awareness, keyboard navigation, and table actions cleanly with zero new dependencies.
-- [ ] `src/ui/Editor.tsx` wires `tablesExtension()` and `registerTableUiHandlers`.
-- [ ] `src/ui/App.css` styles the table widget using `src/ui/theme.css` variables.
-- [ ] `tests/tables-extension.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Screenshots saved in `tasks/screenshots/066/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `/table` slash command added in `src/editor/text-menu.ts`.
+- [x] `src/editor/tables-extension.ts` implements the jump-free editable table widget, toggle awareness, keyboard navigation, and table actions cleanly with zero new dependencies.
+- [x] `src/ui/Editor.tsx` wires `tablesExtension()` and `registerTableUiHandlers`.
+- [x] `src/ui/App.css` styles the table widget using `src/ui/theme.css` variables.
+- [x] `tests/tables-extension.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Screenshots saved in `tasks/screenshots/066/`.
+- [x] Pull request opened with the description from `AGENTS.md`.

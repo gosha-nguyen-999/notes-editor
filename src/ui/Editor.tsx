@@ -113,6 +113,10 @@ import {
   setImagesPagePath,
   type ImageLightboxRequest,
 } from "../editor/images-extension";
+import {
+  registerTableUiHandlers,
+  tablesExtension,
+} from "../editor/tables-extension";
 import { pasteExtension } from "../editor/paste-extension";
 import { isBlockedLink } from "../editor/links";
 import {
@@ -867,6 +871,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         pageLinksExtension(treeRef.current),
         checkboxExtension(),
         toggleBlocksExtension(),
+        tablesExtension(),
         foldingExtension(),
         EditorView.lineWrapping,
         matchHighlightField,
@@ -1214,6 +1219,14 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
     viewRef.current = view;
     registerToggleMenuHandler(view, (info) => setToggleMenu(info));
+    registerTableUiHandlers(view, {
+      onOpenLink: (href) => {
+        void handleOpenExternalLink(href);
+      },
+      onOpenPageLink: (target) => {
+        onOpenPageLinkRef.current?.(target);
+      },
+    });
     registerLinkUiHandlers(view, {
       onOpenPopup: (req) => {
         if (resolveAssetLink(pagePathRef.current, req.link.url) !== null) {
@@ -1339,6 +1352,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         noticeTimerRef.current = null;
       }
       registerToggleMenuHandler(view, null);
+      registerTableUiHandlers(view, null);
       registerLinkUiHandlers(view, null);
       registerPageLinkUiHandlers(view, null);
       imageCacheRef.current.clear();
