@@ -3,4 +3,4 @@
 Status: ready
 Action: Do task 067
 Updated: 2026-12-19
-Notes: Make the table action bar (.cm-table-actions) a compact floating pill menu hidden when idle and revealed only on hover or cell edit (zero layout shift), with idle + active screenshots in tasks/screenshots/067/.
+Notes: Remove the static table action bar and add a Notion-style floating menu (src/ui/TableMenu.tsx + Editor.tsx) triggered by a hover/edit ⋯ button at top-right and by right-clicking any cell (Insert row above/below, Delete row, Insert column left/right, Delete column, Delete table).
