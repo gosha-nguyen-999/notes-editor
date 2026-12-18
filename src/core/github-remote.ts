@@ -108,7 +108,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
     }
   }
 
-  private throwForStatus(res: Response): never {
+  private async throwForStatus(res: Response): Promise<never> {
     if (res.status === 401) {
       throw new RemoteError(
         "auth",
@@ -125,9 +125,31 @@ export class GitHubRemote implements Remote, PageHistorySource {
         "GitHub's API rate limit was reached. Wait a few minutes and try again.",
       );
     }
+    let detail = "";
+    try {
+      const raw = (await res.text()).trim();
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as { message?: unknown };
+          if (typeof parsed.message === "string" && parsed.message.trim()) {
+            detail = parsed.message.trim();
+          }
+        } catch {
+          detail = raw
+            .replace(/<[^>]*>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 160);
+        }
+      }
+    } catch {
+      // ignore body read errors
+    }
     throw new RemoteError(
       "other",
-      `GitHub returned an error (HTTP ${res.status}).`,
+      detail
+        ? `GitHub returned an error (HTTP ${res.status}): ${detail}`
+        : `GitHub returned an error (HTTP ${res.status}).`,
     );
   }
 
@@ -145,7 +167,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       );
     }
     if (!refRes.ok) {
-      this.throwForStatus(refRes);
+      await this.throwForStatus(refRes);
     }
 
     const refData = (await refRes.json()) as {
@@ -160,7 +182,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       `/git/commits/${encodeURIComponent(commitSha)}`,
     );
     if (!commitRes.ok) {
-      this.throwForStatus(commitRes);
+      await this.throwForStatus(commitRes);
     }
 
     const commitData = (await commitRes.json()) as {
@@ -179,7 +201,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       `/git/trees/${encodeURIComponent(tree)}?recursive=1`,
     );
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
 
     const data = (await res.json()) as {
@@ -206,7 +228,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
   async getBlob(sha: string): Promise<string> {
     const res = await this.request(`/git/blobs/${encodeURIComponent(sha)}`);
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
 
     const data = (await res.json()) as {
@@ -225,7 +247,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
   async getBlobBytes(sha: string): Promise<Uint8Array> {
     const res = await this.request(`/git/blobs/${encodeURIComponent(sha)}`);
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
 
     const data = (await res.json()) as {
@@ -247,7 +269,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       body: { content: text, encoding: "utf-8" },
     });
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
 
     const data = (await res.json()) as { sha?: string };
@@ -263,7 +285,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       body: { content: encodeBase64Bytes(bytes), encoding: "base64" },
     });
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
 
     const data = (await res.json()) as { sha?: string };
@@ -287,7 +309,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       },
     });
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
 
     const data = (await res.json()) as { sha?: string };
@@ -307,7 +329,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       body: { message, tree, parents: [parent] },
     });
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
 
     const data = (await res.json()) as { sha?: string };
@@ -329,7 +351,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       return false;
     }
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
     return true;
   }
@@ -348,7 +370,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       },
     });
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
   }
 
@@ -366,7 +388,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       },
     });
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
   }
 
@@ -383,7 +405,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       return [];
     }
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
     return parseCommitList(await res.json());
   }
@@ -399,7 +421,7 @@ export class GitHubRemote implements Remote, PageHistorySource {
       return null;
     }
     if (!res.ok) {
-      this.throwForStatus(res);
+      await this.throwForStatus(res);
     }
     const data = (await res.json()) as {
       content?: string;

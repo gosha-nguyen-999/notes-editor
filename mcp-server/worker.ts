@@ -26,8 +26,10 @@ export function createWorkerGitHubFetch(
     const nextInit: RequestInit = {
       method: init?.method,
       headers,
-      body: init?.body,
     };
+    if (init?.body !== undefined) {
+      nextInit.body = init.body;
+    }
     return baseFetch(input, nextInit);
   };
 }
