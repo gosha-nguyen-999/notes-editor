@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: idle
-Action: None
-Updated: 2026-12-17
-Notes: Feature 7 (Remote MCP server on Cloudflare Workers, Tasks 062–063) complete and merged. Ready to deploy or plan Feature 8 (Web version + public demo).
+Status: ready
+Action: Do task 064
+Updated: 2026-12-19
+Notes: Support pasting a page path (e.g. `A / B / C`, `A/B/C`, `A › B › C`, `[[A/B/C]]`, `A/B.md`) into Quick Switcher and Search to open it immediately.
