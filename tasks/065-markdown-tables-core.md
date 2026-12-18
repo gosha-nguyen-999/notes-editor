@@ -1,6 +1,6 @@
 # Task 065: Markdown tables core (parse, serialize, edit & safe cell rendering)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -96,7 +96,7 @@ None (pure core logic; UI widget and screenshots come in Task 066).
 - Copy-as-formatted HTML tables or Notion HTML table importer changes.
 
 ## Done when
-- [ ] `src/editor/tables.ts` implements all exported types and functions cleanly with zero new dependencies.
-- [ ] `tests/tables.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `src/editor/tables.ts` implements all exported types and functions cleanly with zero new dependencies.
+- [x] `tests/tables.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
