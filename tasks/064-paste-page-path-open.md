@@ -1,6 +1,6 @@
 # Task 064: Paste a page path to open it (Quick Switcher & Search)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -79,9 +79,9 @@ Save in `tasks/screenshots/064/` (using synthetic test notes only):
 - Release builds.
 
 ## Done when
-- [ ] `parsePastedPagePath` and `matchPastedPagePath` implemented in `src/core/page-paths.ts`.
-- [ ] `switcherResults` (`src/core/switcher.ts`) and `searchPages` (`src/core/search.ts`) support pasted paths while preserving all existing v1 tests.
-- [ ] Placeholders updated in `src/ui/QuickSwitcher.tsx` and `src/ui/SearchPanel.tsx`.
-- [ ] Screenshots saved in `tasks/screenshots/064/`.
-- [ ] `tests/paste-page-path.test.ts`, `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `parsePastedPagePath` and `matchPastedPagePath` implemented in `src/core/page-paths.ts`.
+- [x] `switcherResults` (`src/core/switcher.ts`) and `searchPages` (`src/core/search.ts`) support pasted paths while preserving all existing v1 tests.
+- [x] Placeholders updated in `src/ui/QuickSwitcher.tsx` and `src/ui/SearchPanel.tsx`.
+- [x] Screenshots saved in `tasks/screenshots/064/`.
+- [x] `tests/paste-page-path.test.ts`, `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.

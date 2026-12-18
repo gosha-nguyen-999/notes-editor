@@ -1,4 +1,5 @@
 import { foldText } from "./fold";
+import { matchPastedPagePath, parsePastedPagePath } from "./page-paths";
 import { splitPath } from "./pages";
 
 export interface Range {
@@ -353,6 +354,48 @@ export function searchPages(pages: PageText[], query: string): SearchResult[] {
   const foldedQuery = foldText(query.trim());
   if (foldedQuery === "") {
     return [];
+  }
+
+  const parsedPath = parsePastedPagePath(query);
+  if (parsedPath !== null) {
+    const pathBuckets: [SearchResult[], SearchResult[], SearchResult[]] = [
+      [],
+      [],
+      [],
+    ];
+    const bodyOnly: SearchResult[] = [];
+
+    for (const page of pages) {
+      const pathRank = matchPastedPagePath(page.path, parsedPath);
+      const matches = findMatchesFolded(page.text, foldedQuery);
+      if (pathRank === null && matches.length === 0) {
+        continue;
+      }
+
+      const snippets = matches
+        .slice(0, MAX_SNIPPETS_PER_PAGE)
+        .map((m) => makeSnippet(page.text, m));
+
+      if (pathRank !== null) {
+        pathBuckets[pathRank].push({
+          path: page.path,
+          titleMatch: true,
+          matchCount: matches.length,
+          matches,
+          snippets,
+        });
+      } else {
+        bodyOnly.push({
+          path: page.path,
+          titleMatch: false,
+          matchCount: matches.length,
+          matches,
+          snippets,
+        });
+      }
+    }
+
+    return [...pathBuckets[0], ...pathBuckets[1], ...pathBuckets[2], ...bodyOnly];
   }
 
   const titleMatches: SearchResult[] = [];

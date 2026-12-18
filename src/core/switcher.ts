@@ -1,4 +1,5 @@
 import { foldText, matchesQuery } from "./fold";
+import { matchPastedPagePath, parsePastedPagePath } from "./page-paths";
 import { splitPath, type TreeNode } from "./pages";
 
 export interface SwitcherItem {
@@ -64,6 +65,7 @@ export function switcherResults(
     }
   }
 
+  const parsedPath = parsePastedPagePath(trimmedQuery);
   const foldedQuery = foldText(trimmedQuery);
   const scored: {
     item: SwitcherItem;
@@ -75,20 +77,26 @@ export function switcherResults(
   for (const { item, treeIndex } of all) {
     if (item.path === current) continue;
 
-    const fullLabel =
-      item.parentLabel === ""
-        ? item.name
-        : `${item.parentLabel} › ${item.name}`;
-    if (!matchesQuery(fullLabel, trimmedQuery)) continue;
-
-    const foldedName = foldText(item.name);
     let group: 0 | 1 | 2;
-    if (foldedName.startsWith(foldedQuery)) {
-      group = 0;
-    } else if (matchesQuery(item.name, trimmedQuery)) {
-      group = 1;
+    if (parsedPath !== null) {
+      const pathRank = matchPastedPagePath(item.path, parsedPath);
+      if (pathRank === null) continue;
+      group = pathRank;
     } else {
-      group = 2;
+      const fullLabel =
+        item.parentLabel === ""
+          ? item.name
+          : `${item.parentLabel} › ${item.name}`;
+      if (!matchesQuery(fullLabel, trimmedQuery)) continue;
+
+      const foldedName = foldText(item.name);
+      if (foldedName.startsWith(foldedQuery)) {
+        group = 0;
+      } else if (matchesQuery(item.name, trimmedQuery)) {
+        group = 1;
+      } else {
+        group = 2;
+      }
     }
 
     scored.push({
