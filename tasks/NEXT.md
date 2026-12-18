@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: idle
-Action: None
+Status: ready
+Action: Do task 067
 Updated: 2026-12-19
-Notes: Task 066 (Editable Markdown table widget & /table slash command) is merged and Done. Waiting for next planning instruction (e.g. build/release or Feature 8 Web version prototype).
+Notes: Make the table action bar (.cm-table-actions) a compact floating pill menu hidden when idle and revealed only on hover or cell edit (zero layout shift), with idle + active screenshots in tasks/screenshots/067/.
