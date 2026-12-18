@@ -244,6 +244,94 @@ export class GitHubRemote implements Remote, PageHistorySource {
     return decodeBase64Utf8(data.content);
   }
 
+  async getBlobs(
+    shas: readonly string[],
+    batchSize: number = 80,
+  ): Promise<Record<string, string>> {
+    const unique = Array.from(new Set(shas));
+    if (unique.length === 0) return {};
+
+    const result: Record<string, string> = {};
+    const validOids: string[] = [];
+    const fallbackOids: string[] = [];
+    for (const sha of unique) {
+      if (/^[0-9a-f]{40}$/i.test(sha)) {
+        validOids.push(sha);
+      } else {
+        fallbackOids.push(sha);
+      }
+    }
+
+    const size = Math.max(1, Math.floor(batchSize));
+    const chunks: string[][] = [];
+    for (let i = 0; i < validOids.length; i += size) {
+      chunks.push(validOids.slice(i, i + size));
+    }
+
+    for (const chunk of chunks) {
+      const fields = chunk
+        .map((oid, idx) => `b${idx}: object(oid: "${oid}") { ... on Blob { text } }`)
+        .join("\n");
+      const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`;
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${this.token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+      };
+      let res: Response;
+      try {
+        res = await this.fetchFn(`${API_BASE}/graphql`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            query,
+            variables: { owner: this.owner, name: this.repo },
+          }),
+          cache: "no-store",
+        });
+      } catch {
+        throw new RemoteError(
+          "offline",
+          "Couldn't reach GitHub. Check your internet connection.",
+        );
+      }
+      if (!res.ok) {
+        await this.throwForStatus(res);
+      }
+
+      const payload = (await res.json()) as {
+        data?: { repository?: Record<string, { text?: string | null } | null> | null };
+        errors?: Array<{ message?: string }>;
+      };
+      const repoData = payload.data?.repository;
+      if (!repoData) {
+        const msg = payload.errors?.[0]?.message;
+        throw new RemoteError(
+          "other",
+          msg
+            ? `GitHub GraphQL error: ${msg}`
+            : "Invalid GraphQL response from GitHub.",
+        );
+      }
+
+      for (let idx = 0; idx < chunk.length; idx++) {
+        const oid = chunk[idx];
+        const entry = repoData[`b${idx}`];
+        if (entry && typeof entry.text === "string") {
+          result[oid] = entry.text;
+        } else {
+          fallbackOids.push(oid);
+        }
+      }
+    }
+
+    for (const sha of fallbackOids) {
+      result[sha] = await this.getBlob(sha);
+    }
+
+    return result;
+  }
+
   async getBlobBytes(sha: string): Promise<Uint8Array> {
     const res = await this.request(`/git/blobs/${encodeURIComponent(sha)}`);
     if (!res.ok) {

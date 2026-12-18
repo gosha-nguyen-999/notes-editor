@@ -30,11 +30,15 @@ This directory deploys a lightweight, zero-dependency Remote MCP server on Cloud
    npx wrangler secret put OAUTH_PASSPHRASE
    npx wrangler secret put OAUTH_SIGNING_SECRET
    ```
-   - `GITHUB_TOKEN`: Create a **fine-grained** GitHub Personal Access Token restricted to **only** your notes repository with `Contents: Read and write` (or `Read-only` if you only want read access).
-   - Generate strong random values for `MCP_RW_TOKEN`, `MCP_RO_TOKEN`, and `OAUTH_SIGNING_SECRET` (e.g. `openssl rand -hex 32`).
-4. Deploy:
-   ```bash
-   npx wrangler deploy
+   - `GITHUB_TOKEN`: Create a **fine-grained** GitHub Personal Access Token at https://github.com/settings/personal-access-tokens/new restricted to **only** your notes repository with `Contents: Read and write` (or `Read-only` if you only want read access).
+   - Generate strong random values for `MCP_RW_TOKEN`, `MCP_RO_TOKEN`, and `OAUTH_SIGNING_SECRET` (e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
+   - **Windows PowerShell note:** Pasting into Wrangler's interactive `? Enter a secret value:` prompt can corrupt secrets on Windows. Pipe exact bytes instead:
+     ```powershell
+     node -e "process.stdout.write('YOUR_SECRET_VALUE')" | npx.cmd wrangler secret put GITHUB_TOKEN
+     ```
+4. Deploy (pass `--var` so your real repo name is never committed to `wrangler.toml`):
+   ```powershell
+   npx.cmd wrangler deploy --var GITHUB_OWNER:your-github-username --var GITHUB_REPO:your-notes-repo --var GITHUB_BRANCH:main
    ```
    Verify the worker is live by opening `https://<your-worker>.workers.dev/health` — it should return `{"ok":true,"service":"notes-editor-mcp"}`.
 

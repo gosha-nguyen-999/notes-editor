@@ -258,6 +258,49 @@ describe("GitHubNotesBackend — read, search, write, move, and trash", () => {
     ).toBeTruthy();
     expect(await backend.listFavorites()).toEqual(["Home"]);
   });
+
+  it("uses batched remote.getBlobs in searchNotes, readPage, and moveOrRenamePage", async () => {
+    const remote = new FakeGitHubRemote();
+    await remote.seed({
+      "A.md": "# A\nSee [[B]]\n",
+      "B.md": "# B\nKeyword alpha here\n",
+      "C.md": "# C\nAnother alpha mention\n",
+    });
+
+    let getBlobCalls = 0;
+    let getBlobsCalls = 0;
+    const origGetBlob = remote.getBlob.bind(remote);
+    remote.getBlob = async (sha: string) => {
+      getBlobCalls += 1;
+      return origGetBlob(sha);
+    };
+    const batchedRemote = Object.assign(remote, {
+      getBlobs: async (shas: readonly string[]) => {
+        getBlobsCalls += 1;
+        const out: Record<string, string> = {};
+        for (const sha of shas) {
+          out[sha] = await origGetBlob(sha);
+        }
+        return out;
+      },
+    });
+
+    const backend = new GitHubNotesBackend(batchedRemote);
+    const hits = await backend.searchNotes("alpha");
+    expect(hits.map((h) => h.path)).toEqual(["B", "C"]);
+    expect(getBlobsCalls).toBe(1);
+    expect(getBlobCalls).toBe(0);
+
+    const pageB = await backend.readPage("B");
+    expect(pageB.backlinks).toEqual(["A"]);
+    expect(getBlobsCalls).toBe(2);
+    expect(getBlobCalls).toBe(0);
+
+    const moved = await backend.moveOrRenamePage({ from: "B", newName: "B2" });
+    expect(moved.linksUpdated).toBe(1);
+    expect(getBlobsCalls).toBe(3);
+    expect(getBlobCalls).toBe(0);
+  });
 });
 
 describe("MCP Streamable HTTP handler (mcp-handler.ts)", () => {

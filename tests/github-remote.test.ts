@@ -278,4 +278,51 @@ describe("GitHubRemote", () => {
       expect(call.cache).toBe("no-store");
     }
   });
+
+  it("batches text blob reads via GitHub GraphQL getBlobs with dedupe, chunking, and fallback", async () => {
+    const sha1 = "a".repeat(40);
+    const sha2 = "b".repeat(40);
+    const sha3 = "c".repeat(40);
+    const { calls, fakeFetch } = makeFakeFetch((call) => {
+      if (call.url === "https://api.github.com/graphql") {
+        const body = call.body as { query: string; variables: { owner: string; name: string } };
+        expect(body.variables).toEqual({ owner: "alice", name: "my-notes" });
+        if (body.query.includes(sha1)) {
+          return jsonResponse({
+            data: {
+              repository: {
+                b0: { text: "Page 1 content" },
+                b1: { text: null },
+              },
+            },
+          });
+        }
+        return jsonResponse({
+          data: {
+            repository: {
+              b0: { text: "Page 3 content" },
+            },
+          },
+        });
+      }
+      if (call.url.endsWith(`/git/blobs/${sha2}`)) {
+        return jsonResponse({ content: encodeBase64Utf8("Fallback 2"), encoding: "base64" });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const remote = new GitHubRemote({ ...baseOpts, fetch: fakeFetch });
+    const blobs = await remote.getBlobs([sha1, sha2, sha1, sha3], 2);
+
+    expect(blobs).toEqual({
+      [sha1]: "Page 1 content",
+      [sha2]: "Fallback 2",
+      [sha3]: "Page 3 content",
+    });
+    // 2 GraphQL batch requests (size 2 for 3 unique OIDs) + 1 REST fallback for null text
+    expect(calls).toHaveLength(3);
+    expect(calls[0].url).toBe("https://api.github.com/graphql");
+    expect(calls[1].url).toBe("https://api.github.com/graphql");
+    expect(calls[2].url).toContain(`/git/blobs/${sha2}`);
+  });
 });

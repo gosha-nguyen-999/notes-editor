@@ -49,6 +49,8 @@ export interface Remote {
   /** All blob paths in the tree. */
   getFiles(tree: string): Promise<ShaMap>;
   getBlob(sha: string): Promise<string>;
+  /** Optional batch text-blob reader (e.g. GitHub GraphQL) to avoid N+1 HTTP calls. */
+  getBlobs?(shas: readonly string[]): Promise<Record<string, string>>;
   getBlobBytes?(sha: string): Promise<Uint8Array>;
   createBlob(text: string): Promise<string>;
   createBlobBytes?(bytes: Uint8Array): Promise<string>;

@@ -216,6 +216,25 @@ export class GitHubNotesBackend {
     this.now = now;
   }
 
+  private async readBlobs(
+    shas: readonly string[],
+  ): Promise<Record<string, string>> {
+    const unique = Array.from(new Set(shas));
+    if (unique.length === 0) return {};
+    if (typeof this.remote.getBlobs === "function") {
+      return await this.remote.getBlobs(unique);
+    }
+    const entries = await Promise.all(
+      unique.map(
+        async (sha): Promise<[string, string]> => [
+          sha,
+          await this.remote.getBlob(sha),
+        ],
+      ),
+    );
+    return Object.fromEntries(entries);
+  }
+
   async listPages(folder?: string): Promise<PageTreeSummary[]> {
     const validatedFolder =
       folder !== undefined && folder.trim() !== ""
@@ -271,12 +290,11 @@ export class GitHubNotesBackend {
         .filter(isPagePath)
         .sort((a, b) => compareNatural(a.slice(0, -3), b.slice(0, -3)));
 
-      const pages: PageText[] = await Promise.all(
-        pageMdPaths.map(async (md) => ({
-          path: md.slice(0, -3),
-          text: await this.remote.getBlob(files[md]),
-        })),
-      );
+      const blobs = await this.readBlobs(pageMdPaths.map((md) => files[md]));
+      const pages: PageText[] = pageMdPaths.map((md) => ({
+        path: md.slice(0, -3),
+        text: blobs[files[md]] ?? "",
+      }));
 
       const results = searchPages(pages, query).slice(0, limit);
       return results.map((r) => ({
@@ -309,7 +327,16 @@ export class GitHubNotesBackend {
         throw new NotesBackendError("not-found", `Page not found: ${path}`);
       }
 
-      const content = await this.remote.getBlob(sha);
+      const targetFolded = path.normalize("NFC").toLowerCase();
+      const otherMdPaths = Object.keys(files).filter(
+        (rel) => isPagePath(rel) && rel !== targetMd,
+      );
+
+      const blobs = await this.readBlobs([
+        sha,
+        ...otherMdPaths.map((rel) => files[rel]),
+      ]);
+      const content = blobs[sha] ?? "";
 
       const childPrefix = `${path}/`;
       const subPages = Object.keys(files)
@@ -321,25 +348,18 @@ export class GitHubNotesBackend {
         )
         .sort(compareNatural);
 
-      const targetFolded = path.normalize("NFC").toLowerCase();
-      const otherMdPaths = Object.keys(files).filter(
-        (rel) => isPagePath(rel) && rel !== targetMd,
-      );
-
       const backlinks: string[] = [];
-      await Promise.all(
-        otherMdPaths.map(async (rel) => {
-          const text = await this.remote.getBlob(files[rel]);
-          const links = findPageLinks(text);
-          if (
-            links.some(
-              (l) => l.target.normalize("NFC").toLowerCase() === targetFolded,
-            )
-          ) {
-            backlinks.push(rel.slice(0, -3));
-          }
-        }),
-      );
+      for (const rel of otherMdPaths) {
+        const text = blobs[files[rel]] ?? "";
+        const links = findPageLinks(text);
+        if (
+          links.some(
+            (l) => l.target.normalize("NFC").toLowerCase() === targetFolded,
+          )
+        ) {
+          backlinks.push(rel.slice(0, -3));
+        }
+      }
       backlinks.sort(compareNatural);
 
       return { path, sha, content, subPages, backlinks };
@@ -602,10 +622,28 @@ export class GitHubNotesBackend {
       let linksUpdated = 0;
       let movedCount = 0;
 
+      const otherMdPaths = Object.keys(files).filter(
+        (key) => isPagePath(key) && !movedKeys.has(key),
+      );
+      const favSha = files[FAVORITES_PATH];
+      const shasToRead: string[] = [];
+      for (const entry of movedEntries) {
+        if (isPagePath(entry.oldKey)) {
+          shasToRead.push(entry.sha);
+        }
+      }
+      for (const key of otherMdPaths) {
+        shasToRead.push(files[key]);
+      }
+      if (favSha) {
+        shasToRead.push(favSha);
+      }
+      const blobs = await this.readBlobs(shasToRead);
+
       for (const entry of movedEntries) {
         if (isPagePath(entry.oldKey)) {
           movedCount += 1;
-          const text = await this.remote.getBlob(entry.sha);
+          const text = blobs[entry.sha] ?? "";
           const rewritten = remapPageLinks(text, from, to);
           let nextSha = entry.sha;
           if (rewritten !== text) {
@@ -622,25 +660,19 @@ export class GitHubNotesBackend {
       }
 
       // Rewrite [[Page links]] in all remaining pages
-      const otherMdPaths = Object.keys(files).filter(
-        (key) => isPagePath(key) && !movedKeys.has(key),
-      );
-      await Promise.all(
-        otherMdPaths.map(async (key) => {
-          const text = await this.remote.getBlob(files[key]);
-          const rewritten = remapPageLinks(text, from, to);
-          if (rewritten !== text) {
-            const newSha = await this.remote.createBlob(rewritten);
-            changes.push({ path: key, sha: newSha });
-            linksUpdated += 1;
-          }
-        }),
-      );
+      for (const key of otherMdPaths) {
+        const text = blobs[files[key]] ?? "";
+        const rewritten = remapPageLinks(text, from, to);
+        if (rewritten !== text) {
+          const newSha = await this.remote.createBlob(rewritten);
+          changes.push({ path: key, sha: newSha });
+          linksUpdated += 1;
+        }
+      }
 
       // Update favorites if present
-      const favSha = files[FAVORITES_PATH];
       if (favSha) {
-        const rawFavs = await this.remote.getBlob(favSha);
+        const rawFavs = blobs[favSha] ?? "";
         const favs = parseFavorites(rawFavs);
         const remapped = remapFavoritesInside(favs, from, to);
         const serialized = serializeFavorites(remapped);
