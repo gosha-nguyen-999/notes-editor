@@ -180,6 +180,7 @@ class TableWidgetController {
   private activeInput: HTMLTextAreaElement | null = null;
   private originalValue = "";
   private committing = false;
+  private suppressNextClick = false;
 
   constructor(table: MarkdownTable, view: EditorView) {
     this.table = table;
@@ -331,7 +332,74 @@ class TableWidgetController {
 
     this.renderCellReadView(cellEl, cellText);
 
+    const findClickedLink = (
+      target: HTMLElement | null,
+    ):
+      | { kind: "link"; href: string }
+      | { kind: "page"; target: string }
+      | null => {
+      const linkEl = target?.closest("a[data-table-link]") as HTMLElement | null;
+      if (linkEl && cellEl.contains(linkEl)) {
+        const href =
+          linkEl.getAttribute("data-table-link") ?? linkEl.getAttribute("href");
+        if (href) return { kind: "link", href };
+      }
+      const pageLinkEl = target?.closest(
+        ".table-page-link[data-page-target]",
+      ) as HTMLElement | null;
+      if (pageLinkEl && cellEl.contains(pageLinkEl)) {
+        const pageTarget = pageLinkEl.getAttribute("data-page-target");
+        if (pageTarget) return { kind: "page", target: pageTarget };
+      }
+      return null;
+    };
+
+    cellEl.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      this.suppressNextClick = false;
+      if (
+        !this.activeCell ||
+        (this.activeCell.row === row && this.activeCell.col === col)
+      ) {
+        return;
+      }
+
+      // Prevent blur from detaching the table DOM before the target cell/link is handled
+      e.preventDefault();
+      e.stopPropagation();
+
+      const clickedLink = findClickedLink(e.target as HTMLElement | null);
+      if (clickedLink) {
+        this.suppressNextClick = true;
+        window.addEventListener(
+          "mouseup",
+          () => {
+            window.setTimeout(() => {
+              this.suppressNextClick = false;
+            }, 0);
+          },
+          { once: true, capture: true },
+        );
+        this.commitActiveCell(null, false);
+        if (clickedLink.kind === "link") {
+          tableUiHandlers.get(this.view)?.onOpenLink(clickedLink.href);
+        } else {
+          tableUiHandlers.get(this.view)?.onOpenPageLink(clickedLink.target);
+        }
+        return;
+      }
+
+      this.enterEditMode(row, col);
+    });
+
     cellEl.addEventListener("click", (e) => {
+      if (this.suppressNextClick) {
+        this.suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
       if (
         this.activeCell &&
         this.activeCell.row === row &&
@@ -340,28 +408,14 @@ class TableWidgetController {
         return;
       }
 
-      const target = e.target as HTMLElement | null;
-      const linkEl = target?.closest("a[data-table-link]") as HTMLElement | null;
-      if (linkEl && cellEl.contains(linkEl)) {
+      const clickedLink = findClickedLink(e.target as HTMLElement | null);
+      if (clickedLink) {
         e.preventDefault();
         e.stopPropagation();
-        const href =
-          linkEl.getAttribute("data-table-link") ?? linkEl.getAttribute("href");
-        if (href) {
-          tableUiHandlers.get(this.view)?.onOpenLink(href);
-        }
-        return;
-      }
-
-      const pageLinkEl = target?.closest(
-        ".table-page-link[data-page-target]",
-      ) as HTMLElement | null;
-      if (pageLinkEl && cellEl.contains(pageLinkEl)) {
-        e.preventDefault();
-        e.stopPropagation();
-        const pageTarget = pageLinkEl.getAttribute("data-page-target");
-        if (pageTarget) {
-          tableUiHandlers.get(this.view)?.onOpenPageLink(pageTarget);
+        if (clickedLink.kind === "link") {
+          tableUiHandlers.get(this.view)?.onOpenLink(clickedLink.href);
+        } else {
+          tableUiHandlers.get(this.view)?.onOpenPageLink(clickedLink.target);
         }
         return;
       }
