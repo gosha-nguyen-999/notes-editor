@@ -15,10 +15,27 @@ export interface WorkerEnv {
   OAUTH_SIGNING_SECRET?: string;
 }
 
+export function createWorkerGitHubFetch(
+  baseFetch: typeof fetch = globalThis.fetch.bind(globalThis),
+): typeof fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("User-Agent")) {
+      headers.set("User-Agent", "notes-editor-mcp");
+    }
+    const nextInit: RequestInit = {
+      method: init?.method,
+      headers,
+      body: init?.body,
+    };
+    return baseFetch(input, nextInit);
+  };
+}
+
 export async function handleWorkerRequest(
   request: Request,
   env: WorkerEnv,
-  deps?: { remote?: Remote; now?: () => number },
+  deps?: { remote?: Remote; fetch?: typeof fetch; now?: () => number },
 ): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -57,18 +74,19 @@ export async function handleWorkerRequest(
     const remote =
       deps?.remote ??
       new GitHubRemote({
-        owner: env.GITHUB_OWNER,
-        repo: env.GITHUB_REPO,
-        branch: env.GITHUB_BRANCH || "main",
-        token: env.GITHUB_TOKEN,
+        owner: (env.GITHUB_OWNER ?? "").trim(),
+        repo: (env.GITHUB_REPO ?? "").trim(),
+        branch: (env.GITHUB_BRANCH ?? "").trim() || "main",
+        token: (env.GITHUB_TOKEN ?? "").trim(),
+        fetch: createWorkerGitHubFetch(deps?.fetch),
       });
 
     const backend = new GitHubNotesBackend(remote, () => new Date(nowFn()));
     const mcpHandler = createMcpHandler({
       backend,
       auth: {
-        readWriteToken: env.MCP_RW_TOKEN,
-        readOnlyToken: env.MCP_RO_TOKEN,
+        readWriteToken: env.MCP_RW_TOKEN?.trim(),
+        readOnlyToken: env.MCP_RO_TOKEN?.trim(),
         verifyBearer: oauthEnabled
           ? (token) => verifyOAuthAccessToken(token, signingSecret, nowFn())
           : undefined,

@@ -281,4 +281,71 @@ describe("Cloudflare Worker OAuth 2.1 + Bearer MCP end-to-end (worker.ts)", () =
     };
     expect(mcpRo.result.tools).toHaveLength(4);
   });
+
+  it("sends a User-Agent header and trims GitHub env vars on Worker fetch calls", async () => {
+    const captured: { url: string; headers: Headers; cache?: RequestCache }[] = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      captured.push({
+        url,
+        headers: new Headers(init?.headers),
+        cache: init?.cache,
+      });
+      if (url.endsWith("/git/ref/heads/main")) {
+        return new Response(JSON.stringify({ object: { sha: "commit-1" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/git/commits/commit-1")) {
+        return new Response(JSON.stringify({ tree: { sha: "tree-1" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("/git/trees/tree-1")) {
+        return new Response(
+          JSON.stringify({
+            truncated: false,
+            tree: [{ path: "Home.md", type: "blob", sha: "blob-1" }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    };
+
+    const res = await handleWorkerRequest(
+      new Request(`${BASE}/mcp`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer static-rw-key",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "list_pages", arguments: {} },
+        }),
+      }),
+      {
+        GITHUB_OWNER: " alice \r\n",
+        GITHUB_REPO: " my-notes \n",
+        GITHUB_BRANCH: " main ",
+        GITHUB_TOKEN: " ghp_test_token \r\n",
+        MCP_RW_TOKEN: "static-rw-key",
+      },
+      { fetch: mockFetch },
+    );
+
+    expect(res.status).toBe(200);
+    expect(captured.length).toBeGreaterThanOrEqual(3);
+    expect(captured[0].url).toBe(
+      "https://api.github.com/repos/alice/my-notes/git/ref/heads/main",
+    );
+    expect(captured[0].headers.get("User-Agent")).toBe("notes-editor-mcp");
+    expect(captured[0].headers.get("Authorization")).toBe("Bearer ghp_test_token");
+    expect(captured[0].cache).toBeUndefined();
+  });
 });
