@@ -45,6 +45,21 @@ The web version uses Google Identity Services (GIS) in the browser — **no Clie
 
 Every open page updates the URL hash to `#/page/<encoded-path>` (for example `#/page/Projects/Launch%20checklist`). Use **Copy web link** in a page's menu or breadcrumb right-click menu to bookmark or jump directly to a note. Personal links are owner-only: if you open one while signed out, the app shows the Welcome/sign-in screen without exposing any note content and navigates to the target page once you sign in.
 
+## Public links (Cloudflare Pages Functions + KV)
+
+Public links (`#/p/<id>`) publish a read-only snapshot of a single note so anyone with the link can view it without signing in, while all other notes remain private. They work identically for both **Google Drive** and **GitHub** accounts.
+
+`functions/api/share/[[id]].ts` deploys automatically with Cloudflare Pages. To enable public links:
+
+1. In the Cloudflare dashboard, go to **Storage & Databases → Workers KV** and create a namespace (for example `notes-editor-public-shares`).
+2. Open your Cloudflare Pages project and go to **Settings → Functions → KV namespace bindings**.
+3. Add a binding for both **Production** and **Preview**:
+   - **Variable name:** `PUBLIC_SHARES`
+   - **KV namespace:** the namespace you created above
+4. Redeploy the project.
+
+In the web app, click **Share** in the page header (or **Share…** in a page menu) to **Make public**, **Copy public link**, **Update** the published snapshot after further edits, or **Turn off** the link (which deletes the snapshot from KV). Share records are stored in `.notes-editor/shares.json` and sync across your devices. Without a `PUBLIC_SHARES` KV binding, personal links still work and public link actions show a clear configuration error (`HTTP 503`).
+
 ## Web limits
 
 - **Account modes:** Google Drive, GitHub, and **Try demo** only (there is no local-only "This device only" mode on web).

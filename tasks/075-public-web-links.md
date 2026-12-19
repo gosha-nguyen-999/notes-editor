@@ -1,6 +1,6 @@
 # Task 075: Public Web Links (Cloudflare Pages Functions + KV Read-Only Snapshots)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -149,10 +149,10 @@ Run:
 - Any new npm or Cargo dependencies.
 
 ## Done when
-- [ ] `src/core/web-links.ts` implements `PUBLIC_SHARE_HASH_PREFIX`, `isValidShareId`, `buildPublicShareHash`, `parsePublicShareHash`, and `buildPublicShareUrl`.
-- [ ] `src/core/public-shares.ts` implements `.notes-editor/shares.json` helpers/store, API client helpers, and XSS-safe `renderPublicMarkdownHtml` (including tables and toggles).
-- [ ] `src/share/handler.ts` + `functions/api/share/[[id]].ts` implement `POST`/`GET`/`PUT`/`DELETE` with SHA-256 token hashing and clean `503` fallback when KV is unbound.
-- [ ] `src/ui/ShareDialog.tsx` and `src/ui/PublicNoteView.tsx` are implemented and wired in `App.tsx`, `PageView.tsx`, and `RowMenu.tsx` (web-only, desktop/Android unchanged).
-- [ ] `docs/WEB-DEPLOY.md` documents binding `PUBLIC_SHARES` KV on Cloudflare Pages.
-- [ ] Screenshots saved in `tasks/screenshots/075/`.
-- [ ] `tests/public-web-links.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
+- [x] `src/core/web-links.ts` implements `PUBLIC_SHARE_HASH_PREFIX`, `isValidShareId`, `buildPublicShareHash`, `parsePublicShareHash`, and `buildPublicShareUrl`.
+- [x] `src/core/public-shares.ts` implements `.notes-editor/shares.json` helpers/store, API client helpers, and XSS-safe `renderPublicMarkdownHtml` (including tables and toggles).
+- [x] `src/share/handler.ts` + `functions/api/share/[[id]].ts` implement `POST`/`GET`/`PUT`/`DELETE` with SHA-256 token hashing and clean `503` fallback when KV is unbound.
+- [x] `src/ui/ShareDialog.tsx` and `src/ui/PublicNoteView.tsx` are implemented and wired in `App.tsx`, `PageView.tsx`, and `RowMenu.tsx` (web-only, desktop/Android unchanged).
+- [x] `docs/WEB-DEPLOY.md` documents binding `PUBLIC_SHARES` KV on Cloudflare Pages.
+- [x] Screenshots saved in `tasks/screenshots/075/`.
+- [x] `tests/public-web-links.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
