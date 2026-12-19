@@ -40,6 +40,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Editable Markdown tables (Option A) | 065 Tables core · 066 Editable table widget & `/table` slash command · 067 Notion-style `⋯` & right-click table menu | In progress |
 | – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | Planned |
 | – | Notion-style note icons | 069 Synced `.notes-editor/icons.json`, emoji + monochrome SVG icon picker, default sidebar icon & header/switcher/search display | Planned |
+| – | Editable breadcrumb path bar | 070 Explorer-style editable breadcrumb (click empty space / hover edit icon to copy or paste-and-go) + right-click menu (`Copy path`, `Copy link`, `Edit path…`) | Planned |
 | 8 | Web version + public demo (not planned yet; prototype task first) | – | |
 
 ## Later
