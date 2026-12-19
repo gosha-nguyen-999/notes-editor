@@ -1,6 +1,6 @@
 # Task 068: Sidebar drag-and-drop to move/reparent notes
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -85,11 +85,11 @@ Open the app on sample/test notes (never any real notes repo or private notes) a
 - Touch/Android drag-and-drop (Android keeps long-press → `Move to…`).
 
 ## Done when
-- [ ] `canDropPage` exported from `src/core/move-targets.ts`.
-- [ ] `src/ui/PageTree.tsx` supports dragging pages onto valid target pages (with hover auto-expand) and onto the top-level drop zone.
-- [ ] `src/ui/App.tsx` wires `onMovePage` through the shared safe `movePageToParent` pipeline with toast error reporting.
-- [ ] `src/ui/App.css` styles `.is-dragging`, `.is-drop-target`, and `.tree-root-drop-zone` using `theme.css` variables.
-- [ ] `tests/sidebar-drag-drop.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Screenshots saved in `tasks/screenshots/068/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `canDropPage` exported from `src/core/move-targets.ts`.
+- [x] `src/ui/PageTree.tsx` supports dragging pages onto valid target pages (with hover auto-expand) and onto the top-level drop zone.
+- [x] `src/ui/App.tsx` wires `onMovePage` through the shared safe `movePageToParent` pipeline with toast error reporting.
+- [x] `src/ui/App.css` styles `.is-dragging`, `.is-drop-target`, and `.tree-root-drop-zone` using `theme.css` variables.
+- [x] `tests/sidebar-drag-drop.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Screenshots saved in `tasks/screenshots/068/`.
+- [x] Pull request opened with the description from `AGENTS.md`.
