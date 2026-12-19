@@ -39,6 +39,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Paste a page path to open it | 064 Paste page path in Quick Switcher & Search | Done |
 | – | Editable Markdown tables (Option A) | 065 Tables core · 066 Editable table widget & `/table` slash command · 067 Notion-style `⋯` & right-click table menu | In progress |
 | – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | Planned |
+| – | Notion-style note icons | 069 Synced `.notes-editor/icons.json`, emoji + monochrome SVG icon picker, default sidebar icon & header/switcher/search display | Planned |
 | 8 | Web version + public demo (not planned yet; prototype task first) | – | |
 
 ## Later
