@@ -5,12 +5,16 @@ export interface WelcomeScreenProps {
   onChooseDeviceOnly: () => void;
   onChooseGoogle?: () => void;
   onChooseGitHub: () => void;
+  webMode?: boolean;
+  onTryDemo?: () => void;
 }
 
 export function WelcomeScreen({
   onChooseDeviceOnly,
   onChooseGoogle,
   onChooseGitHub,
+  webMode = false,
+  onTryDemo,
 }: WelcomeScreenProps) {
   const [online, setOnline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true,
@@ -38,16 +42,18 @@ export function WelcomeScreen({
         </div>
 
         <div className="welcome-options">
-          <button
-            type="button"
-            className="welcome-option"
-            onClick={onChooseDeviceOnly}
-          >
-            <span className="welcome-option-title">This device only</span>
-            <span className="welcome-option-desc">
-              Notes stay on this device. You can connect Google Drive or GitHub later.
-            </span>
-          </button>
+          {!webMode && (
+            <button
+              type="button"
+              className="welcome-option"
+              onClick={onChooseDeviceOnly}
+            >
+              <span className="welcome-option-title">This device only</span>
+              <span className="welcome-option-desc">
+                Notes stay on this device. You can connect Google Drive or GitHub later.
+              </span>
+            </button>
+          )}
 
           {onChooseGoogle && (
             <button
@@ -80,7 +86,27 @@ export function WelcomeScreen({
                 : "Needs an internet connection"}
             </span>
           </button>
+
+          {webMode && onTryDemo && (
+            <button
+              type="button"
+              className="welcome-option"
+              onClick={onTryDemo}
+            >
+              <span className="welcome-option-title">Try demo</span>
+              <span className="welcome-option-desc">
+                Explore sample notes in your browser. Nothing is uploaded.
+              </span>
+            </button>
+          )}
         </div>
+
+        {webMode && (
+          <p className="welcome-web-note">
+            Syncs while this tab is open. Clearing browser site data removes
+            your local copy and saved sign-in.
+          </p>
+        )}
       </div>
     </div>
   );

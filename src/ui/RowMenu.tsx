@@ -15,6 +15,7 @@ interface RowMenuProps {
   onRename: () => void;
   onDuplicate: () => void;
   onCopyLink: () => void;
+  onCopyWebLink?: () => void;
   onCopyFormatted: () => void;
   onHistory: () => void;
   onMoveTo: () => void;
@@ -37,6 +38,7 @@ export function RowMenu({
   onRename,
   onDuplicate,
   onCopyLink,
+  onCopyWebLink,
   onCopyFormatted,
   onHistory,
   onMoveTo,
@@ -190,6 +192,16 @@ export function RowMenu({
           >
             Copy link
           </button>
+          {onCopyWebLink && (
+            <button
+              type="button"
+              className="sheet-item"
+              role="menuitem"
+              onClick={onCopyWebLink}
+            >
+              Copy web link
+            </button>
+          )}
           <button
             type="button"
             className="sheet-item"
@@ -295,6 +307,16 @@ export function RowMenu({
       >
         Copy link
       </button>
+      {onCopyWebLink && (
+        <button
+          type="button"
+          className="row-menu-item"
+          role="menuitem"
+          onClick={onCopyWebLink}
+        >
+          Copy web link
+        </button>
+      )}
       <button
         type="button"
         className="row-menu-item"

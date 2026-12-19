@@ -205,6 +205,7 @@ export function interpretRepoResponse(r: RepoResponse | null): AccessResult {
 
 export type Account =
   | { version: 1; mode: "device"; deviceName: string; deviceId?: string }
+  | { version: 1; mode: "demo"; deviceName: string; deviceId?: string }
   | {
       version: 1;
       mode: "github";
@@ -278,10 +279,10 @@ export function parseAccount(text: string | null): Account | null {
       ? obj.deviceId
       : undefined;
 
-  if (obj.mode === "device") {
+  if (obj.mode === "device" || obj.mode === "demo") {
     return deviceId
-      ? { version: 1, mode: "device", deviceName, deviceId }
-      : { version: 1, mode: "device", deviceName };
+      ? { version: 1, mode: obj.mode, deviceName, deviceId }
+      : { version: 1, mode: obj.mode, deviceName };
   }
 
   if (obj.mode === "github") {
@@ -363,10 +364,10 @@ export function parseAccount(text: string | null): Account | null {
 }
 
 export function serializeAccount(a: Account): string {
-  if (a.mode === "device") {
+  if (a.mode === "device" || a.mode === "demo") {
     const out: Record<string, unknown> = {
       version: 1,
-      mode: "device",
+      mode: a.mode,
       deviceName: a.deviceName,
     };
     if (a.deviceId) {

@@ -1,6 +1,6 @@
 # Task 074: Web Welcome (Google Drive / GitHub / Try demo), Personal Web Links & Cloudflare Pages Deploy
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -137,12 +137,12 @@ Run:
 - Any new npm or Cargo dependencies.
 
 ## Done when
-- [ ] `src/core/account.ts` supports `mode: "demo"` cleanly without breaking existing account modes.
-- [ ] `src/core/web-links.ts` implements `buildPersonalPageHash`, `parsePersonalPageHash`, and `buildPersonalPageUrl`.
-- [ ] `src/core/demo-notes.ts` builds and seeds the curated demo workspace with icons.
-- [ ] `WelcomeScreen.tsx` hides `"This device only"` and shows Google Drive, GitHub, Try demo, and the web limits note when `webMode` is true.
-- [ ] Demo mode banner (**Reset demo**, **Connect my account**), clean demo→account cleanup, and web sign-out (`resetWebStorage` → Welcome) work in `App.tsx`.
-- [ ] Personal `#/page/...` hash routing, `hashchange` handling, post-sign-in deep-link open, and **Copy web link** menu item work on web.
-- [ ] `docs/WEB-DEPLOY.md` and `README.md` document Cloudflare Pages deploy and web limits.
-- [ ] Screenshots saved in `tasks/screenshots/074/`.
-- [ ] `tests/web-welcome-demo-links.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
+- [x] `src/core/account.ts` supports `mode: "demo"` cleanly without breaking existing account modes.
+- [x] `src/core/web-links.ts` implements `buildPersonalPageHash`, `parsePersonalPageHash`, and `buildPersonalPageUrl`.
+- [x] `src/core/demo-notes.ts` builds and seeds the curated demo workspace with icons.
+- [x] `WelcomeScreen.tsx` hides `"This device only"` and shows Google Drive, GitHub, Try demo, and the web limits note when `webMode` is true.
+- [x] Demo mode banner (**Reset demo**, **Connect my account**), clean demo→account cleanup, and web sign-out (`resetWebStorage` → Welcome) work in `App.tsx`.
+- [x] Personal `#/page/...` hash routing, `hashchange` handling, post-sign-in deep-link open, and **Copy web link** menu item work on web.
+- [x] `docs/WEB-DEPLOY.md` and `README.md` document Cloudflare Pages deploy and web limits.
+- [x] Screenshots saved in `tasks/screenshots/074/`.
+- [x] `tests/web-welcome-demo-links.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.

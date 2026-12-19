@@ -67,6 +67,7 @@ interface PageViewProps {
   onOpenPage: (path: string) => void;
   onCopyPath?: (displayPath: string) => void;
   onCopyLink?: (path: string) => void;
+  onCopyWebLink?: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
   isFavorite?: boolean;
@@ -120,6 +121,7 @@ export function PageView({
   onOpenPage,
   onCopyPath,
   onCopyLink,
+  onCopyWebLink,
   onBack,
   onOpenPageMenu,
   isFavorite = false,
@@ -320,6 +322,7 @@ export function PageView({
         onOpenPage={onOpenPage}
         onCopyPath={onCopyPath}
         onCopyLink={onCopyLink}
+        onCopyWebLink={onCopyWebLink}
         onNotice={onNotice}
         onBack={onBack}
         onOpenMenu={() => onOpenPageMenu(openPath)}

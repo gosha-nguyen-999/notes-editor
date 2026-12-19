@@ -24,6 +24,7 @@ interface BreadcrumbProps {
   onOpenPage: (path: string) => void;
   onCopyPath?: (displayPath: string) => void;
   onCopyLink?: (path: string) => void;
+  onCopyWebLink?: (path: string) => void;
   onNotice?: (message: string) => void;
   onBack?: () => void;
   onOpenMenu?: () => void;
@@ -41,6 +42,7 @@ export function Breadcrumb({
   onOpenPage,
   onCopyPath,
   onCopyLink,
+  onCopyWebLink,
   onNotice,
   onBack,
   onOpenMenu,
@@ -494,6 +496,19 @@ export function Breadcrumb({
           >
             Copy link
           </button>
+          {onCopyWebLink && (
+            <button
+              type="button"
+              className="row-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setMenuAnchor(null);
+                onCopyWebLink(path);
+              }}
+            >
+              Copy web link
+            </button>
+          )}
           <button
             type="button"
             className="row-menu-item"

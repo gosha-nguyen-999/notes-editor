@@ -25,6 +25,7 @@ import {
   type ConflictChoice,
   type StoredConflict,
 } from "../core/conflicts";
+import { DEMO_START_PAGE, seedDemoWorkspace } from "../core/demo-notes";
 import {
   clearRecent,
   DEFAULT_SIDEBAR_WIDTH,
@@ -185,9 +186,15 @@ import { SyncStore } from "../core/sync-store";
 import { Trash, type TrashItem } from "../core/trash";
 import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import {
+  buildPersonalPageHash,
+  buildPersonalPageUrl,
+  parsePersonalPageHash,
+} from "../core/web-links";
+import {
   cancelQuit,
   cancelSyncReminder,
   clearToken,
+  clearWebNotesStorage,
   confirmQuit,
   copyFormatted,
   copyText,
@@ -210,6 +217,7 @@ import {
   pickNotionZipFile,
   registerCaptureShortcut,
   requestReminderPermission,
+  resetWebStorage,
   scheduleSyncReminder,
   setNotesRoot,
 } from "../platform";
@@ -633,6 +641,12 @@ export default function App() {
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const pendingHashPathRef = useRef<string | null>(
+    isWebRuntime() && typeof window !== "undefined"
+      ? parsePersonalPageHash(window.location.hash)
+      : null,
+  );
   const notesRootRef = useRef<string | null>(notesRoot);
   notesRootRef.current = notesRoot;
   const setupStepRef = useRef<SetupStep>(setupStep);
@@ -1410,7 +1424,7 @@ export default function App() {
 
   const warnIfLongPath = useCallback(
     (nextTree: TreeNode[], pagePath: string) => {
-      if (platform !== "desktop") return;
+      if (platform !== "desktop" || isWebRuntime()) return;
       const root = notesRootRef.current;
       if (!root) return;
       const over = longPaths(root, collectSubtreeRels(nextTree, pagePath));
@@ -1535,6 +1549,20 @@ export default function App() {
       setPendingDeviceMode(false);
       setLastError(null);
 
+      if (isWebRuntime() && accountRef.current?.mode === "demo") {
+        await autosaverRef.current?.flush();
+        await clearWebNotesStorage();
+        readSeqRef.current++;
+        setTree([]);
+        setOpenPath(null);
+        setPageContent(null);
+        setPageInitialPlace(null);
+        setPageError(null);
+        setSelectedPath(null);
+        pageIconsRef.current = emptyPageIcons();
+        setPageIconsData(emptyPageIcons());
+      }
+
       if (notesRootRef.current === null && platform === "desktop") {
         pendingGoogleConnectRef.current = {
           account: nextAccount,
@@ -1582,6 +1610,19 @@ export default function App() {
 
       setPendingDeviceMode(false);
       setLastError(null);
+      if (isWebRuntime() && prevAccount?.mode === "demo") {
+        await autosaverRef.current?.flush();
+        await clearWebNotesStorage();
+        readSeqRef.current++;
+        setTree([]);
+        setOpenPath(null);
+        setPageContent(null);
+        setPageInitialPlace(null);
+        setPageError(null);
+        setSelectedPath(null);
+        pageIconsRef.current = emptyPageIcons();
+        setPageIconsData(emptyPageIcons());
+      }
       if (notesRootRef.current === null && platform === "desktop") {
         pendingConnectRef.current = {
           account: withId,
@@ -1782,6 +1823,101 @@ export default function App() {
 
   const accountRef = useRef<Account | null>(account);
   accountRef.current = account;
+
+  const handleTryDemo = useCallback(async () => {
+    if (!isWebRuntime() || demoBusy) return;
+    setDemoBusy(true);
+    try {
+      await autosaverRef.current?.flush();
+      await clearWebNotesStorage();
+      await seedDemoWorkspace(notesFileSystem());
+
+      const emptyDev = emptyDeviceState();
+      const emptyFolds = emptyFoldState();
+      const emptyPeeks = emptyFoldState();
+      deviceStateRef.current = emptyDev;
+      foldStateRef.current = emptyFolds;
+      peekStateRef.current = emptyPeeks;
+      await Promise.all([
+        deviceStoreRef.current!.save(emptyDev).catch(() => {}),
+        foldStoreRef.current!.save(emptyFolds).catch(() => {}),
+        peekStoreRef.current!.save(emptyPeeks).catch(() => {}),
+      ]);
+
+      readSeqRef.current++;
+      setOpenPath(null);
+      setPageContent(null);
+      setPageInitialPlace(null);
+      setPageError(null);
+      setSelectedPath(null);
+      setTrashOpen(false);
+      setTrashItems([]);
+      setConflicts([]);
+      setLastError(null);
+
+      const demoAccount: Account = {
+        version: 1,
+        mode: "demo",
+        deviceName: "Web browser",
+      };
+      await saveAccountToDisk(demoAccount);
+      accountRef.current = demoAccount;
+      setSetupStep("none");
+      setRootGeneration((g) => g + 1);
+    } catch (err: unknown) {
+      showNoticeToast(errorText(err, "Couldn't start demo mode."));
+    } finally {
+      setDemoBusy(false);
+    }
+  }, [demoBusy, saveAccountToDisk, showNoticeToast]);
+
+  const handleResetDemo = useCallback(async () => {
+    if (!isWebRuntime() || demoBusy) return;
+    setDemoBusy(true);
+    try {
+      await autosaverRef.current?.flush();
+      await clearWebNotesStorage();
+      const dataset = await seedDemoWorkspace(notesFileSystem());
+
+      const emptyDev = emptyDeviceState();
+      const emptyFolds = emptyFoldState();
+      const emptyPeeks = emptyFoldState();
+      deviceStateRef.current = emptyDev;
+      foldStateRef.current = emptyFolds;
+      peekStateRef.current = emptyPeeks;
+      await Promise.all([
+        deviceStoreRef.current!.save(emptyDev).catch(() => {}),
+        foldStoreRef.current!.save(emptyFolds).catch(() => {}),
+        peekStoreRef.current!.save(emptyPeeks).catch(() => {}),
+      ]);
+
+      const nextTree = await storeRef.current!.listTree();
+      setTree(nextTree);
+      setTreeError(null);
+      setExpanded(new Set());
+      setTrashOpen(false);
+      setTrashItems([]);
+      setConflicts([]);
+      setLastError(null);
+      await loadFavoritesFromDisk();
+      await loadPageIconsFromDisk();
+      openPage(dataset.startPage, {
+        initialPlace: null,
+        recordLastPage: false,
+      });
+      showNoticeToast("Demo notes reset.");
+    } catch (err: unknown) {
+      showNoticeToast(errorText(err, "Couldn't reset demo notes."));
+    } finally {
+      setDemoBusy(false);
+    }
+  }, [
+    demoBusy,
+    loadFavoritesFromDisk,
+    loadPageIconsFromDisk,
+    openPage,
+    showNoticeToast,
+  ]);
 
   const refreshDevicesFromDisk = useCallback(async () => {
     const curAccount = accountRef.current;
@@ -2350,9 +2486,11 @@ export default function App() {
 
         // Reload tree, trash, settings, and currently open page if changed by sync
         const store = storeRef.current!;
+        let syncedTree: TreeNode[] | null = null;
         try {
           await store.fixMissingPages();
           const nextTree = await store.listTree();
+          syncedTree = nextTree;
           setTree(nextTree);
           setTreeError(null);
         } catch (err: unknown) {
@@ -2367,6 +2505,17 @@ export default function App() {
           await loadPageIconsFromDisk();
         } catch {
           // Non-fatal
+        }
+
+        if (
+          isWebRuntime() &&
+          syncedTree !== null &&
+          pendingHashPathRef.current !== null &&
+          findNodeByPath(syncedTree, pendingHashPathRef.current) !== null
+        ) {
+          const hashTarget = pendingHashPathRef.current;
+          pendingHashPathRef.current = null;
+          openPage(hashTarget, { recordLastPage: false });
         }
 
         const currentOpen = openPathRef.current;
@@ -3490,6 +3639,23 @@ export default function App() {
     [showNoticeToast],
   );
 
+  const handleCopyWebLink = useCallback(
+    async (path: string) => {
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      try {
+        const url = buildPersonalPageUrl(window.location.href, path);
+        await copyText(url);
+        showNoticeToast("Web link copied.");
+      } catch (err: unknown) {
+        console.error("Failed to copy web link:", err);
+        showNoticeToast("Couldn't copy to the clipboard.");
+      }
+    },
+    [showNoticeToast],
+  );
+
   const handleOpenPageLink = useCallback(
     async (target: string) => {
       const existing = resolvePageTarget(treeRef.current, target);
@@ -3950,6 +4116,60 @@ export default function App() {
         setConfirmError(null);
         notifyStructuralChange();
       } else if (dialog.kind === "sign-out") {
+        if (isWebRuntime()) {
+          await autosaverRef.current?.flush();
+          googleTokenCacheRef.current = null;
+          googleOAuthConfigRef.current = null;
+          schedulerRef.current?.cancelTimer();
+          if (schedulerRef.current) {
+            schedulerRef.current.paused = false;
+          }
+          await resetWebStorage();
+          readSeqRef.current++;
+          pendingPathsRef.current = new Set();
+          setPendingCount(0);
+          setLastError(null);
+          setFolderChangedPaused(false);
+          setLastSyncedAt(null);
+          setConflicts([]);
+          setDevices([]);
+          setCompareOpen(false);
+          setConflictListOpen(false);
+          setTree([]);
+          setOpenPath(null);
+          setPageContent(null);
+          setPageInitialPlace(null);
+          setPageError(null);
+          setSelectedPath(null);
+          setTrashItems([]);
+          setTrashOpen(false);
+          favoritesRef.current = emptyFavorites();
+          setFavorites(emptyFavorites());
+          pageIconsRef.current = emptyPageIcons();
+          setPageIconsData(emptyPageIcons());
+          deviceStateRef.current = emptyDeviceState();
+          foldStateRef.current = emptyFoldState();
+          peekStateRef.current = emptyFoldState();
+          accountRef.current = null;
+          setAccount(null);
+          pendingHashPathRef.current = null;
+          if (typeof window !== "undefined" && window.location.hash) {
+            window.history.replaceState(
+              null,
+              "",
+              `${window.location.pathname}${window.location.search}`,
+            );
+          }
+          setConfirmState(null);
+          setConfirmError(null);
+          setSetupStep("welcome");
+          showNoticeToast(
+            dialog.provider === "google"
+              ? "Signed out of Google Drive."
+              : "Signed out of GitHub.",
+          );
+          return;
+        }
         if (dialog.provider === "google") {
           await clearToken(googleAccountKey(dialog.email));
           googleTokenCacheRef.current = null;
@@ -4697,7 +4917,10 @@ export default function App() {
           setLegacyNotesRoot(legacy);
         }
 
-        if (parsedAccount === null) {
+        if (
+          parsedAccount === null ||
+          (isWebRuntime() && parsedAccount.mode === "device")
+        ) {
           setSetupStep("welcome");
         } else if (root === null) {
           setSetupStep("choose-folder");
@@ -4782,7 +5005,7 @@ export default function App() {
       }
       if (cancelled) return;
 
-      if (treeLoaded && platform === "desktop") {
+      if (treeLoaded && platform === "desktop" && !isWebRuntime()) {
         const over = longPaths(
           notesRoot,
           flattenTreePaths(nextTree).map((p) => `${p}.md`),
@@ -4852,11 +5075,27 @@ export default function App() {
 
       if (treeLoaded) {
         setExpanded(new Set(pruned.expanded));
-        if (pruned.lastPage !== null) {
+        const hashTarget = isWebRuntime() ? pendingHashPathRef.current : null;
+        if (
+          hashTarget !== null &&
+          findNodeByPath(nextTree, hashTarget) !== null
+        ) {
+          pendingHashPathRef.current = null;
+          openPage(hashTarget, {
+            initialPlace: placeOf(pruned, hashTarget),
+            recordLastPage: false,
+          });
+        } else if (pruned.lastPage !== null) {
           openPage(pruned.lastPage, {
             initialPlace: placeOf(pruned, pruned.lastPage),
             recordLastPage: false,
           });
+        } else if (
+          isWebRuntime() &&
+          account.mode === "demo" &&
+          findNodeByPath(nextTree, DEMO_START_PAGE) !== null
+        ) {
+          openPage(DEMO_START_PAGE, { recordLastPage: false });
         }
         if (serializeDeviceState(pruned) !== serializeDeviceState(loadedState)) {
           scheduleDeviceSave();
@@ -4903,6 +5142,38 @@ export default function App() {
     schedulePeekSave,
     showNoticeToast,
   ]);
+
+  // Keep personal `#/page/<encoded-path>` URL hash in sync with open page on web
+  useEffect(() => {
+    if (!isWebRuntime() || setupStep !== "none" || openPath === null) return;
+    const nextHash = buildPersonalPageHash(openPath);
+    if (nextHash && window.location.hash !== nextHash) {
+      window.history.replaceState(null, "", nextHash);
+    }
+  }, [openPath, setupStep]);
+
+  // Listen to browser hash navigation for personal web links (`#/page/...`)
+  useEffect(() => {
+    if (!isWebRuntime()) return;
+    const onHashChange = () => {
+      const target = parsePersonalPageHash(window.location.hash);
+      if (!target) return;
+      if (!accountRef.current || setupStepRef.current !== "none") {
+        pendingHashPathRef.current = target;
+        return;
+      }
+      if (target === openPathRef.current) return;
+      if (findNodeByPath(treeRef.current, target) !== null) {
+        openPage(target);
+      } else {
+        showNoticeToast("That page wasn't found in this workspace.");
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, [openPage, showNoticeToast]);
 
   // Register global instant-capture shortcut on desktop whenever the resolved capture key changes
   const captureKey =
@@ -5316,7 +5587,9 @@ export default function App() {
     return <div className="app-layout" />;
   }
 
-  const defaultName = defaultDeviceName(devicePlatform, deviceHostname);
+  const defaultName = isWebRuntime()
+    ? "Web browser"
+    : defaultDeviceName(devicePlatform, deviceHostname);
 
   const secondDeviceDialogNode = secondDeviceFlow ? (
     secondDeviceFlow.stage === "checking" ? (
@@ -5350,10 +5623,13 @@ export default function App() {
     return (
       <div className="app-layout">
         <WelcomeScreen
+          webMode={isWebRuntime()}
           onChooseDeviceOnly={() => void handleChooseDeviceOnly()}
           onChooseGoogle={() => setSetupStep("connect-google")}
           onChooseGitHub={() => setSetupStep("connect-github")}
+          onTryDemo={isWebRuntime() ? () => void handleTryDemo() : undefined}
         />
+        {toast && <Toast message={toast.message} />}
       </div>
     );
   }
@@ -5439,8 +5715,36 @@ export default function App() {
     );
   }
 
+  const showDemoBanner = isWebRuntime() && account?.mode === "demo";
+
   return (
-    <div className="app-layout">
+    <div className={showDemoBanner ? "app-shell" : "app-layout"}>
+      {showDemoBanner && (
+        <div className="demo-banner" role="region" aria-label="Demo mode">
+          <span className="demo-banner-text">
+            Demo mode — changes stay in this browser.
+          </span>
+          <div className="demo-banner-actions">
+            <button
+              type="button"
+              className="demo-banner-btn"
+              disabled={demoBusy}
+              onClick={() => void handleResetDemo()}
+            >
+              Reset demo
+            </button>
+            <button
+              type="button"
+              className="demo-banner-btn demo-banner-btn-primary"
+              disabled={demoBusy}
+              onClick={() => setSetupStep("welcome")}
+            >
+              Connect my account
+            </button>
+          </div>
+        </div>
+      )}
+      <div className={showDemoBanner ? "app-layout" : "app-layout-inner"}>
       {showTree && (
         <PageTree
           tree={tree}
@@ -5510,7 +5814,7 @@ export default function App() {
             }
           }}
           onOpenNotesFolder={
-            platform === "desktop"
+            platform === "desktop" && !isWebRuntime()
               ? () => {
                   setFolderError(null);
                   setFolderDialogOpen(true);
@@ -5636,6 +5940,9 @@ export default function App() {
           onOpenPage={openPage}
           onCopyPath={(displayPath) => void handleCopyPath(displayPath)}
           onCopyLink={(p) => void handleCopyLink(p)}
+          onCopyWebLink={
+            isWebRuntime() ? (p) => void handleCopyWebLink(p) : undefined
+          }
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
           isFavorite={openPath !== null && isFavorite(favorites, openPath)}
@@ -5767,6 +6074,11 @@ export default function App() {
           onRename={() => startRename(menuState.path)}
           onDuplicate={() => startDuplicate(menuState.path)}
           onCopyLink={() => void handleCopyLink(menuState.path)}
+          onCopyWebLink={
+            isWebRuntime()
+              ? () => void handleCopyWebLink(menuState.path)
+              : undefined
+          }
           onCopyFormatted={() => void handleCopyFormatted(menuState.path)}
           onHistory={() => {
             const target = menuState.path;
@@ -6030,6 +6342,7 @@ export default function App() {
           }
         />
       )}
+      </div>
     </div>
   );
 }

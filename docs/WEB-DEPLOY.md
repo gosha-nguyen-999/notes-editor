@@ -1,0 +1,54 @@
+# Deploying the Web Version (Cloudflare Pages)
+
+Notes Editor builds as a static web app (`dist/`) with no backend server required. Notes are cached in the browser's IndexedDB and synced directly from your browser to Google Drive or your private GitHub repository.
+
+## Running locally in a browser
+
+```bash
+npm install
+npm run dev:vite
+```
+
+To create a production static bundle:
+
+```bash
+npm run build
+```
+
+This outputs the static site into `dist/`.
+
+## Hosting on Cloudflare Pages
+
+1. Push this repository to GitHub (or connect your existing repo in the Cloudflare dashboard).
+2. In **Cloudflare Pages**, create a new project and connect the repository.
+3. Configure the build settings:
+   - **Framework preset:** `None`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+4. Add environment variables under **Settings → Environment variables** (optional, required only if you want one-click Google sign-in without entering a Client ID manually):
+   - `VITE_GOOGLE_WEB_CLIENT_ID` — your Google OAuth 2.0 **Web application** Client ID.
+5. Deploy. Every push to your production branch rebuilds `dist/` automatically.
+
+## Setting up Google Sign-In (`VITE_GOOGLE_WEB_CLIENT_ID`)
+
+The web version uses Google Identity Services (GIS) in the browser — **no Client Secret is needed or used on web**.
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and enable the **Google Drive API**.
+2. Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
+3. Choose **Web application**.
+4. Under **Authorized JavaScript origins**, add:
+   - Your deployed origin (for example `https://your-project.pages.dev` or your custom domain).
+   - `http://localhost:1420` (or your local Vite dev origin) if testing locally.
+5. Copy the generated Client ID into `VITE_GOOGLE_WEB_CLIENT_ID` in Cloudflare Pages (or paste it directly into the in-app **Continue with Google** screen).
+
+## Personal web links
+
+Every open page updates the URL hash to `#/page/<encoded-path>` (for example `#/page/Projects/Launch%20checklist`). Use **Copy web link** in a page's menu or breadcrumb right-click menu to bookmark or jump directly to a note. Personal links are owner-only: if you open one while signed out, the app shows the Welcome/sign-in screen without exposing any note content and navigates to the target page once you sign in.
+
+## Web limits
+
+- **Account modes:** Google Drive, GitHub, and **Try demo** only (there is no local-only "This device only" mode on web).
+- **Tab-only sync:** Sync runs only while the browser tab is open; closing the tab stops background sync.
+- **Browser storage:** Clearing browser site data (IndexedDB / `localStorage`) removes your local cached copy and saved sign-in tokens.
+- **Token storage:** GitHub and Google access tokens are stored in browser storage (`localStorage`), not an OS keychain. Only sign in on browsers you trust.
+- **Google session expiry:** Google Identity Services browser tokens expire after roughly 1 hour; when a session expires, the app prompts you to sign in again to continue syncing.
