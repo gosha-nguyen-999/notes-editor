@@ -1,6 +1,6 @@
 # Task 073: Web platform layer (IndexedDB storage, browser tokens, Web GIS auth & runtime switching)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
