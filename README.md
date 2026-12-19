@@ -6,6 +6,18 @@ A light personal notes editor: plain markdown files with nested pages, toggles, 
 
 Download the latest Windows installer and Android APK from [GitHub Releases](https://github.com/gosha-nguyen-999/notes-editor/releases).
 
+## Web version
+
+You can also run Notes Editor directly in any modern browser (for macOS, Linux, or quick access without installing):
+
+- **Continue with Google** — sync notes to a `Notes Editor` folder in your Google Drive.
+- **Sync with GitHub** — sync with your own private GitHub repository.
+- **Try demo** — explore a curated set of sample notes in browser storage with **Reset demo** and **Connect my account** actions (nothing is uploaded).
+
+**Web limits:** Sync runs only while the tab is open, clearing browser site data removes your local cached copy and saved sign-in, tokens are stored in browser storage rather than an OS keychain, and Google web sessions expire after about an hour (prompting you to reconnect).
+
+See [`docs/WEB-DEPLOY.md`](docs/WEB-DEPLOY.md) for hosting your own static copy on Cloudflare Pages and setting up `VITE_GOOGLE_WEB_CLIENT_ID`.
+
 ## First start
 
 1. **Choose how to use it:**

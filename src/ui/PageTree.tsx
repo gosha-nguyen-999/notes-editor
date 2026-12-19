@@ -406,17 +406,22 @@ export function PageTree({
     setStatusPopupOpen(true);
   };
 
+  const syncStatusText =
+    account?.mode === "demo" && syncStatus.kind === "not-connected"
+      ? "Demo mode"
+      : statusLabel(syncStatus);
+
   const syncStatusButton = (
     <button
       type="button"
       className={`sync-status-btn${narrow ? " is-narrow" : ""}`}
       aria-haspopup="dialog"
       aria-expanded={statusPopupOpen}
-      title={statusLabel(syncStatus)}
+      title={syncStatusText}
       onClick={handleToggleStatusPopup}
     >
       <span className={dotClassFor(syncStatus)} aria-hidden="true" />
-      <span className="sync-status-label">{statusLabel(syncStatus)}</span>
+      <span className="sync-status-label">{syncStatusText}</span>
     </button>
   );
 
