@@ -46,6 +46,18 @@ import {
 } from "../core/device-state";
 import { canDropPage } from "../core/move-targets";
 import {
+  copyPageIconsInside,
+  emptyPageIcons,
+  forgetPageIconsInside,
+  getPageIcon,
+  type PageIconsData,
+  PageIconsStore,
+  prunePageIconsToTree,
+  remapPageIconsInside,
+  serializePageIcons,
+  setPageIcon,
+} from "../core/page-icons";
+import {
   emptyFavorites,
   type FavoritesData,
   FavoritesStore,
@@ -209,6 +221,7 @@ import {
   type GoogleOAuthClientConfig,
 } from "./ConnectGoogleScreen";
 import type { EditorHandle, EditorMatchHighlight } from "./Editor";
+import { IconPicker } from "./IconPicker";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { NotesFolderDialog } from "./NotesFolderDialog";
@@ -412,6 +425,11 @@ export default function App() {
   const favoritesStoreRef = useRef<FavoritesStore | null>(null);
   if (!favoritesStoreRef.current) {
     favoritesStoreRef.current = new FavoritesStore(fsRef.current);
+  }
+
+  const pageIconsStoreRef = useRef<PageIconsStore | null>(null);
+  if (!pageIconsStoreRef.current) {
+    pageIconsStoreRef.current = new PageIconsStore(fsRef.current);
   }
 
   const foldStoreRef = useRef<FoldStateStore | null>(null);
@@ -625,6 +643,15 @@ export default function App() {
   );
   const favoritesRef = useRef<FavoritesData>(favorites);
   favoritesRef.current = favorites;
+  const [pageIconsData, setPageIconsData] = useState<PageIconsData>(() =>
+    emptyPageIcons(),
+  );
+  const pageIconsRef = useRef<PageIconsData>(pageIconsData);
+  pageIconsRef.current = pageIconsData;
+  const [iconPickerState, setIconPickerState] = useState<{
+    path: string;
+    anchor: { x: number; y: number } | null;
+  } | null>(null);
   const [sidebarWidth, setSidebarWidthState] = useState<number>(
     DEFAULT_SIDEBAR_WIDTH,
   );
@@ -1741,6 +1768,16 @@ export default function App() {
     }
   }, []);
 
+  const loadPageIconsFromDisk = useCallback(async () => {
+    try {
+      const loaded = await pageIconsStoreRef.current!.load();
+      pageIconsRef.current = loaded;
+      setPageIconsData(loaded);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
   const accountRef = useRef<Account | null>(account);
   accountRef.current = account;
 
@@ -1857,6 +1894,39 @@ export default function App() {
       updateFavorites((d) => toggleFavorite(d, path));
     },
     [updateFavorites],
+  );
+
+  const updatePageIcons = useCallback(
+    (
+      updater: (data: PageIconsData) => PageIconsData,
+      options?: { notifySync?: boolean },
+    ) => {
+      const prev = pageIconsRef.current;
+      const next = updater(prev);
+      if (serializePageIcons(next) === serializePageIcons(prev)) return;
+      pageIconsRef.current = next;
+      setPageIconsData(next);
+      void pageIconsStoreRef.current!.save(next).catch(() => {});
+      if (options?.notifySync !== false) {
+        notifyStructuralChange();
+      }
+    },
+    [notifyStructuralChange],
+  );
+
+  const handleSetPageIcon = useCallback(
+    (path: string, icon: string | null) => {
+      updatePageIcons((d) => setPageIcon(d, path, icon));
+    },
+    [updatePageIcons],
+  );
+
+  const handleOpenIconPicker = useCallback(
+    (path: string, anchor: { x: number; y: number } | null) => {
+      setMenuState(null);
+      setIconPickerState({ path, anchor });
+    },
+    [],
   );
 
   const handleSidebarWidthChange = useCallback(
@@ -2275,6 +2345,7 @@ export default function App() {
         try {
           await loadSettingsFromDisk();
           await loadFavoritesFromDisk();
+          await loadPageIconsFromDisk();
         } catch {
           // Non-fatal
         }
@@ -3313,6 +3384,10 @@ export default function App() {
         const nextTree = await store.listTree();
         setTree(nextTree);
         setTreeError(null);
+        updatePageIcons(
+          (d) => copyPageIconsInside(d, path, newPath, includeSubPages),
+          { notifySync: false },
+        );
         const { parent } = splitPath(newPath);
         setExpanded((prev) => {
           const next = expandTo(newPath, prev);
@@ -3528,6 +3603,9 @@ export default function App() {
       updateFavorites((d) => remapFavoritesInside(d, moving, newPath), {
         notifySync: false,
       });
+      updatePageIcons((d) => remapPageIconsInside(d, moving, newPath), {
+        notifySync: false,
+      });
       updateFoldState((s) => remapFolds(s, moving, newPath));
       updatePeekState((s) => remapFolds(s, moving, newPath));
       await refreshOpenPageFromDisk(nextOpenPath);
@@ -3543,6 +3621,7 @@ export default function App() {
       syncNavFlags,
       updateDeviceState,
       updateFavorites,
+      updatePageIcons,
       updateFoldState,
       updatePeekState,
       warnIfLongPath,
@@ -3617,6 +3696,9 @@ export default function App() {
       syncNavFlags();
       updateDeviceState((s) => forgetInside(s, path));
       updateFavorites((d) => forgetFavoritesInside(d, path), {
+        notifySync: false,
+      });
+      updatePageIcons((d) => forgetPageIconsInside(d, path), {
         notifySync: false,
       });
       updateFoldState((s) => forgetFolds(s, path));
@@ -3771,6 +3853,9 @@ export default function App() {
           syncNavFlags();
           updateDeviceState((s) => remapInside(s, edit.path, newPath));
           updateFavorites((d) => remapFavoritesInside(d, edit.path, newPath), {
+            notifySync: false,
+          });
+          updatePageIcons((d) => remapPageIconsInside(d, edit.path, newPath), {
             notifySync: false,
           });
           updateFoldState((s) => remapFolds(s, edit.path, newPath));
@@ -4695,6 +4780,7 @@ export default function App() {
       setPlacesTick((n) => n + 1);
 
       await loadFavoritesFromDisk();
+      await loadPageIconsFromDisk();
       if (cancelled) return;
       if (treeLoaded) {
         const prunedFavs = pruneFavoritesToTree(favoritesRef.current, nextTree);
@@ -4705,6 +4791,18 @@ export default function App() {
           favoritesRef.current = prunedFavs;
           setFavorites(prunedFavs);
           void favoritesStoreRef.current!.save(prunedFavs).catch(() => {});
+        }
+        const prunedIcons = prunePageIconsToTree(
+          pageIconsRef.current,
+          nextTree,
+        );
+        if (
+          serializePageIcons(prunedIcons) !==
+          serializePageIcons(pageIconsRef.current)
+        ) {
+          pageIconsRef.current = prunedIcons;
+          setPageIconsData(prunedIcons);
+          void pageIconsStoreRef.current!.save(prunedIcons).catch(() => {});
         }
       }
 
@@ -4858,6 +4956,7 @@ export default function App() {
         try {
           await loadSettingsFromDisk();
           await loadFavoritesFromDisk();
+          await loadPageIconsFromDisk();
           const nextTree = await store.listTree();
           setTree(nextTree);
           setTreeError(null);
@@ -5325,6 +5424,8 @@ export default function App() {
           trashOpen={trashOpen}
           favoritePaths={visibleFavoritePaths}
           recentPaths={recentPaths}
+          pageIcons={pageIconsData.icons}
+          onOpenIconPicker={handleOpenIconPicker}
           onRemoveRecent={handleRemoveRecent}
           onClearRecent={handleClearRecent}
           sidebarWidth={sidebarWidth}
@@ -5509,6 +5610,12 @@ export default function App() {
               ? () => handleToggleFavorite(openPath)
               : undefined
           }
+          pageIcon={openPath !== null ? getPageIcon(pageIconsData, openPath) : null}
+          onOpenIconPicker={
+            openPath !== null
+              ? (anchor) => handleOpenIconPicker(openPath, anchor)
+              : undefined
+          }
           onInsertImage={() => {
             void pickImageFiles().then((files) => {
               if (files.length > 0) {
@@ -5558,6 +5665,7 @@ export default function App() {
           query={searchQuery}
           results={searchResults}
           recentPaths={recentPaths}
+          pageIcons={pageIconsData.icons}
           loading={searchLoading}
           narrow={narrow}
           focusTrigger={searchFocusTrigger}
@@ -5575,6 +5683,13 @@ export default function App() {
             const target = menuState.path;
             setMenuState(null);
             handleToggleFavorite(target);
+          }}
+          hasIcon={getPageIcon(pageIconsData, menuState.path) !== null}
+          onChangeIcon={() => {
+            const target = menuState.path;
+            const anchor = menuState.anchor;
+            setMenuState(null);
+            handleOpenIconPicker(target, narrow ? null : anchor);
           }}
           onFindInPage={
             menuState.fromPageHeader
@@ -5796,10 +5911,24 @@ export default function App() {
           tree={tree}
           recent={deviceStateRef.current.places.map((p) => p.path)}
           currentPath={trashOpen ? null : openPath}
+          pageIcons={pageIconsData.icons}
           narrow={narrow}
           onSelect={handleSwitcherSelect}
           onSearchText={handleSearchTextFromSwitcher}
           onClose={closeSwitcher}
+        />
+      )}
+      {iconPickerState && (
+        <IconPicker
+          narrow={narrow}
+          anchor={iconPickerState.anchor}
+          currentIcon={getPageIcon(pageIconsData, iconPickerState.path)}
+          onSelect={(icon) => {
+            const target = iconPickerState.path;
+            setIconPickerState(null);
+            handleSetPageIcon(target, icon);
+          }}
+          onClose={() => setIconPickerState(null)}
         />
       )}
       {cheatSheetOpen && (

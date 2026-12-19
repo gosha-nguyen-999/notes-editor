@@ -69,6 +69,8 @@ interface PageViewProps {
   onOpenPageMenu: (path: string) => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  pageIcon?: string | null;
+  onOpenIconPicker?: (anchor: { x: number; y: number } | null) => void;
   onInsertImage?: () => void;
   onAttachFile?: () => void;
   onAssetAdded?: () => void;
@@ -117,6 +119,8 @@ export function PageView({
   onOpenPageMenu,
   isFavorite = false,
   onToggleFavorite,
+  pageIcon = null,
+  onOpenIconPicker,
   onInsertImage,
   onAttachFile,
   onAssetAdded,
@@ -303,6 +307,8 @@ export function PageView({
       <Breadcrumb
         path={openPath}
         narrow={narrow}
+        currentIcon={pageIcon}
+        onOpenIconPicker={onOpenIconPicker}
         onOpenPage={onOpenPage}
         onBack={onBack}
         onOpenMenu={() => onOpenPageMenu(openPath)}

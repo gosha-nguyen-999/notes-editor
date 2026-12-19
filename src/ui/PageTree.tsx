@@ -13,6 +13,7 @@ import type { StoredDeviceEntry } from "../core/second-device";
 import { statusLabel, type SyncStatus } from "../core/sync-status";
 import { type NavKey, visibleRows } from "../core/tree-view";
 import { NameBox } from "./NameBox";
+import { PageIcon } from "./PageIcon";
 import { dotClassFor, SyncStatusPopup } from "./SyncStatusPopup";
 
 const NAV_KEYS = new Set<string>([
@@ -57,6 +58,8 @@ interface PageTreeProps {
   trashOpen: boolean;
   favoritePaths: string[];
   recentPaths: string[];
+  pageIcons?: Readonly<Record<string, string>>;
+  onOpenIconPicker?: (path: string, anchor: { x: number; y: number } | null) => void;
   onRemoveRecent?: (path: string) => void;
   onClearRecent?: () => void;
   sidebarWidth?: number;
@@ -117,6 +120,8 @@ export function PageTree({
   trashOpen,
   favoritePaths,
   recentPaths,
+  pageIcons,
+  onOpenIconPicker,
   onRemoveRecent,
   onClearRecent,
   sidebarWidth = DEFAULT_SIDEBAR_WIDTH,
@@ -442,6 +447,34 @@ export function PageTree({
     });
   };
 
+  const renderRowIcon = (path: string, name: string) => {
+    const icon = pageIcons?.[path] ?? null;
+    if (!narrow && onOpenIconPicker) {
+      return (
+        <button
+          type="button"
+          className="tree-row-icon-btn"
+          tabIndex={-1}
+          aria-label={icon ? `Change icon for ${name}` : `Add icon for ${name}`}
+          title={icon ? "Change icon" : "Add icon"}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            onOpenIconPicker(path, { x: rect.left, y: rect.bottom + 4 });
+          }}
+        >
+          <PageIcon icon={icon} showDefault={true} />
+        </button>
+      );
+    }
+    return (
+      <span className="tree-row-icon-static" aria-hidden="true">
+        <PageIcon icon={icon} showDefault={true} />
+      </span>
+    );
+  };
+
   const renderSectionRow = (
     row: SectionTreeRow,
     options: {
@@ -519,6 +552,7 @@ export function PageTree({
             ★
           </span>
         )}
+        {renderRowIcon(row.path, row.name)}
         <span className="tree-label tree-row-name">{row.name}</span>
         {row.disambiguator && (
           <span className="sidebar-row-disambiguator tree-row-disambiguator">
@@ -1125,6 +1159,7 @@ export function PageTree({
                     onPointerCancel={clearLongPress}
                   >
                     {arrowSlot}
+                    {renderRowIcon(row.path, row.name)}
                     <span className="tree-label">{row.name}</span>
                     {conflictPaths?.has(row.path) && (
                       <span

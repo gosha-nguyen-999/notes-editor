@@ -1,9 +1,12 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { breadcrumb } from "../core/tree-view";
+import { PageIcon } from "./PageIcon";
 
 interface BreadcrumbProps {
   path: string;
   narrow: boolean;
+  currentIcon?: string | null;
+  onOpenIconPicker?: (anchor: { x: number; y: number } | null) => void;
   onOpenPage: (path: string) => void;
   onBack?: () => void;
   onOpenMenu?: () => void;
@@ -14,6 +17,8 @@ interface BreadcrumbProps {
 export function Breadcrumb({
   path,
   narrow,
+  currentIcon = null,
+  onOpenIconPicker,
   onOpenPage,
   onBack,
   onOpenMenu,
@@ -28,6 +33,27 @@ export function Breadcrumb({
   }, [path]);
 
   const collapsedNarrow = narrow && parts.length > 2 && !expanded;
+
+  const currentIconNode = onOpenIconPicker ? (
+    <button
+      type="button"
+      className="breadcrumb-icon-btn"
+      aria-label={currentIcon ? "Change page icon" : "Add page icon"}
+      title={currentIcon ? "Change icon" : "Add icon"}
+      onClick={(e) => {
+        if (narrow) {
+          onOpenIconPicker(null);
+        } else {
+          const rect = e.currentTarget.getBoundingClientRect();
+          onOpenIconPicker({ x: rect.left, y: rect.bottom + 4 });
+        }
+      }}
+    >
+      <PageIcon icon={currentIcon} size={16} showDefault={true} />
+    </button>
+  ) : (
+    <PageIcon icon={currentIcon} size={16} showDefault={true} />
+  );
 
   return (
     <header className="page-header">
@@ -57,7 +83,10 @@ export function Breadcrumb({
               ›
             </span>
             <span className="breadcrumb-current">
-              {parts[parts.length - 1].name}
+              {currentIconNode}
+              <span className="breadcrumb-current-name">
+                {parts[parts.length - 1].name}
+              </span>
             </span>
           </>
         ) : (
@@ -71,7 +100,10 @@ export function Breadcrumb({
                   </span>
                 )}
                 {isLast ? (
-                  <span className="breadcrumb-current">{part.name}</span>
+                  <span className="breadcrumb-current">
+                    {currentIconNode}
+                    <span className="breadcrumb-current-name">{part.name}</span>
+                  </span>
                 ) : (
                   <button
                     type="button"

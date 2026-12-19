@@ -9,6 +9,8 @@ interface RowMenuProps {
   onKeyboardShortcuts?: () => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  hasIcon?: boolean;
+  onChangeIcon?: () => void;
   onNewSubPage: () => void;
   onRename: () => void;
   onDuplicate: () => void;
@@ -29,6 +31,8 @@ export function RowMenu({
   onKeyboardShortcuts,
   isFavorite = false,
   onToggleFavorite,
+  hasIcon = false,
+  onChangeIcon,
   onNewSubPage,
   onRename,
   onDuplicate,
@@ -144,6 +148,16 @@ export function RowMenu({
               {isFavorite ? "Remove from favorites" : "Add to favorites"}
             </button>
           )}
+          {onChangeIcon && (
+            <button
+              type="button"
+              className="sheet-item"
+              role="menuitem"
+              onClick={onChangeIcon}
+            >
+              {hasIcon ? "Change icon…" : "Add icon…"}
+            </button>
+          )}
           <button
             type="button"
             className="sheet-item"
@@ -237,6 +251,16 @@ export function RowMenu({
           onClick={onToggleFavorite}
         >
           {isFavorite ? "Remove from favorites" : "Add to favorites"}
+        </button>
+      )}
+      {onChangeIcon && (
+        <button
+          type="button"
+          className="row-menu-item"
+          role="menuitem"
+          onClick={onChangeIcon}
+        >
+          {hasIcon ? "Change icon…" : "Add icon…"}
         </button>
       )}
       <button

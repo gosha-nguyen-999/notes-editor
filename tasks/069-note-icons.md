@@ -1,6 +1,6 @@
 # Task 069: Notion-style note icons (`.notes-editor/icons.json`, emoji & monochrome SVG picker)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -87,10 +87,10 @@ Open the app on sample/test notes (never any real notes repo or private notes) a
 - Showing page icons inside inline `[[Page links]]` in the editor body.
 
 ## Done when
-- [ ] `src/core/page-icons.ts` implements the icon catalog, pure helpers, and `PageIconsStore` cleanly with zero new dependencies.
-- [ ] `src/ui/PageIcon.tsx` and `src/ui/IconPicker.tsx` implement emoji + monochrome SVG rendering and picking (desktop popover + narrow bottom sheet).
-- [ ] Icons display across `PageTree`, `PageView`/`Breadcrumb`, `QuickSwitcher`, and `SearchPanel`, and remap cleanly on rename, move/drag-and-drop, duplicate, and trash in `App.tsx`.
-- [ ] `tests/page-icons.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Screenshots saved in `tasks/screenshots/069/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `src/core/page-icons.ts` implements the icon catalog, pure helpers, and `PageIconsStore` cleanly with zero new dependencies.
+- [x] `src/ui/PageIcon.tsx` and `src/ui/IconPicker.tsx` implement emoji + monochrome SVG rendering and picking (desktop popover + narrow bottom sheet).
+- [x] Icons display across `PageTree`, `PageView`/`Breadcrumb`, `QuickSwitcher`, and `SearchPanel`, and remap cleanly on rename, move/drag-and-drop, duplicate, and trash in `App.tsx`.
+- [x] `tests/page-icons.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Screenshots saved in `tasks/screenshots/069/`.
+- [x] Pull request opened with the description from `AGENTS.md`.
