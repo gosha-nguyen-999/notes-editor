@@ -1,6 +1,6 @@
 # Task 070: Explorer-style editable breadcrumb path bar & right-click menu
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -83,11 +83,11 @@ Open the app on sample/test notes (never any real notes repo or private notes) a
 - Mobile/narrow breadcrumb editing (narrow layout keeps compact ellipsis + page menu).
 
 ## Done when
-- [ ] `formatDisplayPath` and `resolveBreadcrumbPath` exported from `src/core/page-paths.ts`.
-- [ ] `src/ui/Breadcrumb.tsx` supports Explorer-style inline edit mode (empty-space click + hover edit icon) and right-click context menu (`Copy path`, `Copy link`, `Edit path…`).
-- [ ] `src/ui/PageView.tsx` and `src/ui/App.tsx` wire `tree`, `onCopyPath`, `onCopyLink`, and `onNotice`.
-- [ ] `src/ui/App.css` styles `.breadcrumb-spacer`, `.breadcrumb-edit-btn`, and `.breadcrumb-path-input` using `theme.css` variables.
-- [ ] `tests/breadcrumb-path-bar.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Screenshots saved in `tasks/screenshots/070/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `formatDisplayPath` and `resolveBreadcrumbPath` exported from `src/core/page-paths.ts`.
+- [x] `src/ui/Breadcrumb.tsx` supports Explorer-style inline edit mode (empty-space click + hover edit icon) and right-click context menu (`Copy path`, `Copy link`, `Edit path…`).
+- [x] `src/ui/PageView.tsx` and `src/ui/App.tsx` wire `tree`, `onCopyPath`, `onCopyLink`, and `onNotice`.
+- [x] `src/ui/App.css` styles `.breadcrumb-spacer`, `.breadcrumb-edit-btn`, and `.breadcrumb-path-input` using `theme.css` variables.
+- [x] `tests/breadcrumb-path-bar.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Screenshots saved in `tasks/screenshots/070/`.
+- [x] Pull request opened with the description from `AGENTS.md`.
