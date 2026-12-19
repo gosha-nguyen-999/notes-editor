@@ -1,6 +1,6 @@
 # Task 069: Notion-style note icons (`.notes-editor/icons.json`, emoji & monochrome SVG picker)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
