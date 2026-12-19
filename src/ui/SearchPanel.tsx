@@ -6,11 +6,13 @@ import {
   type SearchResult,
   type Snippet,
 } from "../core/search";
+import { PageIcon } from "./PageIcon";
 
 interface SearchPanelProps {
   query: string;
   results: SearchResult[];
   recentPaths: string[];
+  pageIcons?: Readonly<Record<string, string>>;
   loading: boolean;
   narrow: boolean;
   focusTrigger: number;
@@ -52,6 +54,7 @@ export function SearchPanel({
   query,
   results,
   recentPaths,
+  pageIcons,
   loading,
   narrow,
   focusTrigger,
@@ -181,6 +184,11 @@ export function SearchPanel({
                 className={`search-page-row${highlighted ? " is-highlighted" : ""}`}
                 onClick={() => onOpenResult(path, null)}
               >
+                <PageIcon
+                  icon={pageIcons?.[path] ?? null}
+                  showDefault={true}
+                  className="search-page-icon"
+                />
                 <div className="search-page-info">
                   <span className="search-page-title">{name}</span>
                   {tail && (
@@ -230,6 +238,11 @@ export function SearchPanel({
                     )
                   }
                 >
+                  <PageIcon
+                    icon={pageIcons?.[result.path] ?? null}
+                    showDefault={true}
+                    className="search-page-icon"
+                  />
                   <div className="search-page-info">
                     <span className="search-page-title">{name}</span>
                     {tail && (

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TreeNode } from "../core/pages";
 import { switcherResults } from "../core/switcher";
+import { PageIcon } from "./PageIcon";
 
 interface QuickSwitcherProps {
   tree: TreeNode[];
   recent: string[];
   currentPath: string | null;
+  pageIcons?: Readonly<Record<string, string>>;
   narrow: boolean;
   onSelect: (path: string) => void;
   onSearchText?: (query: string) => void;
@@ -16,6 +18,7 @@ export function QuickSwitcher({
   tree,
   recent,
   currentPath,
+  pageIcons,
   narrow,
   onSelect,
   onSearchText,
@@ -115,7 +118,14 @@ export function QuickSwitcher({
               onMouseEnter={() => setActiveIdx(idx)}
               onClick={() => onSelect(item.path)}
             >
-              <span className="switcher-row-name">{item.name}</span>
+              <span className="switcher-row-main">
+                <PageIcon
+                  icon={pageIcons?.[item.path] ?? null}
+                  showDefault={true}
+                  className="switcher-row-icon"
+                />
+                <span className="switcher-row-name">{item.name}</span>
+              </span>
               {item.parentLabel && (
                 <span className="switcher-row-parent">{item.parentLabel}</span>
               )}
