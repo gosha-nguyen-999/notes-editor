@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Notes Editor — Web Stage 0 Prototype Gate</title>
+    <style>
+      body {
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        max-width: 820px;
+        margin: 24px auto;
+        padding: 0 16px;
+        color: #1f2328;
+        background: #ffffff;
+        line-height: 1.5;
+      }
+      h1 { font-size: 22px; margin-bottom: 4px; }
+      p.muted { color: #6b6f76; margin-top: 0; font-size: 14px; }
+      section {
+        border: 1px solid #e3e3e1;
+        border-radius: 6px;
+        padding: 16px;
+        margin: 16px 0;
+        background: #f7f7f5;
+      }
+      section h2 { font-size: 16px; margin: 0 0 8px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+      input {
+        padding: 6px 8px;
+        border: 1px solid #e3e3e1;
+        border-radius: 4px;
+        font-size: 14px;
+        min-width: 240px;
+        background: #ffffff;
+      }
+      button {
+        padding: 6px 12px;
+        border: 1px solid #e3e3e1;
+        border-radius: 4px;
+        background: #ffffff;
+        color: #1f2328;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #2f6fdb;
+        border-color: #2f6fdb;
+        color: #ffffff;
+      }
+      pre {
+        background: #ffffff;
+        border: 1px solid #e3e3e1;
+        border-radius: 4px;
+        padding: 10px 12px;
+        font-size: 13px;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        margin: 8px 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Web Stage 0 — Browser Storage, Token &amp; Auth Gate</h1>
+    <p class="muted">
+      Standalone throwaway prototype (Task 072). No client IDs or tokens are ever hardcoded or logged.
+    </p>
+
+    <section>
+      <h2>1. Browser IndexedDB FileSystem &amp; Token Gate</h2>
+      <div class="row">
+        <button id="btn-run-gate" class="primary" type="button">Run Storage &amp; Token Gate</button>
+        <button id="btn-check-reload" type="button">Check Reload Persistence</button>
+        <button id="btn-clear-gate" type="button">Clear Prototype Data</button>
+      </div>
+      <pre id="out-gate">Ready.</pre>
+    </section>
+
+    <section>
+      <h2>2. Direct Browser GitHub REST CORS Check (optional)</h2>
+      <div class="row">
+        <input id="gh-repo" type="text" value="octocat/Hello-World" placeholder="owner/repo (public or with runtime token)" />
+        <input id="gh-token" type="password" placeholder="Optional fine-grained token (never saved)" />
+        <button id="btn-gh-cors" type="button">Test GitHub CORS</button>
+      </div>
+      <pre id="out-gh">Enter a public repo (e.g. octocat/Hello-World) and click Test GitHub CORS.</pre>
+    </section>
+
+    <section>
+      <h2>3. Google Identity Services (GIS) Popup Check (optional)</h2>
+      <div class="row">
+        <input id="gis-client-id" type="text" placeholder="Web OAuth Client ID (runtime only, never saved)" />
+        <button id="btn-gis-signin" type="button">Test GIS Popup</button>
+      </div>
+      <pre id="out-gis">Requires an Authorized JavaScript Origin in Google Cloud Console for this origin.</pre>
+    </section>
+
+    <script type="module">
+      import {
+        BrowserIdbKvStore,
+        WebFileSystemProto,
+        WebTokenStoreProto,
+        buildGisTokenRequest,
+        parseGisTokenResponse,
+        isGisTokenExpired,
+      } from "./web-proto.ts";
+      import { PageStore } from "../../src/core/pages.ts";
+
+      const DB_NAME = "notes-editor-web-stage0-gate";
+      const TOKEN_PREFIX = "notes-editor-stage0:token:";
+      const PERSIST_MARKER_PATH = "ReloadCheck/Phở.md";
+
+      const kv = new BrowserIdbKvStore(DB_NAME, "kv");
+      const fs = new WebFileSystemProto(kv);
+      const tokenStore = new WebTokenStoreProto(window.localStorage, TOKEN_PREFIX);
+
+      const outGate = document.getElementById("out-gate");
+      const outGh = document.getElementById("out-gh");
+      const outGis = document.getElementById("out-gis");
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error("Assertion failed: " + msg);
+      }
+
+      document.getElementById("btn-run-gate").addEventListener("click", async () => {
+        const log = [];
+        try {
+          await fs.clearAll();
+          tokenStore.clearAll();
+
+          // 1. UTF-8 Vietnamese + emoji text write/read
+          const sampleText = "# Phở 🍜\n- [ ] IndexedDB works";
+          await fs.writeText("Học tập/Phở.md", sampleText);
+          assert((await fs.readText("Học tập/Phở.md")) === sampleText, "UTF-8 round-trip");
+          log.push("PASS: IndexedDB UTF-8 (Vietnamese + emoji) write/read");
+
+          // 2. Binary Uint8Array round-trip
+          const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xfe]);
+          await fs.writeBytes("Học tập/.assets/pic.png", png);
+          png[0] = 0x00;
+          const gotBytes = await fs.readBytes("Học tập/.assets/pic.png");
+          assert(gotBytes.length === 6 && gotBytes[0] === 0x89 && gotBytes[5] === 0xfe, "Binary bytes isolated");
+          log.push("PASS: IndexedDB binary Uint8Array write/read + mutation isolation");
+
+          // 3. PageStore end-to-end (create, nest, move + [[Page link]] remap)
+          const pageStore = new PageStore(fs);
+          await pageStore.createPage("", "Work");
+          await pageStore.createPage("", "Inbox");
+          await pageStore.createPage("Inbox", "Idea");
+          await pageStore.write("Work", "See [[Inbox/Idea]].");
+          const moved = await pageStore.move("Inbox", "Work");
+          assert(moved === "Work/Inbox", "PageStore.move path");
+          assert((await pageStore.read("Work")) === "See [[Work/Inbox/Idea]].", "Page link remap");
+          log.push("PASS: Real PageStore create/nest/move/remap over BrowserIdbKvStore");
+
+          // 4. Write reload persistence marker
+          await fs.writeText(PERSIST_MARKER_PATH, "persisted-across-reload");
+          tokenStore.save("proto_check", "synthetic_non_secret_marker");
+          window.localStorage.setItem("unrelated-stage0-key", "keep");
+          assert(tokenStore.load("proto_check") === "synthetic_non_secret_marker", "Token save/load");
+          log.push("PASS: localStorage WebTokenStoreProto save/load (namespaced)");
+          log.push("READY: Reload the page and click 'Check Reload Persistence' to verify survival.");
+          outGate.textContent = log.join("\n");
+          window.__STAGE0_GATE_RESULT = { ok: true, log };
+        } catch (err) {
+          const msg = "FAIL: " + (err instanceof Error ? err.message : String(err));
+          outGate.textContent = [...log, msg].join("\n");
+          window.__STAGE0_GATE_RESULT = { ok: false, error: msg };
+        }
+      });
+
+      document.getElementById("btn-check-reload").addEventListener("click", async () => {
+        try {
+          const text = await fs.readText(PERSIST_MARKER_PATH);
+          const tok = tokenStore.load("proto_check");
+          const unrelated = window.localStorage.getItem("unrelated-stage0-key");
+          assert(text === "persisted-across-reload", "IndexedDB persisted after reload");
+          assert(tok === "synthetic_non_secret_marker", "Token persisted after reload");
+          assert(unrelated === "keep", "Unrelated localStorage key preserved");
+          outGate.textContent =
+            "PASS: Reload persistence confirmed (IndexedDB note + namespaced token survived reload).";
+          window.__STAGE0_RELOAD_RESULT = { ok: true };
+        } catch (err) {
+          const msg = "FAIL: " + (err instanceof Error ? err.message : String(err));
+          outGate.textContent = msg;
+          window.__STAGE0_RELOAD_RESULT = { ok: false, error: msg };
+        }
+      });
+
+      document.getElementById("btn-clear-gate").addEventListener("click", async () => {
+        await fs.clearAll();
+        tokenStore.clearAll();
+        window.localStorage.removeItem("unrelated-stage0-key");
+        outGate.textContent = "Cleared prototype IndexedDB & token keys.";
+      });
+
+      document.getElementById("btn-gh-cors").addEventListener("click", async () => {
+        const repo = document.getElementById("gh-repo").value.trim();
+        const token = document.getElementById("gh-token").value.trim();
+        if (!repo.includes("/")) {
+          outGh.textContent = "Enter owner/repo.";
+          return;
+        }
+        outGh.textContent = "Fetching https://api.github.com/repos/" + repo + " ...";
+        try {
+          const headers = {
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+          };
+          if (token) headers.Authorization = "Bearer " + token;
+          const res = await fetch("https://api.github.com/repos/" + repo, { headers });
+          const data = await res.json();
+          outGh.textContent =
+            `HTTP ${res.status} — CORS succeeded. default_branch=${data.default_branch ?? "?"}`;
+          window.__STAGE0_GH_RESULT = { ok: res.ok, status: res.status };
+        } catch (err) {
+          outGh.textContent = "Error: " + (err instanceof Error ? err.message : String(err));
+          window.__STAGE0_GH_RESULT = { ok: false };
+        }
+      });
+
+      let gisScriptLoaded = false;
+      function loadGisScript() {
+        if (gisScriptLoaded || window.google?.accounts?.oauth2) {
+          gisScriptLoaded = true;
+          return Promise.resolve();
+        }
+        return new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://accounts.google.com/gsi/client";
+          s.async = true;
+          s.defer = true;
+          s.onload = () => { gisScriptLoaded = true; resolve(); };
+          s.onerror = () => reject(new Error("Failed to load Google Identity Services script."));
+          document.head.appendChild(s);
+        });
+      }
+
+      document.getElementById("btn-gis-signin").addEventListener("click", async () => {
+        const clientId = document.getElementById("gis-client-id").value.trim();
+        if (!clientId) {
+          outGis.textContent = "Enter a Google Web OAuth Client ID first.";
+          return;
+        }
+        try {
+          const req = buildGisTokenRequest({ clientId });
+          await loadGisScript();
+          const client = window.google.accounts.oauth2.initTokenClient({
+            client_id: req.client_id,
+            scope: req.scope,
+            callback: (raw) => {
+              try {
+                const parsed = parseGisTokenResponse(raw);
+                const expired = isGisTokenExpired(parsed.expiresAtMs);
+                outGis.textContent =
+                  `PASS: GIS popup returned a ${parsed.tokenType} token (expiresAt=${new Date(parsed.expiresAtMs).toISOString()}, expired=${expired}). Token is never logged.`;
+              } catch (e) {
+                outGis.textContent = "FAIL: " + (e instanceof Error ? e.message : String(e));
+              }
+            },
+          });
+          client.requestAccessToken({ prompt: req.prompt });
+        } catch (err) {
+          outGis.textContent = "FAIL: " + (err instanceof Error ? err.message : String(err));
+        }
+      });
+    </script>
+  </body>
+</html>
