@@ -5625,6 +5625,7 @@ export default function App() {
               ? () => handleToggleFavorite(openPath)
               : undefined
           }
+          pageIcons={pageIconsData.icons}
           pageIcon={openPath !== null ? getPageIcon(pageIconsData, openPath) : null}
           onOpenIconPicker={
             openPath !== null
