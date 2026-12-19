@@ -38,8 +38,8 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | 7 | Remote MCP server (Cloudflare Workers + GitHub) | 062 MCP core & 8 GitHub tools · 063 Cloudflare Worker, OAuth 2.1 & deploy guide | Done |
 | – | Paste a page path to open it | 064 Paste page path in Quick Switcher & Search | Done |
 | – | Editable Markdown tables (Option A) | 065 Tables core · 066 Editable table widget & `/table` slash command · 067 Notion-style `⋯` & right-click table menu | Done |
-| – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | In progress |
-| – | Notion-style note icons | 069 Synced `.notes-editor/icons.json`, emoji + monochrome SVG icon picker, default sidebar icon & header/switcher/search display | Planned |
+| – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | Done |
+| – | Notion-style note icons | 069 Synced `.notes-editor/icons.json`, emoji + monochrome SVG icon picker, default sidebar icon & header/switcher/search display | In progress |
 | – | Editable breadcrumb path bar | 070 Explorer-style editable breadcrumb (click empty space / hover edit icon to copy or paste-and-go) + right-click menu (`Copy path`, `Copy link`, `Edit path…`) | Planned |
 | 8 | Web version + public demo (not planned yet; prototype task first) | – | |
 

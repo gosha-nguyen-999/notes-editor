@@ -1,6 +1,6 @@
 # Task 068: Sidebar drag-and-drop to move/reparent notes
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
