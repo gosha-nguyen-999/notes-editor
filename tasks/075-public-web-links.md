@@ -1,6 +1,6 @@
 # Task 075: Public Web Links (Cloudflare Pages Functions + KV Read-Only Snapshots)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
