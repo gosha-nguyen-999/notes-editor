@@ -228,3 +228,5 @@ export class MemoryFileSystem implements FileSystem {
     return true;
   }
 }
+
+export { MemoryFileSystem as MemoryFs };

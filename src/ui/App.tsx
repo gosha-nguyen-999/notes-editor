@@ -114,6 +114,20 @@ import {
   type TreeNode,
 } from "../core/pages";
 import {
+  createPublicShare,
+  deletePublicShare,
+  emptyPublicShares,
+  forgetPublicSharesInside,
+  getPublicShare,
+  prunePublicSharesToTree,
+  type PublicSharesData,
+  PublicSharesStore,
+  remapPublicSharesInside,
+  serializePublicShares,
+  setPublicShare,
+  updatePublicShare,
+} from "../core/public-shares";
+import {
   LEAVE_SYNC_BUDGET_MS,
   reminderAfterLeave,
 } from "../core/reminder";
@@ -188,7 +202,9 @@ import { expandTo, type NavKey, navigateTree } from "../core/tree-view";
 import {
   buildPersonalPageHash,
   buildPersonalPageUrl,
+  buildPublicShareUrl,
   parsePersonalPageHash,
+  parsePublicShareHash,
 } from "../core/web-links";
 import {
   cancelQuit,
@@ -238,6 +254,7 @@ import { NotesFolderDialog } from "./NotesFolderDialog";
 import { NotionImportDialog } from "./NotionImportDialog";
 import { type InlineNameEdit, PageTree } from "./PageTree";
 import { PageView } from "./PageView";
+import { PublicNoteView } from "./PublicNoteView";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { QuitOverlay } from "./QuitOverlay";
 import { RowMenu } from "./RowMenu";
@@ -246,6 +263,7 @@ import {
   type SecondDeviceChoice,
 } from "./SecondDeviceDialog";
 import { SearchPanel } from "./SearchPanel";
+import { ShareDialog } from "./ShareDialog";
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { PageHistoryDialog } from "./PageHistoryDialog";
 import { SyncLogDialog } from "./SyncLogDialog";
@@ -440,6 +458,11 @@ export default function App() {
   const pageIconsStoreRef = useRef<PageIconsStore | null>(null);
   if (!pageIconsStoreRef.current) {
     pageIconsStoreRef.current = new PageIconsStore(fsRef.current);
+  }
+
+  const publicSharesStoreRef = useRef<PublicSharesStore | null>(null);
+  if (!publicSharesStoreRef.current) {
+    publicSharesStoreRef.current = new PublicSharesStore(fsRef.current);
   }
 
   const foldStoreRef = useRef<FoldStateStore | null>(null);
@@ -642,6 +665,22 @@ export default function App() {
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
+  const [publicShareId, setPublicShareId] = useState<string | null>(() =>
+    isWebRuntime() && typeof window !== "undefined"
+      ? parsePublicShareHash(window.location.hash)
+      : null,
+  );
+  const [publicSharesData, setPublicSharesData] = useState<PublicSharesData>(
+    () => emptyPublicShares(),
+  );
+  const publicSharesRef = useRef<PublicSharesData>(publicSharesData);
+  publicSharesRef.current = publicSharesData;
+  const [shareDialogPath, setShareDialogPath] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareBusyAction, setShareBusyAction] = useState<
+    "publish" | "update" | "remove" | null
+  >(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const pendingHashPathRef = useRef<string | null>(
     isWebRuntime() && typeof window !== "undefined"
       ? parsePersonalPageHash(window.location.hash)
@@ -1561,6 +1600,8 @@ export default function App() {
         setSelectedPath(null);
         pageIconsRef.current = emptyPageIcons();
         setPageIconsData(emptyPageIcons());
+        publicSharesRef.current = emptyPublicShares();
+        setPublicSharesData(emptyPublicShares());
       }
 
       if (notesRootRef.current === null && platform === "desktop") {
@@ -1622,6 +1663,8 @@ export default function App() {
         setSelectedPath(null);
         pageIconsRef.current = emptyPageIcons();
         setPageIconsData(emptyPageIcons());
+        publicSharesRef.current = emptyPublicShares();
+        setPublicSharesData(emptyPublicShares());
       }
       if (notesRootRef.current === null && platform === "desktop") {
         pendingConnectRef.current = {
@@ -1821,6 +1864,16 @@ export default function App() {
     }
   }, []);
 
+  const loadPublicSharesFromDisk = useCallback(async () => {
+    try {
+      const loaded = await publicSharesStoreRef.current!.load();
+      publicSharesRef.current = loaded;
+      setPublicSharesData(loaded);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
   const accountRef = useRef<Account | null>(account);
   accountRef.current = account;
 
@@ -1899,6 +1952,8 @@ export default function App() {
       setTrashItems([]);
       setConflicts([]);
       setLastError(null);
+      publicSharesRef.current = emptyPublicShares();
+      setPublicSharesData(emptyPublicShares());
       await loadFavoritesFromDisk();
       await loadPageIconsFromDisk();
       openPage(dataset.startPage, {
@@ -2066,6 +2121,129 @@ export default function App() {
     },
     [],
   );
+
+  const updatePublicShares = useCallback(
+    (
+      updater: (data: PublicSharesData) => PublicSharesData,
+      options?: { notifySync?: boolean },
+    ) => {
+      const prev = publicSharesRef.current;
+      const next = updater(prev);
+      if (serializePublicShares(next) === serializePublicShares(prev)) return;
+      publicSharesRef.current = next;
+      setPublicSharesData(next);
+      void publicSharesStoreRef.current!.save(next).catch(() => {});
+      if (options?.notifySync !== false) {
+        notifyStructuralChange();
+      }
+    },
+    [notifyStructuralChange],
+  );
+
+  const handleOpenShare = useCallback(
+    async (path: string) => {
+      if (!isWebRuntime()) return;
+      setMenuState(null);
+      setNameEdit(null);
+      setNameError(null);
+      await flushBeforeAction();
+      setShareError(null);
+      setShareDialogPath(path);
+    },
+    [flushBeforeAction],
+  );
+
+  const handleMakePublic = useCallback(async () => {
+    const targetPath = shareDialogPath;
+    if (!targetPath || shareBusy) return;
+    setShareBusy(true);
+    setShareBusyAction("publish");
+    setShareError(null);
+    try {
+      await flushBeforeAction();
+      const markdown = await storeRef.current!.read(targetPath);
+      const title = pageTitleFromPath(targetPath);
+      const icon = getPageIcon(pageIconsRef.current, targetPath);
+      const created = await createPublicShare({ title, icon, markdown });
+      updatePublicShares((d) => setPublicShare(d, targetPath, created));
+      showNoticeToast("Public link created.");
+    } catch (err: unknown) {
+      setShareError(errorText(err, "Couldn't create public link."));
+    } finally {
+      setShareBusy(false);
+      setShareBusyAction(null);
+    }
+  }, [
+    flushBeforeAction,
+    shareBusy,
+    shareDialogPath,
+    showNoticeToast,
+    updatePublicShares,
+  ]);
+
+  const handleUpdatePublic = useCallback(async () => {
+    const targetPath = shareDialogPath;
+    if (!targetPath || shareBusy) return;
+    const existing = getPublicShare(publicSharesRef.current, targetPath);
+    if (!existing) return;
+    setShareBusy(true);
+    setShareBusyAction("update");
+    setShareError(null);
+    try {
+      await flushBeforeAction();
+      const markdown = await storeRef.current!.read(targetPath);
+      const title = pageTitleFromPath(targetPath);
+      const icon = getPageIcon(pageIconsRef.current, targetPath);
+      const updated = await updatePublicShare({
+        id: existing.id,
+        editToken: existing.editToken,
+        title,
+        icon,
+        markdown,
+      });
+      updatePublicShares((d) =>
+        setPublicShare(d, targetPath, {
+          ...existing,
+          updatedAt: updated.updatedAt,
+        }),
+      );
+      showNoticeToast("Public link updated.");
+    } catch (err: unknown) {
+      setShareError(errorText(err, "Couldn't update public link."));
+    } finally {
+      setShareBusy(false);
+      setShareBusyAction(null);
+    }
+  }, [
+    flushBeforeAction,
+    shareBusy,
+    shareDialogPath,
+    showNoticeToast,
+    updatePublicShares,
+  ]);
+
+  const handleTurnOffPublic = useCallback(async () => {
+    const targetPath = shareDialogPath;
+    if (!targetPath || shareBusy) return;
+    const existing = getPublicShare(publicSharesRef.current, targetPath);
+    if (!existing) return;
+    setShareBusy(true);
+    setShareBusyAction("remove");
+    setShareError(null);
+    try {
+      await deletePublicShare({
+        id: existing.id,
+        editToken: existing.editToken,
+      });
+      updatePublicShares((d) => setPublicShare(d, targetPath, null));
+      showNoticeToast("Public link turned off.");
+    } catch (err: unknown) {
+      setShareError(errorText(err, "Couldn't turn off public link."));
+    } finally {
+      setShareBusy(false);
+      setShareBusyAction(null);
+    }
+  }, [shareBusy, shareDialogPath, showNoticeToast, updatePublicShares]);
 
   const handleSidebarWidthChange = useCallback(
     (width: number | null) => {
@@ -2503,6 +2681,7 @@ export default function App() {
           await loadSettingsFromDisk();
           await loadFavoritesFromDisk();
           await loadPageIconsFromDisk();
+          await loadPublicSharesFromDisk();
         } catch {
           // Non-fatal
         }
@@ -3804,6 +3983,9 @@ export default function App() {
       updatePageIcons((d) => remapPageIconsInside(d, moving, newPath), {
         notifySync: false,
       });
+      updatePublicShares((d) => remapPublicSharesInside(d, moving, newPath), {
+        notifySync: false,
+      });
       updateFoldState((s) => remapFolds(s, moving, newPath));
       updatePeekState((s) => remapFolds(s, moving, newPath));
       await refreshOpenPageFromDisk(nextOpenPath);
@@ -3897,6 +4079,9 @@ export default function App() {
         notifySync: false,
       });
       updatePageIcons((d) => forgetPageIconsInside(d, path), {
+        notifySync: false,
+      });
+      updatePublicShares((d) => forgetPublicSharesInside(d, path), {
         notifySync: false,
       });
       updateFoldState((s) => forgetFolds(s, path));
@@ -4056,6 +4241,10 @@ export default function App() {
           updatePageIcons((d) => remapPageIconsInside(d, edit.path, newPath), {
             notifySync: false,
           });
+          updatePublicShares(
+            (d) => remapPublicSharesInside(d, edit.path, newPath),
+            { notifySync: false },
+          );
           updateFoldState((s) => remapFolds(s, edit.path, newPath));
           updatePeekState((s) => remapFolds(s, edit.path, newPath));
           setNameEdit(null);
@@ -4147,6 +4336,9 @@ export default function App() {
           setFavorites(emptyFavorites());
           pageIconsRef.current = emptyPageIcons();
           setPageIconsData(emptyPageIcons());
+          publicSharesRef.current = emptyPublicShares();
+          setPublicSharesData(emptyPublicShares());
+          setShareDialogPath(null);
           deviceStateRef.current = emptyDeviceState();
           foldStateRef.current = emptyFoldState();
           peekStateRef.current = emptyFoldState();
@@ -5036,6 +5228,7 @@ export default function App() {
 
       await loadFavoritesFromDisk();
       await loadPageIconsFromDisk();
+      await loadPublicSharesFromDisk();
       if (cancelled) return;
       if (treeLoaded) {
         const prunedFavs = pruneFavoritesToTree(favoritesRef.current, nextTree);
@@ -5058,6 +5251,18 @@ export default function App() {
           pageIconsRef.current = prunedIcons;
           setPageIconsData(prunedIcons);
           void pageIconsStoreRef.current!.save(prunedIcons).catch(() => {});
+        }
+        const prunedShares = prunePublicSharesToTree(
+          publicSharesRef.current,
+          nextTree,
+        );
+        if (
+          serializePublicShares(prunedShares) !==
+          serializePublicShares(publicSharesRef.current)
+        ) {
+          publicSharesRef.current = prunedShares;
+          setPublicSharesData(prunedShares);
+          void publicSharesStoreRef.current!.save(prunedShares).catch(() => {});
         }
       }
 
@@ -5145,17 +5350,28 @@ export default function App() {
 
   // Keep personal `#/page/<encoded-path>` URL hash in sync with open page on web
   useEffect(() => {
-    if (!isWebRuntime() || setupStep !== "none" || openPath === null) return;
+    if (
+      !isWebRuntime() ||
+      publicShareId !== null ||
+      setupStep !== "none" ||
+      openPath === null
+    ) {
+      return;
+    }
     const nextHash = buildPersonalPageHash(openPath);
     if (nextHash && window.location.hash !== nextHash) {
       window.history.replaceState(null, "", nextHash);
     }
-  }, [openPath, setupStep]);
+  }, [openPath, publicShareId, setupStep]);
 
-  // Listen to browser hash navigation for personal web links (`#/page/...`)
+  // Listen to browser hash navigation for public (`#/p/...`) and personal (`#/page/...`) web links
   useEffect(() => {
     if (!isWebRuntime()) return;
     const onHashChange = () => {
+      const nextPublicId = parsePublicShareHash(window.location.hash);
+      setPublicShareId(nextPublicId);
+      if (nextPublicId !== null) return;
+
       const target = parsePersonalPageHash(window.location.hash);
       if (!target) return;
       if (!accountRef.current || setupStepRef.current !== "none") {
@@ -5583,6 +5799,24 @@ export default function App() {
     }
   }
 
+  if (isWebRuntime() && publicShareId !== null) {
+    return (
+      <PublicNoteView
+        shareId={publicShareId}
+        onOpenApp={() => {
+          setPublicShareId(null);
+          if (typeof window !== "undefined" && window.location.hash) {
+            window.history.replaceState(
+              null,
+              "",
+              `${window.location.pathname}${window.location.search}`,
+            );
+          }
+        }}
+      />
+    );
+  }
+
   if (!rootReady) {
     return <div className="app-layout" />;
   }
@@ -5943,6 +6177,16 @@ export default function App() {
           onCopyWebLink={
             isWebRuntime() ? (p) => void handleCopyWebLink(p) : undefined
           }
+          onOpenShare={
+            isWebRuntime() && openPath !== null
+              ? () => void handleOpenShare(openPath)
+              : undefined
+          }
+          isPublicShared={
+            isWebRuntime() &&
+            openPath !== null &&
+            getPublicShare(publicSharesData, openPath) !== null
+          }
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
           isFavorite={openPath !== null && isFavorite(favorites, openPath)}
@@ -6077,6 +6321,11 @@ export default function App() {
           onCopyWebLink={
             isWebRuntime()
               ? () => void handleCopyWebLink(menuState.path)
+              : undefined
+          }
+          onShare={
+            isWebRuntime()
+              ? () => void handleOpenShare(menuState.path)
               : undefined
           }
           onCopyFormatted={() => void handleCopyFormatted(menuState.path)}
@@ -6326,6 +6575,46 @@ export default function App() {
             openPage(target);
           }}
           onClose={() => setNotionImportOpen(false)}
+        />
+      )}
+      {isWebRuntime() && shareDialogPath !== null && (
+        <ShareDialog
+          pageTitle={pageTitleFromPath(shareDialogPath)}
+          personalUrl={
+            typeof window !== "undefined"
+              ? buildPersonalPageUrl(window.location.href, shareDialogPath)
+              : ""
+          }
+          publicShare={getPublicShare(publicSharesData, shareDialogPath)}
+          publicUrl={(() => {
+            const rec = getPublicShare(publicSharesData, shareDialogPath);
+            if (!rec || typeof window === "undefined") return null;
+            return buildPublicShareUrl(window.location.href, rec.id);
+          })()}
+          isDemo={account?.mode === "demo"}
+          busy={shareBusy}
+          busyAction={shareBusyAction}
+          error={shareError}
+          onCopyPersonalLink={() => void handleCopyWebLink(shareDialogPath)}
+          onCopyPublicLink={() => {
+            const rec = getPublicShare(publicSharesData, shareDialogPath);
+            if (!rec || typeof window === "undefined") return;
+            void copyText(
+              buildPublicShareUrl(window.location.href, rec.id),
+            ).then(
+              () => showNoticeToast("Public link copied."),
+              () => showNoticeToast("Couldn't copy to the clipboard."),
+            );
+          }}
+          onMakePublic={() => void handleMakePublic()}
+          onUpdatePublic={() => void handleUpdatePublic()}
+          onTurnOffPublic={() => void handleTurnOffPublic()}
+          onClose={() => {
+            if (!shareBusy) {
+              setShareDialogPath(null);
+              setShareError(null);
+            }
+          }}
         />
       )}
       {toast && (

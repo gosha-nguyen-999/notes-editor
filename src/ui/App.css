@@ -5005,3 +5005,348 @@ html.is-capture #root {
   font-size: var(--text-size-small);
   text-align: center;
 }
+
+/* Web Share button, Share dialog, and Public read-only note view (Task 075) */
+.page-share-btn {
+  width: auto;
+  padding: 0 10px;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-size: var(--text-size-small);
+  font-weight: 500;
+}
+
+.page-share-btn.is-public {
+  color: var(--accent);
+}
+
+.page-share-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1a8a4b;
+  flex: 0 0 auto;
+}
+
+.share-dialog {
+  max-width: 480px;
+  gap: var(--space-4);
+}
+
+.share-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.share-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.share-dialog-close:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.share-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.share-section-title {
+  margin: 0;
+  font-size: var(--text-size);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.share-section-note {
+  margin: 0;
+  font-size: var(--text-size-small);
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.share-section-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.share-url-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.share-url-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.share-section-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.public-note-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+
+.public-note-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px var(--space-6);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sidebar);
+}
+
+.public-note-header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.public-note-brand {
+  font-weight: 600;
+  font-size: var(--text-size);
+  color: var(--text);
+}
+
+.public-note-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.public-note-main {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-6);
+}
+
+.public-note-state {
+  max-width: 520px;
+  margin: 64px auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+.public-note-state-title {
+  margin: 0;
+  font-size: var(--text-size);
+  color: var(--text);
+}
+
+.public-note-article {
+  max-width: 760px;
+  margin: 0 auto;
+  padding-bottom: 48px;
+}
+
+.public-note-heading-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.public-note-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.public-note-meta {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-size-small);
+  color: var(--text-muted);
+}
+
+.public-note-body {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.public-note-body h1,
+.public-note-body h2,
+.public-note-body h3,
+.public-note-body h4 {
+  margin: 1.3em 0 0.45em;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.public-note-body h1 {
+  font-size: 1.55em;
+}
+
+.public-note-body h2 {
+  font-size: 1.3em;
+}
+
+.public-note-body h3 {
+  font-size: 1.12em;
+}
+
+.public-note-body p {
+  margin: 0 0 0.85em;
+}
+
+.public-note-body ul,
+.public-note-body ol {
+  margin: 0 0 0.9em;
+  padding-left: 1.5em;
+}
+
+.public-note-body li {
+  margin: 0.25em 0;
+}
+
+.public-note-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.public-note-body code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-sidebar);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.public-note-body pre {
+  margin: 0 0 1em;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  overflow-x: auto;
+}
+
+.public-note-body pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.public-note-body blockquote {
+  margin: 0 0 1em;
+  padding: 4px 0 4px var(--space-3);
+  border-left: 3px solid var(--border);
+  color: var(--text-muted);
+}
+
+.public-table-wrap {
+  margin: 0 0 1.1em;
+  overflow-x: auto;
+}
+
+.public-note-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.public-note-body th,
+.public-note-body td {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.public-note-body th {
+  background: var(--bg-sidebar);
+  font-weight: 600;
+}
+
+.public-toggle {
+  margin: 0 0 0.9em;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.public-toggle > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.public-toggle-body {
+  margin-top: var(--space-2);
+}
+
+.public-toggle-body > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 699px) {
+  .public-note-header {
+    padding: 10px var(--space-3);
+  }
+
+  .public-note-main {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .public-note-title {
+    font-size: 22px;
+  }
+
+  .share-url-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

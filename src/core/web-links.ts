@@ -1,6 +1,40 @@
 export const PERSONAL_PAGE_HASH_PREFIX = "#/page/";
+export const PUBLIC_SHARE_HASH_PREFIX = "#/p/";
+export const SHARE_ID_RE = /^[A-Za-z0-9_-]{8,32}$/;
 
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
+
+/** Returns true iff `id` is a valid public share identifier. */
+export function isValidShareId(id: string): boolean {
+  return SHARE_ID_RE.test(id);
+}
+
+/** Builds a `#/p/<shareId>` hash fragment, or `""` if `shareId` is invalid. */
+export function buildPublicShareHash(shareId: string): string {
+  return isValidShareId(shareId)
+    ? `${PUBLIC_SHARE_HASH_PREFIX}${shareId}`
+    : "";
+}
+
+/** Parses `#/p/<id>` or `/p/<id>`, returning `<id>` if valid or `null`. */
+export function parsePublicShareHash(hash: string): string | null {
+  if (!hash) return null;
+  const normalized = hash.startsWith("#") ? hash : `#${hash}`;
+  if (!normalized.startsWith(PUBLIC_SHARE_HASH_PREFIX)) return null;
+  const id = normalized.slice(PUBLIC_SHARE_HASH_PREFIX.length);
+  return isValidShareId(id) ? id : null;
+}
+
+/** Strips any existing `#...` fragment and appends `#/p/<shareId>` (or base URL if invalid). */
+export function buildPublicShareUrl(
+  currentUrl: string,
+  shareId: string,
+): string {
+  const hashIdx = currentUrl.indexOf("#");
+  const base = hashIdx === -1 ? currentUrl : currentUrl.slice(0, hashIdx);
+  const hash = buildPublicShareHash(shareId);
+  return hash ? `${base}${hash}` : base;
+}
 
 /**
  * Builds an owner-only `#/page/<encoded-path>` hash fragment for a page path.

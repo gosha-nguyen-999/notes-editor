@@ -70,6 +70,8 @@ interface PageViewProps {
   onCopyWebLink?: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
+  onOpenShare?: () => void;
+  isPublicShared?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   pageIcons?: Readonly<Record<string, string>>;
@@ -124,6 +126,8 @@ export function PageView({
   onCopyWebLink,
   onBack,
   onOpenPageMenu,
+  onOpenShare,
+  isPublicShared = false,
   isFavorite = false,
   onToggleFavorite,
   pageIcons,
@@ -300,10 +304,27 @@ export function PageView({
     </button>
   ) : null;
 
+  const shareBtn =
+    !narrow && onOpenShare ? (
+      <button
+        type="button"
+        className={`page-header-action-btn page-share-btn${isPublicShared ? " is-public" : ""}`}
+        aria-label={isPublicShared ? "Share (public link active)" : "Share"}
+        title={isPublicShared ? "Share (public link active)" : "Share"}
+        onClick={onOpenShare}
+      >
+        {isPublicShared && (
+          <span className="page-share-dot" aria-hidden="true" />
+        )}
+        <span>Share</span>
+      </button>
+    ) : null;
+
   const headerRightSlot =
-    matchBar || favoriteBtn || insertImageBtn || attachFileBtn ? (
+    matchBar || shareBtn || favoriteBtn || insertImageBtn || attachFileBtn ? (
       <div className="page-header-right">
         {matchBar}
+        {shareBtn}
         {favoriteBtn}
         {insertImageBtn}
         {attachFileBtn}
