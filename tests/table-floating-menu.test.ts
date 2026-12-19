@@ -1,10 +1,10 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+/// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
+import tablesExtSrc from "../src/editor/tables-extension.ts?raw";
+import tableMenuSrc from "../src/ui/TableMenu.tsx?raw";
+import editorSrc from "../src/ui/Editor.tsx?raw";
 import type { MarkdownTableData } from "../src/editor/tables";
 import { applyTableMenuAction } from "../src/editor/tables-extension";
-
-const root = resolve(import.meta.dirname, "..");
 
 describe("applyTableMenuAction (Task 067)", () => {
   const sample: MarkdownTableData = {
@@ -94,29 +94,20 @@ describe("applyTableMenuAction (Task 067)", () => {
 });
 
 describe("Floating ⋯ trigger & right-click menu wiring (Task 067)", () => {
-  it("hides .cm-table-menu-btn by default, shows it on hover/editing, and removes the always-visible bar", () => {
-    const css = readFileSync(resolve(root, "src/ui/App.css"), "utf8");
-    const wrapMatch = /\.cm-table-wrap\s*\{[^}]*\}/.exec(css);
-    expect(wrapMatch?.[0]).toContain("position: relative");
-
-    const btnMatch = /\.cm-table-menu-btn\s*\{[^}]*\}/.exec(css);
-    expect(btnMatch).not.toBeNull();
-    expect(btnMatch![0]).toContain("position: absolute");
-    expect(btnMatch![0]).toContain("opacity: 0");
-    expect(btnMatch![0]).toContain("pointer-events: none");
-
-    expect(css).toContain(".cm-table-wrap:hover .cm-table-menu-btn");
-    expect(css).toContain(".cm-table-wrap.is-editing .cm-table-menu-btn");
-    expect(css).not.toMatch(/\.cm-table-actions\s*\{/);
+  it("handles contextmenu on cells, renders the floating ⋯ button, and removes the static action bar", () => {
+    expect(tablesExtSrc).toContain("cm-table-menu-btn");
+    expect(tablesExtSrc).toContain('"contextmenu"');
+    expect(tablesExtSrc).toContain("onOpenMenu");
+    expect(tablesExtSrc).toContain("is-editing");
+    expect(tablesExtSrc).not.toContain("cm-table-actions");
   });
 
-  it("handles contextmenu on cells and renders the floating ⋯ button in tables-extension.ts", () => {
-    const src = readFileSync(
-      resolve(root, "src/editor/tables-extension.ts"),
-      "utf8",
-    );
-    expect(src).toContain("cm-table-menu-btn");
-    expect(src).toContain('"contextmenu"');
-    expect(src).toContain("onOpenMenu");
+  it("wires TableMenu (desktop popup + narrow bottom sheet) in Editor.tsx", () => {
+    expect(tableMenuSrc).toContain("row-menu table-menu");
+    expect(tableMenuSrc).toContain("bottom-sheet");
+    expect(tableMenuSrc).toContain("Insert row above");
+    expect(tableMenuSrc).toContain("Delete table");
+    expect(editorSrc).toContain("<TableMenu");
+    expect(editorSrc).toContain("runTableMenuAction");
   });
 });

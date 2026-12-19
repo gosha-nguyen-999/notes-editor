@@ -1,6 +1,6 @@
 # Task 067: Notion-style floating table menu (`⋯` button & right-click context menu)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
