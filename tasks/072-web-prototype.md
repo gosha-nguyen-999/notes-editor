@@ -1,6 +1,6 @@
 # Task 072: Feature 8 throwaway prototype — Web storage, token store & browser auth gate
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -164,8 +164,8 @@ None (throwaway prototype under `prototypes/web-stage0/` — no changes to the m
 - Committing any real OAuth client IDs, secrets, or tokens.
 
 ## Done when
-- [ ] `prototypes/web-stage0/web-proto.ts` implements `MemoryKvStore`, `BrowserIdbKvStore`, `normalizeWebPath`, `WebFileSystemProto`, `WebTokenStoreProto`, and GIS auth helpers with zero new dependencies.
-- [ ] `prototypes/web-stage0/index.html` and `prototypes/web-stage0/RESULTS.md` are created and verified.
-- [ ] `tests/web-proto.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `prototypes/web-stage0/web-proto.ts` implements `MemoryKvStore`, `BrowserIdbKvStore`, `normalizeWebPath`, `WebFileSystemProto`, `WebTokenStoreProto`, and GIS auth helpers with zero new dependencies.
+- [x] `prototypes/web-stage0/index.html` and `prototypes/web-stage0/RESULTS.md` are created and verified.
+- [x] `tests/web-proto.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass with zero changes to `src/` or `src-tauri/`.
+- [x] Pull request opened with the description from `AGENTS.md`.
