@@ -196,6 +196,7 @@ import {
   getLegacyNotesRoot,
   getNotesRoot,
   getReminderPermission,
+  isWebRuntime,
   loadToken,
   notesFileSystem,
   onInboxCaptured,
@@ -212,6 +213,7 @@ import {
   scheduleSyncReminder,
   setNotesRoot,
 } from "../platform";
+import { isGisTokenExpired, parseWebGoogleToken } from "../platform/web-auth";
 import { ChooseFolderScreen } from "./ChooseFolderScreen";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ConflictListDialog } from "./ConflictListDialog";
@@ -1966,6 +1968,23 @@ export default function App() {
       Date.now() < cached.expiresAt - 60_000
     ) {
       return cached.accessToken;
+    }
+    if (isWebRuntime()) {
+      const raw = await loadToken(googleAccountKey(email));
+      const parsed = parseWebGoogleToken(raw);
+      if (parsed && !isGisTokenExpired(parsed.expiresAtMs)) {
+        googleTokenCacheRef.current = {
+          email,
+          accessToken: parsed.accessToken,
+          expiresAt: parsed.expiresAtMs,
+        };
+        return parsed.accessToken;
+      }
+      googleTokenCacheRef.current = null;
+      throw new GoogleAuthError(
+        "invalid-grant",
+        "Google session expired. Sign in again to continue syncing.",
+      );
     }
     const refreshToken = await loadToken(googleAccountKey(email));
     if (!refreshToken) {
@@ -4887,12 +4906,12 @@ export default function App() {
 
   // Register global instant-capture shortcut on desktop whenever the resolved capture key changes
   const captureKey =
-    platform === "desktop"
+    platform === "desktop" && !isWebRuntime()
       ? (resolvedShortcuts.byCommand.capture ?? null)
       : null;
 
   useEffect(() => {
-    if (platform !== "desktop") return;
+    if (platform !== "desktop" || isWebRuntime()) return;
     let cancelled = false;
     void registerCaptureShortcut(captureKey).catch(() => {
       if (!cancelled && captureKey) {
@@ -4908,7 +4927,7 @@ export default function App() {
 
   // Live-update tree and open Inbox page immediately when instant capture writes a note
   useEffect(() => {
-    if (platform !== "desktop") return;
+    if (platform !== "desktop" || isWebRuntime()) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
 

@@ -13,7 +13,12 @@ import {
   discoverOrCreateWorkspace,
   parseGoogleOAuthCallback,
 } from "../core/google-workspace";
-import { runGoogleOAuthLoopback, saveToken } from "../platform";
+import { isWebRuntime, runGoogleOAuthLoopback, saveToken } from "../platform";
+import {
+  fetchGoogleUserEmail,
+  requestBrowserGoogleAccessToken,
+  serializeWebGoogleToken,
+} from "../platform/web-auth";
 
 export interface GoogleOAuthClientConfig {
   clientId: string;
@@ -33,6 +38,9 @@ export interface ConnectGoogleScreenProps {
 
 const ENV_CLIENT_ID =
   (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? "";
+const ENV_WEB_CLIENT_ID =
+  (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined)?.trim() ??
+  "";
 const ENV_CLIENT_SECRET =
   (import.meta.env.VITE_GOOGLE_CLIENT_SECRET as string | undefined)?.trim() ??
   "";
@@ -43,10 +51,14 @@ export function ConnectGoogleScreen({
   onConnected,
   onBack,
 }: ConnectGoogleScreenProps) {
-  const hasEmbeddedClient = ENV_CLIENT_ID.length > 0;
+  const isWeb = isWebRuntime();
+  const embeddedClientId = isWeb
+    ? ENV_WEB_CLIENT_ID || ENV_CLIENT_ID
+    : ENV_CLIENT_ID;
+  const hasEmbeddedClient = embeddedClientId.length > 0;
 
   const [deviceName, setDeviceName] = useState(defaultDeviceNameValue);
-  const [clientId, setClientId] = useState(ENV_CLIENT_ID);
+  const [clientId, setClientId] = useState(embeddedClientId);
   const [clientSecret, setClientSecret] = useState(ENV_CLIENT_SECRET);
   const [showSecret, setShowSecret] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,14 +76,20 @@ export function ConnectGoogleScreen({
     if (busy) return;
     setError(null);
 
-    const resolvedClientId = (hasEmbeddedClient ? ENV_CLIENT_ID : clientId).trim();
+    const resolvedClientId = (
+      hasEmbeddedClient ? embeddedClientId : clientId
+    ).trim();
     const resolvedClientSecret = (
       hasEmbeddedClient ? ENV_CLIENT_SECRET : clientSecret
     ).trim();
     const finalDevice = deviceName.trim() || defaultDeviceNameValue;
 
     if (!resolvedClientId) {
-      setError("Enter a Google OAuth Desktop Client ID.");
+      setError(
+        isWeb
+          ? "Enter a Google OAuth Web Client ID."
+          : "Enter a Google OAuth Desktop Client ID.",
+      );
       return;
     }
     if (!finalDevice) {
@@ -80,8 +98,48 @@ export function ConnectGoogleScreen({
     }
 
     setBusy(true);
-    setStatusNote("Waiting for Google sign-in in your browser…");
+    setStatusNote(
+      isWeb
+        ? "Waiting for Google sign-in…"
+        : "Waiting for Google sign-in in your browser…",
+    );
     try {
+      if (isWeb) {
+        const gisToken = await requestBrowserGoogleAccessToken({
+          clientId: resolvedClientId,
+          prompt: "select_account",
+        });
+
+        setStatusNote("Completing sign-in…");
+        const email = await fetchGoogleUserEmail(gisToken.accessToken);
+
+        setStatusNote("Setting up your Notes Editor folder on Google Drive…");
+        const driveClient = new GoogleDriveClient(gisToken.accessToken);
+        const workspace = await discoverOrCreateWorkspace(driveClient);
+
+        await saveToken(
+          googleAccountKey(email),
+          serializeWebGoogleToken({
+            accessToken: gisToken.accessToken,
+            expiresAtMs: gisToken.expiresAtMs,
+          }),
+        );
+
+        await onConnected(
+          {
+            version: 1,
+            mode: "google",
+            deviceName: finalDevice.slice(0, 40),
+            email,
+            rootFolderId: workspace.rootFolderId,
+            rootFolderName: workspace.rootFolderName,
+          },
+          workspace.isExisting,
+          { clientId: resolvedClientId },
+        );
+        return;
+      }
+
       const codeVerifier = generateCodeVerifier();
       const codeChallenge = await deriveCodeChallenge(codeVerifier);
       const state = generateCodeVerifier(43);
@@ -199,12 +257,26 @@ export function ConnectGoogleScreen({
         {!hasEmbeddedClient && (
           <section className="connect-step">
             <div className="connect-step-heading">
-              <span>Google OAuth Desktop Client</span>
+              <span>
+                {isWeb
+                  ? "Google OAuth Web Client"
+                  : "Google OAuth Desktop Client"}
+              </span>
             </div>
             <p className="connect-template-row">
-              Create a <strong>Desktop app</strong> OAuth 2.0 client in Google
-              Cloud Console with Google Drive API enabled, then paste its Client
-              ID below.
+              {isWeb ? (
+                <>
+                  Create a <strong>Web application</strong> OAuth 2.0 client in
+                  Google Cloud Console with Google Drive API enabled, then paste
+                  its Client ID below.
+                </>
+              ) : (
+                <>
+                  Create a <strong>Desktop app</strong> OAuth 2.0 client in
+                  Google Cloud Console with Google Drive API enabled, then paste
+                  its Client ID below.
+                </>
+              )}
             </p>
             <label
               className="connect-field-label"
@@ -227,67 +299,71 @@ export function ConnectGoogleScreen({
               }}
             />
 
-            <label
-              className="connect-field-label"
-              htmlFor="connect-google-client-secret"
-              style={{ marginTop: 10 }}
-            >
-              Client Secret (optional)
-            </label>
-            <div className="connect-token-wrap">
-              <input
-                id="connect-google-client-secret"
-                type={showSecret ? "text" : "password"}
-                className="connect-input connect-token-input"
-                placeholder="GOCSPX-…"
-                value={clientSecret}
-                disabled={busy}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => {
-                  setClientSecret(e.target.value);
-                  if (error) setError(null);
-                }}
-              />
-              <button
-                type="button"
-                className="connect-eye-btn"
-                aria-label={showSecret ? "Hide secret" : "Show secret"}
-                title={showSecret ? "Hide secret" : "Show secret"}
-                onClick={() => setShowSecret((v) => !v)}
-              >
-                {showSecret ? (
-                  <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-                    <path
-                      d="M3 3l14 14M8.5 8.6A2.5 2.5 0 0011.4 11.5M5.2 6.5C3.4 7.7 2.2 9.4 2 10c.7 1.8 3.6 5.5 8 5.5 1.3 0 2.5-.3 3.5-.8M10 4.5c4.4 0 7.3 3.7 8 5.5-.3.8-1 2-2.2 3.1"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-                    <path
-                      d="M2 10c.7-1.8 3.6-5.5 8-5.5s7.3 3.7 8 5.5c-.7 1.8-3.6 5.5-8 5.5S2.7 11.8 2 10z"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinejoin="round"
-                    />
-                    <circle
-                      cx="10"
-                      cy="10"
-                      r="2.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    />
-                  </svg>
-                )}
-              </button>
-            </div>
+            {!isWeb && (
+              <>
+                <label
+                  className="connect-field-label"
+                  htmlFor="connect-google-client-secret"
+                  style={{ marginTop: 10 }}
+                >
+                  Client Secret (optional)
+                </label>
+                <div className="connect-token-wrap">
+                  <input
+                    id="connect-google-client-secret"
+                    type={showSecret ? "text" : "password"}
+                    className="connect-input connect-token-input"
+                    placeholder="GOCSPX-…"
+                    value={clientSecret}
+                    disabled={busy}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => {
+                      setClientSecret(e.target.value);
+                      if (error) setError(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="connect-eye-btn"
+                    aria-label={showSecret ? "Hide secret" : "Show secret"}
+                    title={showSecret ? "Hide secret" : "Show secret"}
+                    onClick={() => setShowSecret((v) => !v)}
+                  >
+                    {showSecret ? (
+                      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                        <path
+                          d="M3 3l14 14M8.5 8.6A2.5 2.5 0 0011.4 11.5M5.2 6.5C3.4 7.7 2.2 9.4 2 10c.7 1.8 3.6 5.5 8 5.5 1.3 0 2.5-.3 3.5-.8M10 4.5c4.4 0 7.3 3.7 8 5.5-.3.8-1 2-2.2 3.1"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                        <path
+                          d="M2 10c.7-1.8 3.6-5.5 8-5.5s7.3 3.7 8 5.5c-.7 1.8-3.6 5.5-8 5.5S2.7 11.8 2 10z"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinejoin="round"
+                        />
+                        <circle
+                          cx="10"
+                          cy="10"
+                          r="2.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         )}
 

@@ -1,6 +1,6 @@
 # Task 073: Web platform layer (IndexedDB storage, browser tokens, Web GIS auth & runtime switching)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -76,10 +76,10 @@ None (platform & auth plumbing — Web Welcome screen, Demo mode, and Web screen
 - Deleting `prototypes/web-stage0/`.
 
 ## Done when
-- [ ] `src/platform/web-fs.ts` implements `WebFileSystem` (with atomic `replaceBatch` rename), `BrowserIdbKvStore`, `MemoryKvStore`, `normalizeWebPath`, and `WebTokenStore`.
-- [ ] `src/platform/web-auth.ts` implements GIS helpers, `serializeWebGoogleToken` / `parseWebGoogleToken`, `fetchGoogleUserEmail`, and `requestBrowserGoogleAccessToken`.
-- [ ] `src/platform/index.ts` exports `isTauriRuntime`, `isWebRuntime`, `clearWebNotesStorage`, `resetWebStorage` and routes all platform functions cleanly on web without calling Tauri `invoke`/`listen`.
-- [ ] `src/ui/ConnectGoogleScreen.tsx` and `src/ui/App.tsx` support Web GIS sign-in and expired-session handling cleanly.
-- [ ] `tests/web-platform.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `src/platform/web-fs.ts` implements `WebFileSystem` (with atomic `replaceBatch` rename), `BrowserIdbKvStore`, `MemoryKvStore`, `normalizeWebPath`, and `WebTokenStore`.
+- [x] `src/platform/web-auth.ts` implements GIS helpers, `serializeWebGoogleToken` / `parseWebGoogleToken`, `fetchGoogleUserEmail`, and `requestBrowserGoogleAccessToken`.
+- [x] `src/platform/index.ts` exports `isTauriRuntime`, `isWebRuntime`, `clearWebNotesStorage`, `resetWebStorage` and routes all platform functions cleanly on web without calling Tauri `invoke`/`listen`.
+- [x] `src/ui/ConnectGoogleScreen.tsx` and `src/ui/App.tsx` support Web GIS sign-in and expired-session handling cleanly.
+- [x] `tests/web-platform.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Pull request opened with the description from `AGENTS.md`.
