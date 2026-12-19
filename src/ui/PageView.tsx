@@ -71,6 +71,7 @@ interface PageViewProps {
   onOpenPageMenu: (path: string) => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  pageIcons?: Readonly<Record<string, string>>;
   pageIcon?: string | null;
   onOpenIconPicker?: (anchor: { x: number; y: number } | null) => void;
   onInsertImage?: () => void;
@@ -123,6 +124,7 @@ export function PageView({
   onOpenPageMenu,
   isFavorite = false,
   onToggleFavorite,
+  pageIcons,
   pageIcon = null,
   onOpenIconPicker,
   onInsertImage,
@@ -312,6 +314,7 @@ export function PageView({
         path={openPath}
         narrow={narrow}
         tree={tree}
+        pageIcons={pageIcons}
         currentIcon={pageIcon}
         onOpenIconPicker={onOpenIconPicker}
         onOpenPage={onOpenPage}

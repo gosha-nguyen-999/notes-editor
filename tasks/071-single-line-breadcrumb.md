@@ -1,6 +1,6 @@
 # Task 071: Single-line breadcrumb with Notion-style `…` ancestor menu (desktop & mobile)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -76,10 +76,10 @@ Open the app on sample/test notes with a 5-level nested path (e.g. `Workspace / 
 - Dynamic pixel-width measurement (`ResizeObserver`) for every intermediate resize step — CSS `nowrap` + `text-overflow: ellipsis` handles arbitrary window widths smoothly on top of the `>3` / `>2` middle collapse.
 
 ## Done when
-- [ ] `collapseBreadcrumb` exported from `src/core/tree-view.ts`.
-- [ ] `src/ui/Breadcrumb.tsx` uses `collapseBreadcrumb` on both desktop and mobile and opens a floating menu / bottom sheet from `…`.
-- [ ] `src/ui/App.css` enforces single-line `flex-wrap: nowrap` and ellipsis truncation on desktop and mobile.
-- [ ] `tests/single-line-breadcrumb.test.ts` passes (without editing it).
-- [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Screenshots saved in `tasks/screenshots/071/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] `collapseBreadcrumb` exported from `src/core/tree-view.ts`.
+- [x] `src/ui/Breadcrumb.tsx` uses `collapseBreadcrumb` on both desktop and mobile and opens a floating menu / bottom sheet from `…`.
+- [x] `src/ui/App.css` enforces single-line `flex-wrap: nowrap` and ellipsis truncation on desktop and mobile.
+- [x] `tests/single-line-breadcrumb.test.ts` passes (without editing it).
+- [x] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
+- [x] Screenshots saved in `tasks/screenshots/071/`.
+- [x] Pull request opened with the description from `AGENTS.md`.

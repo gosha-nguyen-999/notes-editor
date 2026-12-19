@@ -36,11 +36,25 @@ export function visibleRows(
   return rows;
 }
 
+export interface BreadcrumbPart {
+  name: string;
+  path: string;
+}
+
+export interface CollapsedBreadcrumb {
+  /** Leading visible segments before `…` (0 or 1 segment). */
+  leading: BreadcrumbPart[];
+  /** Hidden ancestor segments shown inside the `…` menu (empty when not collapsed). */
+  hidden: BreadcrumbPart[];
+  /** Trailing visible segments after `…` (parent + current on desktop, current only on narrow). */
+  trailing: BreadcrumbPart[];
+}
+
 /** One part per level: "Work/Week 2" → [{name: "Work", path: "Work"}, {name: "Week 2", path: "Work/Week 2"}]. "" → []. */
-export function breadcrumb(path: string): { name: string; path: string }[] {
+export function breadcrumb(path: string): BreadcrumbPart[] {
   if (path === "") return [];
   const parts = path.split("/");
-  const crumbs: { name: string; path: string }[] = [];
+  const crumbs: BreadcrumbPart[] = [];
   let current = "";
 
   for (const part of parts) {
@@ -49,6 +63,32 @@ export function breadcrumb(path: string): { name: string; path: string }[] {
   }
 
   return crumbs;
+}
+
+/** Collapses deep breadcrumbs for single-line display (desktop: >3 levels → Root › … › Parent › Current; mobile: >2 levels → … › Current). */
+export function collapseBreadcrumb(
+  parts: readonly BreadcrumbPart[],
+  narrow: boolean,
+): CollapsedBreadcrumb {
+  if (narrow) {
+    if (parts.length <= 2) {
+      return { leading: [], hidden: [], trailing: [...parts] };
+    }
+    return {
+      leading: [],
+      hidden: parts.slice(0, -1),
+      trailing: [parts[parts.length - 1]],
+    };
+  }
+
+  if (parts.length <= 3) {
+    return { leading: [], hidden: [], trailing: [...parts] };
+  }
+  return {
+    leading: [parts[0]],
+    hidden: parts.slice(1, -2),
+    trailing: parts.slice(-2),
+  };
 }
 
 /** A new set with every parent of `path` expanded (not `path` itself). */
