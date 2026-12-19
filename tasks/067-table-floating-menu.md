@@ -1,6 +1,6 @@
 # Task 067: Notion-style floating table menu (`⋯` button & right-click context menu)
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -122,11 +122,11 @@ Open the app on sample/test notes (never any real notes repo or private notes) a
 - Column alignment toggle items or drag-to-reorder rows/columns.
 
 ## Done when
-- [ ] Static `.cm-table-actions` bar removed; tables show zero buttons when idle.
-- [ ] Subtle floating `⋯` button appears on hover / cell edit, and right-clicking any cell opens the floating menu for that cell.
-- [ ] `src/editor/tables-extension.ts` exports `applyTableMenuAction`, `runTableMenuAction`, `TableMenuAction`, and `TableMenuRequest`.
-- [ ] `src/ui/TableMenu.tsx` renders the floating menu (desktop popup + narrow bottom sheet) and is wired in `src/ui/Editor.tsx`.
-- [ ] `tests/table-floating-menu.test.ts` passes (without editing it).
+- [x] Static `.cm-table-actions` bar removed; tables show zero buttons when idle.
+- [x] Subtle floating `⋯` button appears on hover / cell edit, and right-clicking any cell opens the floating menu for that cell.
+- [x] `src/editor/tables-extension.ts` exports `applyTableMenuAction`, `runTableMenuAction`, `TableMenuAction`, and `TableMenuRequest`.
+- [x] `src/ui/TableMenu.tsx` renders the floating menu (desktop popup + narrow bottom sheet) and is wired in `src/ui/Editor.tsx`.
+- [x] `tests/table-floating-menu.test.ts` passes (without editing it).
 - [ ] `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` pass.
-- [ ] Screenshots saved in `tasks/screenshots/067/`.
-- [ ] Pull request opened with the description from `AGENTS.md`.
+- [x] Screenshots saved in `tasks/screenshots/067/`.
+- [x] Pull request opened with the description from `AGENTS.md`.

@@ -1058,6 +1058,24 @@
   color: var(--error);
 }
 
+.row-menu-item:disabled,
+.sheet-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.row-menu-item:disabled:hover,
+.sheet-item:disabled:hover,
+.sheet-item:disabled:active {
+  background: transparent;
+}
+
+.row-menu-sep {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border);
+}
+
 /* Link styling, popup, form, and blocked-link notice */
 .editor-host .md-link {
   color: var(--accent);
@@ -4377,8 +4395,9 @@ html.is-capture #root {
   background: var(--border);
 }
 
-/* Editable Markdown table widget (task 066) */
+/* Editable Markdown table widget (tasks 066 & 067) */
 .cm-table-wrap {
+  position: relative;
   display: block;
   margin: var(--space-2) 0 var(--space-3);
   font-family: var(--font-ui);
@@ -4499,53 +4518,47 @@ html.is-capture #root {
   text-align: inherit;
 }
 
-.cm-table-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-}
-
-.cm-table-action-btn {
+.cm-table-menu-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 24px;
-  padding: 2px var(--space-2);
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
   color: var(--text-muted);
   font-family: var(--font-ui);
   font-size: var(--text-size-small);
-  line-height: 1.3;
+  line-height: 1;
   cursor: pointer;
   user-select: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, background 100ms ease, color 100ms ease;
 }
 
-.cm-table-action-btn:hover:not(:disabled) {
+.cm-table-wrap:hover .cm-table-menu-btn,
+.cm-table-wrap:focus-within .cm-table-menu-btn,
+.cm-table-wrap.is-editing .cm-table-menu-btn,
+.cm-table-menu-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cm-table-menu-btn:hover {
   background: var(--bg-hover);
   color: var(--text);
 }
 
-.cm-table-action-btn.cm-table-action-danger {
-  margin-left: auto;
-}
-
-.cm-table-action-btn.cm-table-action-danger:hover:not(:disabled) {
-  color: var(--error);
-  border-color: color-mix(in srgb, var(--error) 40%, var(--border));
-}
-
-.cm-table-action-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 @media (max-width: 699px) {
-  .cm-table-action-btn {
-    min-height: 32px;
-    padding: var(--space-1) var(--space-2);
+  .cm-table-menu-btn {
+    width: 32px;
+    height: 32px;
   }
 }

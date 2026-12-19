@@ -26,9 +26,30 @@ import {
 import { isOpen } from "./toggles";
 import { toggleField } from "./toggles-extension";
 
+export type TableMenuAction =
+  | "insert-row-above"
+  | "insert-row-below"
+  | "delete-row"
+  | "insert-col-left"
+  | "insert-col-right"
+  | "delete-col"
+  | "delete-table";
+
+export interface TableMenuRequest {
+  tableFrom: number;
+  /** Target row (`-1` for header, `0..rowCount-1` for body row, `null` when opened without a specific cell). */
+  row: number | null;
+  /** Target column (`0..colCount-1`, or `null` when opened without a specific cell). */
+  col: number | null;
+  rowCount: number;
+  colCount: number;
+  anchor: { x: number; y: number };
+}
+
 export interface TableUiHandlers {
   onOpenLink: (href: string) => void;
   onOpenPageLink: (target: string) => void;
+  onOpenMenu?: (req: TableMenuRequest) => void;
 }
 
 export interface TableCellTarget {
@@ -39,7 +60,7 @@ export interface TableCellTarget {
 
 const tableUiHandlers = new WeakMap<EditorView, TableUiHandlers>();
 
-/** Register link & page-link click handlers for tables inside a mounted EditorView. */
+/** Register link, page-link, and floating menu handlers for tables inside a mounted EditorView. */
 export function registerTableUiHandlers(
   view: EditorView,
   handlers: TableUiHandlers | null,
@@ -136,6 +157,142 @@ export function tableEditChange(
   return { from: table.from, to: table.to, insert };
 }
 
+/** Pure table mutation helper for floating table menu actions (excluding `delete-table`). */
+export function applyTableMenuAction(
+  data: MarkdownTableData,
+  action: Exclude<TableMenuAction, "delete-table">,
+  row: number | null,
+  col: number | null,
+): { data: MarkdownTableData; focus: { row: number; col: number } | null } {
+  switch (action) {
+    case "insert-row-above": {
+      if (row === null || row < 0) {
+        return { data, focus: null };
+      }
+      const targetRow = Math.min(row, data.rows.length);
+      return {
+        data: insertTableRow(data, targetRow - 1),
+        focus: { row: targetRow, col: col ?? 0 },
+      };
+    }
+
+    case "insert-row-below": {
+      if (row !== null && row >= 0) {
+        const targetRow = Math.min(row, data.rows.length - 1);
+        return {
+          data: insertTableRow(data, targetRow),
+          focus: { row: targetRow + 1, col: col ?? 0 },
+        };
+      }
+      if (row === -1) {
+        return {
+          data: insertTableRow(data, -1),
+          focus: { row: 0, col: col ?? 0 },
+        };
+      }
+      return {
+        data: insertTableRow(data, data.rows.length - 1),
+        focus: { row: data.rows.length, col: 0 },
+      };
+    }
+
+    case "delete-row": {
+      if (data.rows.length === 0 || row === -1) {
+        return { data, focus: null };
+      }
+      const targetRow = row ?? data.rows.length - 1;
+      return {
+        data: deleteTableRow(data, targetRow),
+        focus: null,
+      };
+    }
+
+    case "insert-col-left": {
+      const targetCol = col ?? 0;
+      return {
+        data: insertTableColumn(data, targetCol - 1),
+        focus: { row: row ?? -1, col: targetCol },
+      };
+    }
+
+    case "insert-col-right": {
+      const targetCol = col ?? data.headers.length - 1;
+      return {
+        data: insertTableColumn(data, targetCol),
+        focus: { row: row ?? -1, col: targetCol + 1 },
+      };
+    }
+
+    case "delete-col": {
+      if (data.headers.length <= 1) {
+        return { data, focus: null };
+      }
+      const targetCol = col ?? data.headers.length - 1;
+      return {
+        data: deleteTableColumn(data, targetCol),
+        focus: null,
+      };
+    }
+  }
+}
+
+/** Dispatches a floating table menu action as a single undoable CodeMirror transaction. */
+export function runTableMenuAction(
+  view: EditorView,
+  tableFrom: number,
+  action: TableMenuAction,
+  row: number | null,
+  col: number | null,
+): void {
+  const field = view.state.field(tablesField, false);
+  const table = field?.tables.find((t) => t.from === tableFrom);
+  if (!table) return;
+
+  const doc = view.state.doc.toString();
+
+  if (action === "delete-table") {
+    let delFrom = table.from;
+    let delTo = table.to;
+    if (delTo < doc.length && doc[delTo] === "\n") {
+      delTo += 1;
+    } else if (delFrom > 0 && doc[delFrom - 1] === "\n") {
+      delFrom -= 1;
+    }
+
+    view.dispatch({
+      changes: { from: delFrom, to: delTo, insert: "" },
+      selection: { anchor: delFrom },
+      userEvent: "input",
+      annotations: isolateHistory.of("full"),
+    });
+    view.focus();
+    return;
+  }
+
+  const { data: nextData, focus } = applyTableMenuAction(
+    table,
+    action,
+    row,
+    col,
+  );
+  const change = tableEditChange(doc, table, nextData);
+  if (!change) return;
+
+  if (focus) {
+    pendingFocusByView.set(view, {
+      from: table.from,
+      row: focus.row,
+      col: focus.col,
+    });
+  }
+
+  view.dispatch({
+    changes: change,
+    userEvent: "input",
+    annotations: isolateHistory.of("full"),
+  });
+}
+
 function tableContentEqual(a: MarkdownTableData, b: MarkdownTableData): boolean {
   if (a.headers.length !== b.headers.length) return false;
   for (let i = 0; i < a.headers.length; i++) {
@@ -171,8 +328,6 @@ class TableWidgetController {
   private readonly tableEl: HTMLTableElement;
   private readonly theadEl: HTMLTableSectionElement;
   private readonly tbodyEl: HTMLTableSectionElement;
-  private readonly deleteRowBtn: HTMLButtonElement;
-  private readonly deleteColBtn: HTMLButtonElement;
 
   private table: MarkdownTable;
   private view: EditorView;
@@ -203,70 +358,47 @@ class TableWidgetController {
     scroll.appendChild(tableEl);
     wrap.appendChild(scroll);
 
-    const actions = document.createElement("div");
-    actions.className = "cm-table-actions";
-
-    const addRowBtn = this.makeActionButton("+ Row", "Add row", () =>
-      this.handleAddRow(),
-    );
-    const addColBtn = this.makeActionButton("+ Column", "Add column", () =>
-      this.handleAddColumn(),
-    );
-    const deleteRowBtn = this.makeActionButton("− Row", "Delete row", () =>
-      this.handleDeleteRow(),
-    );
-    const deleteColBtn = this.makeActionButton(
-      "− Column",
-      "Delete column",
-      () => this.handleDeleteColumn(),
-    );
-    const deleteTableBtn = this.makeActionButton(
-      "Delete table",
-      "Delete table",
-      () => this.handleDeleteTable(),
-    );
-    deleteTableBtn.classList.add("cm-table-action-danger");
-
-    actions.appendChild(addRowBtn);
-    actions.appendChild(addColBtn);
-    actions.appendChild(deleteRowBtn);
-    actions.appendChild(deleteColBtn);
-    actions.appendChild(deleteTableBtn);
-    wrap.appendChild(actions);
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "cm-table-menu-btn";
+    menuBtn.tabIndex = -1;
+    menuBtn.setAttribute("aria-label", "Table actions");
+    menuBtn.title = "Table actions";
+    menuBtn.textContent = "⋯";
+    menuBtn.addEventListener("mousedown", (e) => {
+      // Preserve active cell and any pending edits until click reads them
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    menuBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const targetRow = this.activeCell ? this.activeCell.row : null;
+      const targetCol = this.activeCell ? this.activeCell.col : null;
+      this.commitActiveCell(null, false);
+      const rect = menuBtn.getBoundingClientRect();
+      tableUiHandlers.get(this.view)?.onOpenMenu?.({
+        tableFrom: this.table.from,
+        row: targetRow,
+        col: targetCol,
+        rowCount: this.table.rows.length,
+        colCount: this.table.headers.length,
+        anchor: { x: rect.right, y: rect.bottom + 4 },
+      });
+    });
+    wrap.appendChild(menuBtn);
 
     this.root = wrap;
     this.tableEl = tableEl;
     this.theadEl = theadEl;
     this.tbodyEl = tbodyEl;
-    this.deleteRowBtn = deleteRowBtn;
-    this.deleteColBtn = deleteColBtn;
 
     this.renderTable();
     this.consumePendingFocus();
   }
 
-  private makeActionButton(
-    label: string,
-    ariaLabel: string,
-    onClick: () => void,
-  ): HTMLButtonElement {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "cm-table-action-btn";
-    btn.tabIndex = -1;
-    btn.textContent = label;
-    btn.setAttribute("aria-label", ariaLabel);
-    btn.addEventListener("mousedown", (e) => {
-      // Preserve active cell selection until click handler reads it
-      e.preventDefault();
-      e.stopPropagation();
-    });
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      onClick();
-    });
-    return btn;
+  private setEditingState(editing: boolean): void {
+    this.root.classList.toggle("is-editing", editing);
   }
 
   update(nextTable: MarkdownTable, view: EditorView): void {
@@ -277,17 +409,11 @@ class TableWidgetController {
     if (contentChanged) {
       this.activeCell = null;
       this.activeInput = null;
+      this.setEditingState(false);
       this.renderTable();
-    } else {
-      this.syncActionButtons();
     }
 
     this.consumePendingFocus();
-  }
-
-  private syncActionButtons(): void {
-    this.deleteRowBtn.disabled = this.table.rows.length === 0;
-    this.deleteColBtn.disabled = this.table.headers.length <= 1;
   }
 
   private renderTable(): void {
@@ -312,8 +438,6 @@ class TableWidgetController {
       }
       this.tbodyEl.appendChild(tr);
     }
-
-    this.syncActionButtons();
   }
 
   private setupCellElement(
@@ -424,6 +548,22 @@ class TableWidgetController {
       e.stopPropagation();
       this.enterEditMode(row, col);
     });
+
+    cellEl.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const x = e.clientX;
+      const y = e.clientY;
+      this.commitActiveCell(null, false);
+      tableUiHandlers.get(this.view)?.onOpenMenu?.({
+        tableFrom: this.table.from,
+        row,
+        col,
+        rowCount: this.table.rows.length,
+        colCount: this.table.headers.length,
+        anchor: { x, y },
+      });
+    });
   }
 
   private renderCellReadView(
@@ -496,6 +636,7 @@ class TableWidgetController {
     const value = this.getCellValue(row, col);
     this.activeCell = { row, col };
     this.originalValue = value;
+    this.setEditingState(true);
 
     cellEl.classList.add("cm-table-cell-editing");
     cellEl.textContent = "";
@@ -506,7 +647,9 @@ class TableWidgetController {
     textarea.value = value;
     textarea.setAttribute(
       "aria-label",
-      row === -1 ? `Header column ${col + 1}` : `Row ${row + 1}, column ${col + 1}`,
+      row === -1
+        ? `Header column ${col + 1}`
+        : `Row ${row + 1}, column ${col + 1}`,
     );
 
     const alignment = this.table.alignments[col] ?? null;
@@ -584,6 +727,7 @@ class TableWidgetController {
     this.committing = true;
     this.activeCell = null;
     this.activeInput = null;
+    this.setEditingState(false);
     const cellEl = this.getCellElement(row, col);
     if (cellEl) {
       this.renderCellReadView(cellEl, original);
@@ -629,6 +773,7 @@ class TableWidgetController {
     this.committing = true;
     this.activeCell = null;
     this.activeInput = null;
+    this.setEditingState(false);
 
     const doc = this.view.state.doc.toString();
     const change =
@@ -661,109 +806,6 @@ class TableWidgetController {
       this.enterEditMode(nextFocus.row, nextFocus.col);
     }
     return false;
-  }
-
-  private dispatchTableTransform(
-    transform: (data: MarkdownTableData) => MarkdownTableData,
-    nextFocus: { row: number; col: number } | null,
-  ): void {
-    const baseData = this.buildPendingData();
-    const nextData = transform(baseData);
-
-    this.committing = true;
-    this.activeCell = null;
-    this.activeInput = null;
-
-    const doc = this.view.state.doc.toString();
-    const change = tableEditChange(doc, this.table, nextData);
-    if (change) {
-      if (nextFocus) {
-        pendingFocusByView.set(this.view, {
-          from: this.table.from,
-          row: nextFocus.row,
-          col: nextFocus.col,
-        });
-      }
-      this.view.dispatch({
-        changes: change,
-        userEvent: "input",
-        annotations: isolateHistory.of("full"),
-      });
-    }
-    this.committing = false;
-  }
-
-  private handleAddRow(): void {
-    const afterRow =
-      this.activeCell && this.activeCell.row >= 0
-        ? this.activeCell.row
-        : this.table.rows.length - 1;
-    const newRowIdx = Math.max(0, Math.min(this.table.rows.length, afterRow + 1));
-    this.dispatchTableTransform(
-      (data) => insertTableRow(data, afterRow),
-      { row: newRowIdx, col: 0 },
-    );
-  }
-
-  private handleAddColumn(): void {
-    const afterCol = this.activeCell
-      ? this.activeCell.col
-      : this.table.headers.length - 1;
-    const newColIdx = Math.max(
-      0,
-      Math.min(this.table.headers.length, afterCol + 1),
-    );
-    this.dispatchTableTransform(
-      (data) => insertTableColumn(data, afterCol),
-      { row: -1, col: newColIdx },
-    );
-  }
-
-  private handleDeleteRow(): void {
-    if (this.table.rows.length === 0) return;
-    const rowToDelete =
-      this.activeCell && this.activeCell.row >= 0
-        ? this.activeCell.row
-        : this.table.rows.length - 1;
-    this.dispatchTableTransform(
-      (data) => deleteTableRow(data, rowToDelete),
-      null,
-    );
-  }
-
-  private handleDeleteColumn(): void {
-    if (this.table.headers.length <= 1) return;
-    const colToDelete = this.activeCell
-      ? this.activeCell.col
-      : this.table.headers.length - 1;
-    this.dispatchTableTransform(
-      (data) => deleteTableColumn(data, colToDelete),
-      null,
-    );
-  }
-
-  private handleDeleteTable(): void {
-    this.committing = true;
-    this.activeCell = null;
-    this.activeInput = null;
-
-    const doc = this.view.state.doc.toString();
-    let delFrom = this.table.from;
-    let delTo = this.table.to;
-    if (delTo < doc.length && doc[delTo] === "\n") {
-      delTo += 1;
-    } else if (delFrom > 0 && doc[delFrom - 1] === "\n") {
-      delFrom -= 1;
-    }
-
-    this.view.dispatch({
-      changes: { from: delFrom, to: delTo, insert: "" },
-      selection: { anchor: delFrom },
-      userEvent: "input",
-      annotations: isolateHistory.of("full"),
-    });
-    this.committing = false;
-    this.view.focus();
   }
 }
 
