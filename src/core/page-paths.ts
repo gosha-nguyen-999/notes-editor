@@ -197,3 +197,85 @@ export function matchPastedPagePath(
   if (foldedPage.includes(foldedQuery)) return 2;
   return null;
 }
+
+/** Formats a page path with spaced slashes for display (e.g. `"Work/Week 2/Mon"` → `"Work / Week 2 / Mon"`). */
+export function formatDisplayPath(path: string): string {
+  return path.split("/").join(" / ");
+}
+
+function collectTreeNodes(nodes: TreeNode[], out: TreeNode[]): void {
+  for (const node of nodes) {
+    out.push(node);
+    if (node.children.length > 0) {
+      collectTreeNodes(node.children, out);
+    }
+  }
+}
+
+/**
+ * Resolves a typed or pasted path from the breadcrumb address bar against `tree`.
+ * Supports full paths, spaced slashes, breadcrumbs, backslashes, wikilinks, `.md`,
+ * suffix matches, and single-segment page names (accent- and case-insensitive).
+ */
+export function resolveBreadcrumbPath(
+  tree: TreeNode[],
+  rawInput: string,
+): string | null {
+  const trimmed = rawInput.trim();
+  if (trimmed === "") return null;
+
+  const nodes: TreeNode[] = [];
+  collectTreeNodes(tree, nodes);
+  if (nodes.length === 0) return null;
+
+  const parsed = parsePastedPagePath(trimmed);
+  if (parsed !== null) {
+    let bestRank = Infinity;
+    let bestPath: string | null = null;
+    for (const node of nodes) {
+      const rank = matchPastedPagePath(node.path, parsed);
+      if (rank !== null && rank < bestRank) {
+        bestRank = rank;
+        bestPath = node.path;
+        if (bestRank === 0) break;
+      }
+    }
+    return bestPath;
+  }
+
+  let clean = trimmed;
+  if (clean.length >= 2) {
+    const first = clean[0];
+    const last = clean[clean.length - 1];
+    if (
+      (first === "`" && last === "`") ||
+      (first === '"' && last === '"') ||
+      (first === "'" && last === "'")
+    ) {
+      clean = clean.slice(1, -1).trim();
+    }
+  }
+
+  const folded = foldText(clean);
+  if (folded === "") return null;
+
+  let bestRank = Infinity;
+  let bestPath: string | null = null;
+  for (const node of nodes) {
+    let rank: number | null = null;
+    const foldedPath = foldText(node.path);
+    if (foldedPath === folded) {
+      rank = 0;
+    } else if (foldText(node.name) === folded) {
+      rank = 1;
+    } else if (foldedPath.includes(folded)) {
+      rank = 2;
+    }
+    if (rank !== null && rank < bestRank) {
+      bestRank = rank;
+      bestPath = node.path;
+      if (bestRank === 0) break;
+    }
+  }
+  return bestPath;
+}

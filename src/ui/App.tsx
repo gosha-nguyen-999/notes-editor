@@ -3442,6 +3442,19 @@ export default function App() {
     [runDuplicate],
   );
 
+  const handleCopyPath = useCallback(
+    async (displayPath: string) => {
+      try {
+        await copyText(displayPath);
+        showNoticeToast("Copied path.");
+      } catch (err: unknown) {
+        console.error("Failed to copy path:", err);
+        showNoticeToast("Couldn't copy to the clipboard.");
+      }
+    },
+    [showNoticeToast],
+  );
+
   const handleCopyLink = useCallback(
     async (path: string) => {
       setMenuState(null);
@@ -5602,6 +5615,8 @@ export default function App() {
           recentPages={deviceStateRef.current.places.map((p) => p.path)}
           onOpenPageLink={(target) => void handleOpenPageLink(target)}
           onOpenPage={openPage}
+          onCopyPath={(displayPath) => void handleCopyPath(displayPath)}
+          onCopyLink={(p) => void handleCopyLink(p)}
           onBack={handleBack}
           onOpenPageMenu={handleOpenPageMenu}
           isFavorite={openPath !== null && isFavorite(favorites, openPath)}

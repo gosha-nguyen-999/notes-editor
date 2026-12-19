@@ -65,6 +65,8 @@ interface PageViewProps {
   onFoldsChange: (path: string, keys: FoldKey[]) => void;
   onPeeksChange: (path: string, keys: FoldKey[]) => void;
   onOpenPage: (path: string) => void;
+  onCopyPath?: (displayPath: string) => void;
+  onCopyLink?: (path: string) => void;
   onBack: () => void;
   onOpenPageMenu: (path: string) => void;
   isFavorite?: boolean;
@@ -115,6 +117,8 @@ export function PageView({
   onFoldsChange,
   onPeeksChange,
   onOpenPage,
+  onCopyPath,
+  onCopyLink,
   onBack,
   onOpenPageMenu,
   isFavorite = false,
@@ -307,9 +311,13 @@ export function PageView({
       <Breadcrumb
         path={openPath}
         narrow={narrow}
+        tree={tree}
         currentIcon={pageIcon}
         onOpenIconPicker={onOpenIconPicker}
         onOpenPage={onOpenPage}
+        onCopyPath={onCopyPath}
+        onCopyLink={onCopyLink}
+        onNotice={onNotice}
         onBack={onBack}
         onOpenMenu={() => onOpenPageMenu(openPath)}
         leftSlot={navButtons}
