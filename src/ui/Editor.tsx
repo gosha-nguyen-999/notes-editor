@@ -115,7 +115,9 @@ import {
 } from "../editor/images-extension";
 import {
   registerTableUiHandlers,
+  runTableMenuAction,
   tablesExtension,
+  type TableMenuRequest,
 } from "../editor/tables-extension";
 import { pasteExtension } from "../editor/paste-extension";
 import { isBlockedLink } from "../editor/links";
@@ -153,6 +155,7 @@ import {
   type SelectionInlineAction,
 } from "./SelectionMenu";
 import { SlashMenu } from "./SlashMenu";
+import { TableMenu } from "./TableMenu";
 import { ToggleMenu } from "./ToggleMenu";
 import { runWrapInToggle } from "../editor/toggles-extension";
 import type { PagePlace } from "../core/device-state";
@@ -355,6 +358,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const restoreSeqRef = useRef(0);
   const lastJumpSeqRef = useRef<number>(-1);
   const [toggleMenu, setToggleMenu] = useState<ToggleMenuAnchor | null>(null);
+  const [tableMenu, setTableMenu] = useState<TableMenuRequest | null>(null);
   const [linkPopup, setLinkPopup] = useState<LinkPopupRequest | null>(null);
   const [linkForm, setLinkForm] = useState<LinkFormRequest | null>(null);
   const [pageLinkPopup, setPageLinkPopup] =
@@ -1226,6 +1230,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       onOpenPageLink: (target) => {
         onOpenPageLinkRef.current?.(target);
       },
+      onOpenMenu: (req) => {
+        setToggleMenu(null);
+        setLinkPopup(null);
+        setPageLinkPopup(null);
+        setSlashMenu(null);
+        setTableMenu(req);
+      },
     });
     registerLinkUiHandlers(view, {
       onOpenPopup: (req) => {
@@ -1328,6 +1339,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       setPageLinkPicker(null);
       setSlashMenu(null);
       setSelectionMenu(null);
+      setTableMenu(null);
       if (restoringRef.current) return;
       onPlaceChangeRef.current?.(pagePathRef.current, {
         cursor: view.state.selection.main.head,
@@ -1353,6 +1365,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       }
       registerToggleMenuHandler(view, null);
       registerTableUiHandlers(view, null);
+      setTableMenu(null);
       registerLinkUiHandlers(view, null);
       registerPageLinkUiHandlers(view, null);
       imageCacheRef.current.clear();
@@ -1373,6 +1386,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     const view = viewRef.current;
     if (!view) return;
     setToggleMenu(null);
+    setTableMenu(null);
     setLinkPopup(null);
     setLinkForm(null);
     setPageLinkPopup(null);
@@ -1586,6 +1600,29 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             setToggleMenu(null);
           }}
           onClose={() => setToggleMenu(null)}
+        />
+      )}
+      {tableMenu && (
+        <TableMenu
+          narrow={narrow}
+          anchor={tableMenu.anchor}
+          row={tableMenu.row}
+          rowCount={tableMenu.rowCount}
+          colCount={tableMenu.colCount}
+          onAction={(action) => {
+            const view = viewRef.current;
+            if (view) {
+              runTableMenuAction(
+                view,
+                tableMenu.tableFrom,
+                action,
+                tableMenu.row,
+                tableMenu.col,
+              );
+            }
+            setTableMenu(null);
+          }}
+          onClose={() => setTableMenu(null)}
         />
       )}
       {linkPopup && (
