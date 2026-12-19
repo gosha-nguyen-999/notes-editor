@@ -41,7 +41,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | Done |
 | – | Notion-style note icons | 069 Synced `.notes-editor/icons.json`, emoji + monochrome SVG icon picker, default sidebar icon & header/switcher/search display | Done |
 | – | Editable breadcrumb path bar | 070 Explorer-style editable breadcrumb (click empty space / hover edit icon to copy or paste-and-go) + right-click menu (`Copy path`, `Copy link`, `Edit path…`) · 071 Single-line breadcrumb with Notion-style `…` ancestor menu (desktop & mobile) | Done |
-| 8 | Web version + public demo (Google Drive & GitHub only, no local-only mode; Cloudflare Pages) | 072 Web prototype (IndexedDB FS, token store, GIS auth & browser gate) · 073 Web platform layer · 074 Web Welcome (Google Drive / GitHub / Try demo), Reset demo & Cloudflare Pages deploy | In progress |
+| 8 | Web version + public demo (Google Drive & GitHub only, no local-only mode; Cloudflare Pages) | 072 Web prototype (Done) · 073 Web platform layer (IndexedDB FS, tokens, Web GIS auth) · 074 Web Welcome (Google Drive / GitHub / Try demo), Reset demo & Cloudflare Pages deploy | In progress |
 
 ## Later
 - (None right now)

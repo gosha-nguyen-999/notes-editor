@@ -1,6 +1,6 @@
 # Task 072: Feature 8 throwaway prototype — Web storage, token store & browser auth gate
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
