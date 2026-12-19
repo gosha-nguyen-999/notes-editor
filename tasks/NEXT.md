@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: idle
-Action: None
+Status: ready
+Action: Do task 071
 Updated: 2026-12-19
-Notes: Tasks 067–070 (floating table menu, sidebar drag-and-drop, Notion-style note icons, editable breadcrumb path bar) are all merged and Done. Waiting for next instruction (e.g., Windows/Android build or Feature 8 Web version prototype).
+Notes: Single-line breadcrumb (1 line max on both desktop & mobile) with Notion-style … ancestor dropdown/sheet (collapseBreadcrumb in src/core/tree-view.ts, Breadcrumb.tsx, PageView/App pageIcons forwarding, App.css nowrap + truncation, screenshots in tasks/screenshots/071/).
