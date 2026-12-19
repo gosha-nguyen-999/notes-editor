@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
 Status: ready
-Action: Do task 074
+Action: Do task 075
 Updated: 2026-12-19
-Notes: Web Welcome (Google Drive / GitHub / Try demo — no local-only mode), curated Demo mode with Reset demo & Connect my account banner, Personal #/page/... web links + Copy web link, web sign-out cleanup, and Cloudflare Pages deploy docs (docs/WEB-DEPLOY.md + README.md).
+Notes: Public web links — add #/p/<id> helpers in src/core/web-links.ts, synced .notes-editor/shares.json store + client API + safe HTML renderer in src/core/public-shares.ts, Cloudflare Pages Function handler (src/share/handler.ts + functions/api/share/[[id]].ts) with SHA-256 hashed editToken, ShareDialog + PublicNoteView wired on web, and PUBLIC_SHARES KV docs in docs/WEB-DEPLOY.md.

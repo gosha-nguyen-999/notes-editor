@@ -1,6 +1,6 @@
 # Task 074: Web Welcome (Google Drive / GitHub / Try demo), Personal Web Links & Cloudflare Pages Deploy
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
