@@ -40,8 +40,8 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Editable Markdown tables (Option A) | 065 Tables core · 066 Editable table widget & `/table` slash command · 067 Notion-style `⋯` & right-click table menu | Done |
 | – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | Done |
 | – | Notion-style note icons | 069 Synced `.notes-editor/icons.json`, emoji + monochrome SVG icon picker, default sidebar icon & header/switcher/search display | Done |
-| – | Editable breadcrumb path bar | 070 Explorer-style editable breadcrumb (click empty space / hover edit icon to copy or paste-and-go) + right-click menu (`Copy path`, `Copy link`, `Edit path…`) · 071 Single-line breadcrumb with Notion-style `…` ancestor menu (desktop & mobile) | In progress |
-| 8 | Web version + public demo (not planned yet; prototype task first) | – | |
+| – | Editable breadcrumb path bar | 070 Explorer-style editable breadcrumb (click empty space / hover edit icon to copy or paste-and-go) + right-click menu (`Copy path`, `Copy link`, `Edit path…`) · 071 Single-line breadcrumb with Notion-style `…` ancestor menu (desktop & mobile) | Done |
+| 8 | Web version + public demo (Google Drive & GitHub only, no local-only mode; Cloudflare Pages) | 072 Web prototype (IndexedDB FS, token store, GIS auth & browser gate) · 073 Web platform layer · 074 Web Welcome (Google Drive / GitHub / Try demo), Reset demo & Cloudflare Pages deploy | In progress |
 
 ## Later
 - (None right now)

@@ -1,6 +1,6 @@
 # Task 071: Single-line breadcrumb with Notion-style `…` ancestor menu (desktop & mobile)
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
