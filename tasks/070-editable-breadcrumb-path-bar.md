@@ -1,6 +1,6 @@
 # Task 070: Explorer-style editable breadcrumb path bar & right-click menu
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
