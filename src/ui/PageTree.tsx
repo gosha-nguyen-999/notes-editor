@@ -7,6 +7,7 @@ import {
   flattenSectionTree,
   type SectionTreeRow,
 } from "../core/favorites";
+import { canDropPage } from "../core/move-targets";
 import type { TreeNode } from "../core/pages";
 import type { StoredDeviceEntry } from "../core/second-device";
 import { statusLabel, type SyncStatus } from "../core/sync-status";
@@ -25,6 +26,9 @@ const NAV_KEYS = new Set<string>([
 
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_MOVE_PX = 10;
+const AUTO_EXPAND_HOVER_MS = 600;
+
+export const PAGE_DRAG_MIME = "application/x-notes-editor-page";
 
 function formatDeviceSyncDate(iso: string): string {
   const d = new Date(iso);
@@ -66,6 +70,7 @@ interface PageTreeProps {
   onNewTopLevel: () => void;
   onOpenSwitcher: () => void;
   onOpenRowMenu: (path: string, anchor: { x: number; y: number } | null) => void;
+  onMovePage?: (sourcePath: string, targetParentPath: string) => void | Promise<void>;
   onStartRename: (path: string) => void;
   onStartDelete: (path: string) => void;
   onSubmitInlineEdit: (value: string) => Promise<void>;
@@ -125,6 +130,7 @@ export function PageTree({
   onNewTopLevel,
   onOpenSwitcher,
   onOpenRowMenu,
+  onMovePage,
   onStartRename,
   onStartDelete,
   onSubmitInlineEdit,
@@ -184,8 +190,16 @@ export function PageTree({
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const [draggingPath, setDraggingPath] = useState<string | null>(null);
+  const draggingPathRef = useRef<string | null>(null);
+  const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
+  const expandHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const expandHoverPathRef = useRef<string | null>(null);
 
   const rows = visibleRows(tree, expanded);
+  const canDragRow = !narrow && Boolean(onMovePage) && inlineEdit === null;
+  const canDropAtRoot =
+    draggingPath !== null && canDropPage(draggingPath, "");
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -195,8 +209,118 @@ export function PageTree({
     longPressOriginRef.current = null;
   };
 
+  const clearExpandHoverTimer = () => {
+    if (expandHoverTimerRef.current !== null) {
+      clearTimeout(expandHoverTimerRef.current);
+      expandHoverTimerRef.current = null;
+    }
+    expandHoverPathRef.current = null;
+  };
+
+  const resetDragState = () => {
+    clearExpandHoverTimer();
+    draggingPathRef.current = null;
+    setDraggingPath(null);
+    setDropTargetKey(null);
+  };
+
+  const handleRowDragStart = (
+    e: React.DragEvent<HTMLDivElement>,
+    path: string,
+  ) => {
+    if (!canDragRow) return;
+    clearExpandHoverTimer();
+    draggingPathRef.current = path;
+    setDraggingPath(path);
+    setDropTargetKey(null);
+    e.dataTransfer.setData(PAGE_DRAG_MIME, path);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleRowDragOver = (
+    e: React.DragEvent<HTMLDivElement>,
+    targetPath: string,
+    targetKey: string,
+    canAutoExpand: boolean,
+  ) => {
+    const source = draggingPathRef.current;
+    if (!source) return;
+    if (canDropPage(source, targetPath)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      setDropTargetKey((prev) => (prev === targetKey ? prev : targetKey));
+      if (canAutoExpand) {
+        if (expandHoverPathRef.current !== targetPath) {
+          clearExpandHoverTimer();
+          expandHoverPathRef.current = targetPath;
+          expandHoverTimerRef.current = setTimeout(() => {
+            expandHoverTimerRef.current = null;
+            expandHoverPathRef.current = null;
+            onToggleExpand(targetPath);
+          }, AUTO_EXPAND_HOVER_MS);
+        }
+      } else if (expandHoverPathRef.current !== null) {
+        clearExpandHoverTimer();
+      }
+    } else {
+      if (expandHoverPathRef.current === targetPath) {
+        clearExpandHoverTimer();
+      }
+      setDropTargetKey((prev) => (prev === targetKey ? null : prev));
+    }
+  };
+
+  const handleRowDragLeave = (
+    e: React.DragEvent<HTMLDivElement>,
+    targetPath: string,
+    targetKey: string,
+  ) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    if (expandHoverPathRef.current === targetPath) {
+      clearExpandHoverTimer();
+    }
+    setDropTargetKey((prev) => (prev === targetKey ? null : prev));
+  };
+
+  const handleRootDragOver = (
+    e: React.DragEvent<HTMLDivElement>,
+    targetKey: string,
+  ) => {
+    const source = draggingPathRef.current;
+    if (!source || !canDropPage(source, "")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    clearExpandHoverTimer();
+    setDropTargetKey((prev) => (prev === targetKey ? prev : targetKey));
+  };
+
+  const handleRootDragLeave = (
+    e: React.DragEvent<HTMLDivElement>,
+    targetKey: string,
+  ) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropTargetKey((prev) => (prev === targetKey ? null : prev));
+  };
+
+  const handleDropOnTarget = (
+    e: React.DragEvent<HTMLDivElement>,
+    targetParentPath: string,
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const source =
+      draggingPathRef.current || e.dataTransfer.getData(PAGE_DRAG_MIME);
+    resetDragState();
+    if (source && canDropPage(source, targetParentPath)) {
+      void onMovePage?.(source, targetParentPath);
+    }
+  };
+
   useEffect(() => {
-    return () => clearLongPress();
+    return () => {
+      clearLongPress();
+      clearExpandHoverTimer();
+    };
   }, []);
 
   useEffect(() => {
@@ -328,12 +452,17 @@ export function PageTree({
   ) => {
     const isOpen = !trashOpen && row.path === openPath;
     const isMenuOpen = row.path === menuTargetPath;
+    const targetKey = `section:${row.key}`;
+    const isDragging = draggingPath === row.path;
+    const isDropTarget = dropTargetKey === targetKey;
     const rowClass = [
       "tree-row",
       "sidebar-section-row",
       row.disambiguator ? "has-disambiguator" : "",
       isOpen ? "is-open" : "",
       isMenuOpen ? "is-menu-open" : "",
+      isDragging ? "is-dragging" : "",
+      isDropTarget ? "is-drop-target" : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -347,9 +476,15 @@ export function PageTree({
         aria-selected={isOpen}
         className={rowClass}
         title={row.path}
+        draggable={canDragRow}
         style={{
           paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--indent))`,
         }}
+        onDragStart={(e) => handleRowDragStart(e, row.path)}
+        onDragOver={(e) => handleRowDragOver(e, row.path, targetKey, false)}
+        onDragLeave={(e) => handleRowDragLeave(e, row.path, targetKey)}
+        onDrop={(e) => handleDropOnTarget(e, row.path)}
+        onDragEnd={resetDragState}
         onClick={() => {
           onSelectPath(row.path);
           onOpenPage(row.path);
@@ -826,7 +961,14 @@ export function PageTree({
           </section>
         )}
 
-        <div className="sidebar-section-label">Pages</div>
+        <div
+          className={`sidebar-section-label${dropTargetKey === "root:label" ? " is-drop-target" : ""}`}
+          onDragOver={(e) => handleRootDragOver(e, "root:label")}
+          onDragLeave={(e) => handleRootDragLeave(e, "root:label")}
+          onDrop={(e) => handleDropOnTarget(e, "")}
+        >
+          Pages
+        </div>
         <div
           ref={treeRef}
           className="tree-list"
@@ -885,12 +1027,17 @@ export function PageTree({
               <span className="tree-arrow-spacer" aria-hidden="true" />
             );
 
+            const targetKey = `tree:${row.path}`;
+            const isDragging = draggingPath === row.path;
+            const isDropTarget = dropTargetKey === targetKey;
             const className = [
               "tree-row",
               isOpen ? "is-open" : "",
               isKeyboardSelected ? "is-selected" : "",
               isSelected ? "has-selection" : "",
               isMenuOpen ? "is-menu-open" : "",
+              isDragging ? "is-dragging" : "",
+              isDropTarget ? "is-drop-target" : "",
             ]
               .filter(Boolean)
               .join(" ");
@@ -917,9 +1064,24 @@ export function PageTree({
                     aria-expanded={row.hasChildren ? row.expanded : undefined}
                     aria-selected={isOpen || isSelected}
                     className={className}
+                    draggable={canDragRow}
                     style={{
                       paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--indent))`,
                     }}
+                    onDragStart={(e) => handleRowDragStart(e, row.path)}
+                    onDragOver={(e) =>
+                      handleRowDragOver(
+                        e,
+                        row.path,
+                        targetKey,
+                        row.hasChildren && !row.expanded,
+                      )
+                    }
+                    onDragLeave={(e) =>
+                      handleRowDragLeave(e, row.path, targetKey)
+                    }
+                    onDrop={(e) => handleDropOnTarget(e, row.path)}
+                    onDragEnd={resetDragState}
                     onClick={() => {
                       if (longPressTriggeredRef.current) {
                         longPressTriggeredRef.current = false;
@@ -1009,6 +1171,16 @@ export function PageTree({
               </Fragment>
             );
           })
+        )}
+        {canDropAtRoot && (
+          <div
+            className={`tree-root-drop-zone${dropTargetKey === "root:zone" ? " is-drop-target" : ""}`}
+            onDragOver={(e) => handleRootDragOver(e, "root:zone")}
+            onDragLeave={(e) => handleRootDragLeave(e, "root:zone")}
+            onDrop={(e) => handleDropOnTarget(e, "")}
+          >
+            Drop here to move to top level
+          </div>
         )}
       </div>
         <div className="sidebar-trash-section">

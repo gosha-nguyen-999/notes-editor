@@ -51,3 +51,21 @@ export function moveTargets(
 
   return targets.filter((target) => matchesQuery(target.label, query));
 }
+
+/** Whether `sourcePath` can be dropped onto `targetParentPath` (`""` for top level).
+ *  Rejects empty sources, self/descendants, and no-op drops onto the current parent. */
+export function canDropPage(
+  sourcePath: string,
+  targetParentPath: string,
+): boolean {
+  if (sourcePath.trim() === "") {
+    return false;
+  }
+  if (
+    targetParentPath !== "" &&
+    isSameOrInside(targetParentPath, sourcePath)
+  ) {
+    return false;
+  }
+  return splitPath(sourcePath).parent !== targetParentPath;
+}

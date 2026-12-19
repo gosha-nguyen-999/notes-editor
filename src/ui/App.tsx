@@ -44,6 +44,7 @@ import {
   setLastPage as setDeviceLastPage,
   setSidebarWidth,
 } from "../core/device-state";
+import { canDropPage } from "../core/move-targets";
 import {
   emptyFavorites,
   type FavoritesData,
@@ -660,6 +661,7 @@ export default function App() {
 
   const movePathRef = useRef<string | null>(movePath);
   movePathRef.current = movePath;
+  const moveBusyRef = useRef(false);
 
   const switcherOpenRef = useRef<boolean>(switcherOpen);
   switcherOpenRef.current = switcherOpen;
@@ -3496,55 +3498,42 @@ export default function App() {
     setMovePath(path);
   }, []);
 
-  const handleMove = useCallback(
-    async (newParent: string) => {
-      const moving = movePathRef.current;
-      if (moving === null) return;
-
-      setMoveBusy(true);
-      try {
-        const flushed = await flushBeforeAction();
-        if (!flushed) {
-          setMovePath(null);
-          setMoveError(null);
-          return;
-        }
-
-        const store = storeRef.current!;
-        captureCurrentPlace();
-        const newPath = await store.move(moving, newParent);
-        const nextTree = await store.listTree();
-        setTree(nextTree);
-        setTreeError(null);
-        setExpanded((prev) =>
-          expandTo(newPath, remapPaths(prev, moving, newPath)),
-        );
-        setSelectedPath((prev) =>
-          prev === null ? null : remapPath(prev, moving, newPath),
-        );
-        const nextOpenPath =
-          openPathRef.current === null
-            ? null
-            : remapPath(openPathRef.current, moving, newPath);
-        setOpenPath(nextOpenPath);
-        navHistoryRef.current.remap(moving, newPath);
-        syncNavFlags();
-        updateDeviceState((s) => remapInside(s, moving, newPath));
-        updateFavorites((d) => remapFavoritesInside(d, moving, newPath), {
-          notifySync: false,
-        });
-        updateFoldState((s) => remapFolds(s, moving, newPath));
-        updatePeekState((s) => remapFolds(s, moving, newPath));
-        setMovePath(null);
-        setMoveError(null);
-        await refreshOpenPageFromDisk(nextOpenPath);
-        warnIfLongPath(nextTree, newPath);
-        notifyStructuralChange();
-      } catch (err: unknown) {
-        setMoveError(pageErrorMessage(err));
-      } finally {
-        setMoveBusy(false);
+  const movePageToParent = useCallback(
+    async (moving: string, newParent: string): Promise<boolean> => {
+      const flushed = await flushBeforeAction();
+      if (!flushed) {
+        return false;
       }
+
+      const store = storeRef.current!;
+      captureCurrentPlace();
+      const newPath = await store.move(moving, newParent);
+      const nextTree = await store.listTree();
+      setTree(nextTree);
+      setTreeError(null);
+      setExpanded((prev) =>
+        expandTo(newPath, remapPaths(prev, moving, newPath)),
+      );
+      setSelectedPath((prev) =>
+        prev === null ? null : remapPath(prev, moving, newPath),
+      );
+      const nextOpenPath =
+        openPathRef.current === null
+          ? null
+          : remapPath(openPathRef.current, moving, newPath);
+      setOpenPath(nextOpenPath);
+      navHistoryRef.current.remap(moving, newPath);
+      syncNavFlags();
+      updateDeviceState((s) => remapInside(s, moving, newPath));
+      updateFavorites((d) => remapFavoritesInside(d, moving, newPath), {
+        notifySync: false,
+      });
+      updateFoldState((s) => remapFolds(s, moving, newPath));
+      updatePeekState((s) => remapFolds(s, moving, newPath));
+      await refreshOpenPageFromDisk(nextOpenPath);
+      warnIfLongPath(nextTree, newPath);
+      notifyStructuralChange();
+      return true;
     },
     [
       captureCurrentPlace,
@@ -3553,10 +3542,50 @@ export default function App() {
       refreshOpenPageFromDisk,
       syncNavFlags,
       updateDeviceState,
+      updateFavorites,
       updateFoldState,
       updatePeekState,
       warnIfLongPath,
     ],
+  );
+
+  const handleMove = useCallback(
+    async (newParent: string) => {
+      const moving = movePathRef.current;
+      if (moving === null || moveBusyRef.current) return;
+
+      moveBusyRef.current = true;
+      setMoveBusy(true);
+      try {
+        await movePageToParent(moving, newParent);
+        setMovePath(null);
+        setMoveError(null);
+      } catch (err: unknown) {
+        setMoveError(pageErrorMessage(err));
+      } finally {
+        moveBusyRef.current = false;
+        setMoveBusy(false);
+      }
+    },
+    [movePageToParent],
+  );
+
+  const handleDropMove = useCallback(
+    async (moving: string, newParent: string) => {
+      if (moveBusyRef.current || !canDropPage(moving, newParent)) return;
+
+      moveBusyRef.current = true;
+      setMoveBusy(true);
+      try {
+        await movePageToParent(moving, newParent);
+      } catch (err: unknown) {
+        showNoticeToast(pageErrorMessage(err));
+      } finally {
+        moveBusyRef.current = false;
+        setMoveBusy(false);
+      }
+    },
+    [movePageToParent, showNoticeToast],
   );
 
   const handleCancelMove = useCallback(() => {
@@ -5309,6 +5338,7 @@ export default function App() {
           onNewTopLevel={() => startCreate("")}
           onOpenSwitcher={openSwitcher}
           onOpenRowMenu={handleOpenRowMenu}
+          onMovePage={handleDropMove}
           onStartRename={startRename}
           onStartDelete={startDelete}
           onSubmitInlineEdit={handleSubmitNameEdit}
