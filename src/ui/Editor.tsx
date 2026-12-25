@@ -42,6 +42,7 @@ import {
   listEditingExtension,
 } from "../editor/list-keymap";
 import { checkboxExtension, toggleCheckboxes } from "../editor/checkboxes";
+import { lineNavExtension } from "../editor/line-nav";
 import { setListType, toggleInline } from "../editor/format";
 import { formatShortcutsExtension } from "../editor/format-keymap";
 import {
@@ -857,6 +858,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
           listEditingExtension("\t", listIndentRef.current),
         ),
         formatShortcutsExtension(() => shortcutsByKeyRef.current),
+        lineNavExtension(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownExtension(),
         markdownStylePlugin(),
