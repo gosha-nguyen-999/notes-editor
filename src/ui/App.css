@@ -5115,6 +5115,33 @@ html.is-capture #root {
   flex-wrap: wrap;
 }
 
+.share-web-url-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.share-web-url-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.share-web-url-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+}
+
 .public-note-page {
   display: flex;
   flex-direction: column;
