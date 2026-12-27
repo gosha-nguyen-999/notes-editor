@@ -91,6 +91,12 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
 function jsonResponse(
   body: unknown,
   status: number,
@@ -101,6 +107,7 @@ function jsonResponse(
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "X-Content-Type-Options": "nosniff",
+      ...CORS_HEADERS,
       ...extraHeaders,
     },
   });
@@ -226,6 +233,17 @@ export async function handleShareRequest(
   request: Request,
   kv: ShareKvStore | null,
 ): Promise<Response> {
+  const method = request.method.toUpperCase();
+  if (method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...CORS_HEADERS,
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }
+
   if (kv === null) {
     return jsonResponse(
       {
@@ -238,7 +256,6 @@ export async function handleShareRequest(
 
   const url = new URL(request.url);
   const { isCollection, id } = extractShareId(url.pathname);
-  const method = request.method.toUpperCase();
 
   if (method === "POST") {
     if (!isCollection) {

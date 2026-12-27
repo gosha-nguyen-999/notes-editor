@@ -1,0 +1,14 @@
+{
+  // Cloudflare Workers with Static Assets: serves dist/ at the edge and invokes
+  // src/share/worker.ts for /api/* routes (no KV namespace IDs hardcoded here).
+  "name": "notes-editor",
+  "main": "src/share/worker.ts",
+  "compatibility_date": "2026-01-01",
+  "keep_vars": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  }
+}

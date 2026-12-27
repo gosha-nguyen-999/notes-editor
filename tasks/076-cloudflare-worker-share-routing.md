@@ -1,6 +1,6 @@
 # Task 076: Cloudflare Worker Entry Point (`wrangler.jsonc`) & CORS for `/api/share/*`
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -94,9 +94,9 @@ Run:
 - Any new npm or Cargo dependencies.
 
 ## Done when
-- [ ] `src/share/handler.ts` adds CORS headers and `OPTIONS` 204 preflight handling.
-- [ ] `src/share/worker.ts` exports `handleWorkerFetch` and default `{ fetch }` routing `/api/share*` and falling back to `env.ASSETS`.
-- [ ] `wrangler.jsonc` configures Workers Static Assets (`dist/` + `src/share/worker.ts` + `run_worker_first: ["/api/*"]`) with no hardcoded KV IDs.
-- [ ] `scripts/deploy-worker.mjs` and `"deploy:worker"` in `package.json` support `PUBLIC_SHARES_KV_ID` cleanly without modifying tracked files.
-- [ ] `docs/WEB-DEPLOY.md` documents the Cloudflare Workers deploy + `PUBLIC_SHARES_KV_ID` setup.
-- [ ] `tests/cloudflare-worker-share.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
+- [x] `src/share/handler.ts` adds CORS headers and `OPTIONS` 204 preflight handling.
+- [x] `src/share/worker.ts` exports `handleWorkerFetch` and default `{ fetch }` routing `/api/share*` and falling back to `env.ASSETS`.
+- [x] `wrangler.jsonc` configures Workers Static Assets (`dist/` + `src/share/worker.ts` + `run_worker_first: ["/api/*"]`) with no hardcoded KV IDs.
+- [x] `scripts/deploy-worker.mjs` and `"deploy:worker"` in `package.json` support `PUBLIC_SHARES_KV_ID` cleanly without modifying tracked files.
+- [x] `docs/WEB-DEPLOY.md` documents the Cloudflare Workers deploy + `PUBLIC_SHARES_KV_ID` setup.
+- [x] `tests/cloudflare-worker-share.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.

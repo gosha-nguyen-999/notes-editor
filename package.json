@@ -7,6 +7,7 @@
     "dev": "tauri dev",
     "dev:vite": "vite",
     "build": "tsc --noEmit && vite build",
+    "deploy:worker": "node scripts/deploy-worker.mjs",
     "test": "vitest run",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "typecheck": "tsc --noEmit",
