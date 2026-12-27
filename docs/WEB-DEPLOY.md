@@ -27,7 +27,7 @@ This outputs the static site into `dist/`.
    - **Deploy command:** `npm run deploy:worker` (or `npx wrangler deploy` if you don't use public links yet)
 3. Add build environment variables under **Settings → Build → Variables and secrets**:
    - `VITE_GOOGLE_WEB_CLIENT_ID` *(optional)* — your Google OAuth 2.0 **Web application** Client ID for one-click Google sign-in.
-   - `PUBLIC_SHARES_KV_ID` *(optional, for public links)* — the 32-character Workers KV namespace ID (created under **Storage & Databases → Workers KV**). `scripts/deploy-worker.mjs` binds it as `PUBLIC_SHARES` during each deploy via a temporary gitignored config inside `dist/`, so the binding survives every Git redeploy without ever committing your KV ID to git.
+   - `PUBLIC_SHARES_KV_ID` *(optional, for public links)* — the 32-character Workers KV namespace ID (created under **Storage & Databases → Workers KV**). `scripts/deploy-worker.mjs` binds it as `PUBLIC_SHARES` during each deploy via a temporary gitignored config inside `.wrangler/`, so the binding survives every Git redeploy without ever committing your KV ID to git.
 
 ## Hosting on Cloudflare Pages
 

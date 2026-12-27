@@ -4,8 +4,9 @@ import { spawnSync } from "node:child_process";
 
 const ROOT = process.cwd();
 const WRANGLER_PATH = path.join(ROOT, "wrangler.jsonc");
-const DIST_DIR = path.join(ROOT, "dist");
-const TEMP_CONFIG_PATH = path.join(DIST_DIR, ".wrangler-deploy.json");
+const TEMP_DIR = path.join(ROOT, ".wrangler");
+const TEMP_CONFIG_REL = ".wrangler/deploy-config.json";
+const TEMP_CONFIG_PATH = path.join(TEMP_DIR, "deploy-config.json");
 const KV_ID_RE = /^[a-f0-9]{32}$/i;
 
 function stripJsonComments(raw) {
@@ -89,7 +90,7 @@ const deployConfig = {
   main: "../src/share/worker.ts",
   assets: {
     ...(baseConfig.assets ?? {}),
-    directory: ".",
+    directory: "../dist",
   },
   kv_namespaces: [
     {
@@ -99,23 +100,24 @@ const deployConfig = {
   ],
 };
 
-fs.mkdirSync(DIST_DIR, { recursive: true });
+fs.mkdirSync(TEMP_DIR, { recursive: true });
 fs.writeFileSync(
   TEMP_CONFIG_PATH,
   `${JSON.stringify(deployConfig, null, 2)}\n`,
   "utf-8",
 );
 
+let exitCode = 1;
 try {
   const res = spawnSync(
     npxCmd,
-    ["wrangler", "deploy", "--config", "dist/.wrangler-deploy.json", ...extraArgs],
+    ["wrangler", "deploy", "--config", TEMP_CONFIG_REL, ...extraArgs],
     {
       cwd: ROOT,
       stdio: "inherit",
     },
   );
-  process.exit(res.status ?? 1);
+  exitCode = res.status ?? 1;
 } finally {
   try {
     fs.unlinkSync(TEMP_CONFIG_PATH);
@@ -123,3 +125,5 @@ try {
     // Ignore cleanup errors if temp file was already removed
   }
 }
+
+process.exit(exitCode);
