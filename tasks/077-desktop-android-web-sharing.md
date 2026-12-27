@@ -1,6 +1,6 @@
 # Task 077: Share (Personal & Public Links) on Windows and Android via Synced Web URL
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -102,9 +102,9 @@ Run:
 - Any new npm or Cargo dependencies.
 
 ## Done when
-- [ ] `src/core/public-shares.ts` supports optional synced `webUrl` with `normalizeWebAppUrl` and `setPublicSharesWebUrl`, preserved across all share mutations.
-- [ ] `src/ui/ShareDialog.tsx` supports viewing/editing `webUrl` on Windows and Android.
-- [ ] `src/ui/App.tsx` auto-records `https://` web origin on Web, enables **Share** & **Copy web link** on Windows and Android, and passes `baseUrl` to public share API helpers.
-- [ ] `src-tauri/tauri.conf.json` CSP `connect-src` allows `https:` requests.
-- [ ] Screenshots saved in `tasks/screenshots/077/`.
-- [ ] `tests/desktop-android-web-sharing.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
+- [x] `src/core/public-shares.ts` supports optional synced `webUrl` with `normalizeWebAppUrl` and `setPublicSharesWebUrl`, preserved across all share mutations.
+- [x] `src/ui/ShareDialog.tsx` supports viewing/editing `webUrl` on Windows and Android.
+- [x] `src/ui/App.tsx` auto-records `https://` web origin on Web, enables **Share** & **Copy web link** on Windows and Android, and passes `baseUrl` to public share API helpers.
+- [x] `src-tauri/tauri.conf.json` CSP `connect-src` allows `https:` requests.
+- [x] Screenshots saved in `tasks/screenshots/077/`.
+- [x] `tests/desktop-android-web-sharing.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.

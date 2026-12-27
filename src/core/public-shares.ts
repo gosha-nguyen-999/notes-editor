@@ -18,7 +18,59 @@ export interface PublicShareRecord {
 
 export interface PublicSharesData {
   version: 1;
+  webUrl?: string;
   shares: Record<string, PublicShareRecord>;
+}
+
+/**
+ * Validates and normalizes a deployed web app URL for syncing in `.notes-editor/shares.json`.
+ * Allows `https:` for any host and `http:` only for `localhost` or `127.0.0.1`.
+ * Strips query strings, hash fragments, and trailing slashes; rejects credentials.
+ */
+export function normalizeWebAppUrl(
+  raw: string | null | undefined,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return null;
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (url.username || url.password) {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase();
+  if (!host) return null;
+
+  if (url.protocol === "https:") {
+    // Allowed for any host
+  } else if (
+    url.protocol === "http:" &&
+    (host === "localhost" || host === "127.0.0.1")
+  ) {
+    // Allowed only for local development hosts
+  } else {
+    return null;
+  }
+
+  const cleanPath = url.pathname.replace(/\/+$/, "");
+  return `${url.origin}${cleanPath}`;
+}
+
+function buildSharesData(
+  shares: Record<string, PublicShareRecord>,
+  webUrl?: string,
+): PublicSharesData {
+  const cleanWebUrl = normalizeWebAppUrl(webUrl);
+  return cleanWebUrl
+    ? { version: 1, webUrl: cleanWebUrl, shares }
+    : { version: 1, shares };
 }
 
 export interface PublicShareSnapshot {
@@ -86,7 +138,12 @@ export function parsePublicShares(raw: string | null): PublicSharesData {
     }
   }
 
-  return { version: 1, shares };
+  const webUrl =
+    typeof obj.webUrl === "string"
+      ? normalizeWebAppUrl(obj.webUrl) ?? undefined
+      : undefined;
+
+  return buildSharesData(shares, webUrl);
 }
 
 /** Deterministic serialization with sorted keys and trailing newline for clean sync diffs. */
@@ -102,7 +159,22 @@ export function serializePublicShares(data: PublicSharesData): string {
       };
     }
   }
-  return JSON.stringify({ version: 1, shares: sorted }, null, 2) + "\n";
+  const cleanWebUrl = normalizeWebAppUrl(data.webUrl);
+  const out: Record<string, unknown> = { version: 1 };
+  if (cleanWebUrl) {
+    out.webUrl = cleanWebUrl;
+  }
+  out.shares = sorted;
+  return JSON.stringify(out, null, 2) + "\n";
+}
+
+/** Immutable setter for the synced deployed web app URL (`null` clears it). */
+export function setPublicSharesWebUrl(
+  data: PublicSharesData,
+  rawUrl: string | null,
+): PublicSharesData {
+  const clean = normalizeWebAppUrl(rawUrl);
+  return buildSharesData({ ...data.shares }, clean ?? undefined);
 }
 
 export function getPublicShare(
@@ -121,7 +193,7 @@ export function setPublicShare(
 ): PublicSharesData {
   const next: Record<string, PublicShareRecord> = { ...data.shares };
   if (path.trim().length === 0) {
-    return { version: 1, shares: next };
+    return buildSharesData(next, data.webUrl);
   }
   if (record === null || !isValidRecord(record)) {
     delete next[path];
@@ -132,7 +204,7 @@ export function setPublicShare(
       updatedAt: record.updatedAt.trim(),
     };
   }
-  return { version: 1, shares: next };
+  return buildSharesData(next, data.webUrl);
 }
 
 /** Remaps `from` and every descendant `from/*` to `to`. */
@@ -145,7 +217,7 @@ export function remapPublicSharesInside(
   for (const [p, rec] of Object.entries(data.shares)) {
     next[remapPath(p, from, to)] = rec;
   }
-  return { version: 1, shares: next };
+  return buildSharesData(next, data.webUrl);
 }
 
 /** Drops `ancestor` and every descendant `ancestor/*`. */
@@ -159,7 +231,7 @@ export function forgetPublicSharesInside(
       next[p] = rec;
     }
   }
-  return { version: 1, shares: next };
+  return buildSharesData(next, data.webUrl);
 }
 
 function collectTreePaths(nodes: TreeNode[], out: Set<string>): void {
@@ -184,7 +256,7 @@ export function prunePublicSharesToTree(
       next[p] = rec;
     }
   }
-  return { version: 1, shares: next };
+  return buildSharesData(next, data.webUrl);
 }
 
 export class PublicSharesStore {

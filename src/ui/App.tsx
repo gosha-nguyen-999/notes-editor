@@ -119,12 +119,14 @@ import {
   emptyPublicShares,
   forgetPublicSharesInside,
   getPublicShare,
+  normalizeWebAppUrl,
   prunePublicSharesToTree,
   type PublicSharesData,
   PublicSharesStore,
   remapPublicSharesInside,
   serializePublicShares,
   setPublicShare,
+  setPublicSharesWebUrl,
   updatePublicShare,
 } from "../core/public-shares";
 import {
@@ -675,6 +677,7 @@ export default function App() {
   );
   const publicSharesRef = useRef<PublicSharesData>(publicSharesData);
   publicSharesRef.current = publicSharesData;
+  const publicSharesLoadedRef = useRef(false);
   const [shareDialogPath, setShareDialogPath] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareBusyAction, setShareBusyAction] = useState<
@@ -1868,6 +1871,7 @@ export default function App() {
     try {
       const loaded = await publicSharesStoreRef.current!.load();
       publicSharesRef.current = loaded;
+      publicSharesLoadedRef.current = true;
       setPublicSharesData(loaded);
     } catch {
       // Non-fatal
@@ -2140,9 +2144,30 @@ export default function App() {
     [notifyStructuralChange],
   );
 
+  const getEffectiveWebUrl = useCallback((): string | null => {
+    if (isWebRuntime()) {
+      return typeof window !== "undefined"
+        ? normalizeWebAppUrl(window.location.href)
+        : null;
+    }
+    return publicSharesRef.current.webUrl ?? null;
+  }, []);
+
+  const handleSaveWebUrl = useCallback(
+    (nextUrl: string) => {
+      updatePublicShares((d) => setPublicSharesWebUrl(d, nextUrl));
+      setShareError(null);
+      showNoticeToast("Web app URL saved.");
+    },
+    [showNoticeToast, updatePublicShares],
+  );
+
   const handleOpenShare = useCallback(
     async (path: string) => {
-      if (!isWebRuntime()) return;
+      const curMode = accountRef.current?.mode;
+      if (!isWebRuntime() && curMode !== "google" && curMode !== "github") {
+        return;
+      }
       setMenuState(null);
       setNameEdit(null);
       setNameError(null);
@@ -2156,6 +2181,13 @@ export default function App() {
   const handleMakePublic = useCallback(async () => {
     const targetPath = shareDialogPath;
     if (!targetPath || shareBusy) return;
+    const baseUrl = isWebRuntime()
+      ? undefined
+      : (getEffectiveWebUrl() ?? undefined);
+    if (!isWebRuntime() && !baseUrl) {
+      setShareError("Set your web app URL above first.");
+      return;
+    }
     setShareBusy(true);
     setShareBusyAction("publish");
     setShareError(null);
@@ -2164,7 +2196,12 @@ export default function App() {
       const markdown = await storeRef.current!.read(targetPath);
       const title = pageTitleFromPath(targetPath);
       const icon = getPageIcon(pageIconsRef.current, targetPath);
-      const created = await createPublicShare({ title, icon, markdown });
+      const created = await createPublicShare({
+        baseUrl,
+        title,
+        icon,
+        markdown,
+      });
       updatePublicShares((d) => setPublicShare(d, targetPath, created));
       showNoticeToast("Public link created.");
     } catch (err: unknown) {
@@ -2175,6 +2212,7 @@ export default function App() {
     }
   }, [
     flushBeforeAction,
+    getEffectiveWebUrl,
     shareBusy,
     shareDialogPath,
     showNoticeToast,
@@ -2186,6 +2224,13 @@ export default function App() {
     if (!targetPath || shareBusy) return;
     const existing = getPublicShare(publicSharesRef.current, targetPath);
     if (!existing) return;
+    const baseUrl = isWebRuntime()
+      ? undefined
+      : (getEffectiveWebUrl() ?? undefined);
+    if (!isWebRuntime() && !baseUrl) {
+      setShareError("Set your web app URL above first.");
+      return;
+    }
     setShareBusy(true);
     setShareBusyAction("update");
     setShareError(null);
@@ -2195,6 +2240,7 @@ export default function App() {
       const title = pageTitleFromPath(targetPath);
       const icon = getPageIcon(pageIconsRef.current, targetPath);
       const updated = await updatePublicShare({
+        baseUrl,
         id: existing.id,
         editToken: existing.editToken,
         title,
@@ -2216,6 +2262,7 @@ export default function App() {
     }
   }, [
     flushBeforeAction,
+    getEffectiveWebUrl,
     shareBusy,
     shareDialogPath,
     showNoticeToast,
@@ -2227,11 +2274,19 @@ export default function App() {
     if (!targetPath || shareBusy) return;
     const existing = getPublicShare(publicSharesRef.current, targetPath);
     if (!existing) return;
+    const baseUrl = isWebRuntime()
+      ? undefined
+      : (getEffectiveWebUrl() ?? undefined);
+    if (!isWebRuntime() && !baseUrl) {
+      setShareError("Set your web app URL above first.");
+      return;
+    }
     setShareBusy(true);
     setShareBusyAction("remove");
     setShareError(null);
     try {
       await deletePublicShare({
+        baseUrl,
         id: existing.id,
         editToken: existing.editToken,
       });
@@ -2243,7 +2298,13 @@ export default function App() {
       setShareBusy(false);
       setShareBusyAction(null);
     }
-  }, [shareBusy, shareDialogPath, showNoticeToast, updatePublicShares]);
+  }, [
+    getEffectiveWebUrl,
+    shareBusy,
+    shareDialogPath,
+    showNoticeToast,
+    updatePublicShares,
+  ]);
 
   const handleSidebarWidthChange = useCallback(
     (width: number | null) => {
@@ -3823,8 +3884,13 @@ export default function App() {
       setMenuState(null);
       setNameEdit(null);
       setNameError(null);
+      const base = getEffectiveWebUrl();
+      if (!base) {
+        showNoticeToast("Set your web app URL in Share first.");
+        return;
+      }
       try {
-        const url = buildPersonalPageUrl(window.location.href, path);
+        const url = buildPersonalPageUrl(base, path);
         await copyText(url);
         showNoticeToast("Web link copied.");
       } catch (err: unknown) {
@@ -3832,7 +3898,7 @@ export default function App() {
         showNoticeToast("Couldn't copy to the clipboard.");
       }
     },
-    [showNoticeToast],
+    [getEffectiveWebUrl, showNoticeToast],
   );
 
   const handleOpenPageLink = useCallback(
@@ -5348,6 +5414,20 @@ export default function App() {
     showNoticeToast,
   ]);
 
+  // Auto-record deployed HTTPS web origin into synced `.notes-editor/shares.json` for Desktop/Android
+  useEffect(() => {
+    if (!isWebRuntime() || !rootReady || notesRoot === null) return;
+    if (account?.mode !== "google" && account?.mode !== "github") return;
+    if (!publicSharesLoadedRef.current || publicSharesData.webUrl) return;
+    if (typeof window === "undefined") return;
+    if (!window.location.origin.startsWith("https://")) return;
+    const normalized = normalizeWebAppUrl(window.location.origin);
+    if (!normalized) return;
+    updatePublicShares((d) =>
+      d.webUrl ? d : setPublicSharesWebUrl(d, normalized),
+    );
+  }, [account, notesRoot, publicSharesData.webUrl, rootReady, updatePublicShares]);
+
   // Keep personal `#/page/<encoded-path>` URL hash in sync with open page on web
   useEffect(() => {
     if (
@@ -5950,6 +6030,13 @@ export default function App() {
   }
 
   const showDemoBanner = isWebRuntime() && account?.mode === "demo";
+  const canShare =
+    isWebRuntime() || account?.mode === "google" || account?.mode === "github";
+  const effectiveWebUrl = isWebRuntime()
+    ? typeof window !== "undefined"
+      ? normalizeWebAppUrl(window.location.href)
+      : null
+    : (publicSharesData.webUrl ?? null);
 
   return (
     <div className={showDemoBanner ? "app-shell" : "app-layout"}>
@@ -6175,15 +6262,17 @@ export default function App() {
           onCopyPath={(displayPath) => void handleCopyPath(displayPath)}
           onCopyLink={(p) => void handleCopyLink(p)}
           onCopyWebLink={
-            isWebRuntime() ? (p) => void handleCopyWebLink(p) : undefined
+            effectiveWebUrl !== null
+              ? (p) => void handleCopyWebLink(p)
+              : undefined
           }
           onOpenShare={
-            isWebRuntime() && openPath !== null
+            canShare && openPath !== null
               ? () => void handleOpenShare(openPath)
               : undefined
           }
           isPublicShared={
-            isWebRuntime() &&
+            canShare &&
             openPath !== null &&
             getPublicShare(publicSharesData, openPath) !== null
           }
@@ -6319,14 +6408,12 @@ export default function App() {
           onDuplicate={() => startDuplicate(menuState.path)}
           onCopyLink={() => void handleCopyLink(menuState.path)}
           onCopyWebLink={
-            isWebRuntime()
+            effectiveWebUrl !== null
               ? () => void handleCopyWebLink(menuState.path)
               : undefined
           }
           onShare={
-            isWebRuntime()
-              ? () => void handleOpenShare(menuState.path)
-              : undefined
+            canShare ? () => void handleOpenShare(menuState.path) : undefined
           }
           onCopyFormatted={() => void handleCopyFormatted(menuState.path)}
           onHistory={() => {
@@ -6577,31 +6664,32 @@ export default function App() {
           onClose={() => setNotionImportOpen(false)}
         />
       )}
-      {isWebRuntime() && shareDialogPath !== null && (
+      {canShare && shareDialogPath !== null && (
         <ShareDialog
           pageTitle={pageTitleFromPath(shareDialogPath)}
           personalUrl={
-            typeof window !== "undefined"
-              ? buildPersonalPageUrl(window.location.href, shareDialogPath)
+            effectiveWebUrl
+              ? buildPersonalPageUrl(effectiveWebUrl, shareDialogPath)
               : ""
           }
           publicShare={getPublicShare(publicSharesData, shareDialogPath)}
           publicUrl={(() => {
             const rec = getPublicShare(publicSharesData, shareDialogPath);
-            if (!rec || typeof window === "undefined") return null;
-            return buildPublicShareUrl(window.location.href, rec.id);
+            if (!rec || !effectiveWebUrl) return null;
+            return buildPublicShareUrl(effectiveWebUrl, rec.id);
           })()}
           isDemo={account?.mode === "demo"}
           busy={shareBusy}
           busyAction={shareBusyAction}
           error={shareError}
+          showWebUrlConfig={!isWebRuntime()}
+          webUrl={effectiveWebUrl}
+          onSaveWebUrl={handleSaveWebUrl}
           onCopyPersonalLink={() => void handleCopyWebLink(shareDialogPath)}
           onCopyPublicLink={() => {
             const rec = getPublicShare(publicSharesData, shareDialogPath);
-            if (!rec || typeof window === "undefined") return;
-            void copyText(
-              buildPublicShareUrl(window.location.href, rec.id),
-            ).then(
+            if (!rec || !effectiveWebUrl) return;
+            void copyText(buildPublicShareUrl(effectiveWebUrl, rec.id)).then(
               () => showNoticeToast("Public link copied."),
               () => showNoticeToast("Couldn't copy to the clipboard."),
             );
