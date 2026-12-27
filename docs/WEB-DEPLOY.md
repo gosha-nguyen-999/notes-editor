@@ -1,6 +1,6 @@
-# Deploying the Web Version (Cloudflare Pages)
+# Deploying the Web Version (Cloudflare Workers or Pages)
 
-Notes Editor builds as a static web app (`dist/`) with no backend server required. Notes are cached in the browser's IndexedDB and synced directly from your browser to Google Drive or your private GitHub repository.
+Notes Editor builds as a static web app (`dist/`) with a lightweight `/api/share/*` handler for optional read-only public links. Notes are cached in the browser's IndexedDB and synced directly from your browser to Google Drive or your private GitHub repository.
 
 ## Running locally in a browser
 
@@ -16,6 +16,18 @@ npm run build
 ```
 
 This outputs the static site into `dist/`.
+
+## Hosting on Cloudflare Workers (recommended — default Git deploy)
+
+`wrangler.jsonc` configures Cloudflare Workers with Static Assets so `dist/` is served at the edge and `/api/*` routes automatically invoke `src/share/worker.ts` (including CORS headers so Windows and Android apps can also call `/api/share/*`):
+
+1. Push this repository to GitHub and connect it to a **Cloudflare Workers** project.
+2. Configure the build and deploy settings:
+   - **Build command:** `npm run build`
+   - **Deploy command:** `npm run deploy:worker` (or `npx wrangler deploy` if you don't use public links yet)
+3. Add build environment variables under **Settings → Build → Variables and secrets**:
+   - `VITE_GOOGLE_WEB_CLIENT_ID` *(optional)* — your Google OAuth 2.0 **Web application** Client ID for one-click Google sign-in.
+   - `PUBLIC_SHARES_KV_ID` *(optional, for public links)* — the 32-character Workers KV namespace ID (created under **Storage & Databases → Workers KV**). `scripts/deploy-worker.mjs` binds it as `PUBLIC_SHARES` during each deploy via a temporary gitignored config inside `dist/`, so the binding survives every Git redeploy without ever committing your KV ID to git.
 
 ## Hosting on Cloudflare Pages
 
