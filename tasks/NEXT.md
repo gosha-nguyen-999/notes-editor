@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: ready
-Action: Fix review comments on PR 77
+Status: idle
+Action: None
 Updated: 2026-12-27
-Notes: Move temp wrangler config in scripts/deploy-worker.mjs out of dist/ into .wrangler/deploy-config.json (with assets.directory: "../dist") so it can never be uploaded as a public static asset, and move process.exit() after try/finally so cleanup runs. (PR 78 is already approved and will merge right after PR 77!)
+Notes: Tasks 076 (Cloudflare Worker entry + CORS + deploy-worker.mjs) and 077 (Desktop & Android web sharing via synced webUrl) are Done and merged. Waiting for next product direction.

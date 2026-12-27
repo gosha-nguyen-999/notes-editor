@@ -1,6 +1,6 @@
 # Task 076: Cloudflare Worker Entry Point (`wrangler.jsonc`) & CORS for `/api/share/*`
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal

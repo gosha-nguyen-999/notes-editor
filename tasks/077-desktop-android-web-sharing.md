@@ -1,6 +1,6 @@
 # Task 077: Share (Personal & Public Links) on Windows and Android via Synced Web URL
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
