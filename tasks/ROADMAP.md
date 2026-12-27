@@ -41,7 +41,7 @@ All V2 tasks (039–047) are merged. Release builds (`0.2.0`): Windows NSIS inst
 | – | Sidebar drag-and-drop to move notes | 068 Drag pages in sidebar to reparent under another page or top level | Done |
 | – | Notion-style note icons | 069 Synced `.notes-editor/icons.json`, emoji + monochrome SVG icon picker, default sidebar icon & header/switcher/search display | Done |
 | – | Editable breadcrumb path bar | 070 Explorer-style editable breadcrumb (click empty space / hover edit icon to copy or paste-and-go) + right-click menu (`Copy path`, `Copy link`, `Edit path…`) · 071 Single-line breadcrumb with Notion-style `…` ancestor menu (desktop & mobile) | Done |
-| 8 | Web version + public demo (Google Drive & GitHub only, no local-only mode; Cloudflare Pages / Workers) | 072 Web prototype · 073 Web platform layer · 074 Web Welcome, Demo & Personal `#/page/...` links · 075 Public `#/p/<id>` web links (Pages Functions + KV) · 076 Cloudflare Worker entry (`wrangler.jsonc`, `src/share/worker.ts`, CORS, `PUBLIC_SHARES_KV_ID` deploy helper) | In progress |
+| 8 | Web version + public demo (Google Drive & GitHub only, no local-only mode; Cloudflare Pages / Workers) | 072 Web prototype · 073 Web platform layer · 074 Web Welcome, Demo & Personal `#/page/...` links · 075 Public `#/p/<id>` web links (Pages Functions + KV) · 076 Cloudflare Worker entry (`wrangler.jsonc`, `src/share/worker.ts`, CORS, `PUBLIC_SHARES_KV_ID` deploy helper) · 077 Share (Personal & Public links) on Windows & Android via synced `webUrl` | In progress |
 
 ## Later
 - (None right now)
