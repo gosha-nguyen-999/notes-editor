@@ -1,76 +1,93 @@
 # Notes Editor
 
-A light personal notes editor: plain markdown files with nested pages, toggles, and checklists, synced through your own private GitHub repository. Native apps for Windows and Android, built to work offline first.
+A fast, lightweight, local-first personal notes app built around **plain Markdown files** — with nested pages, collapsible toggles, editable tables, and cross-device sync to your own **Google Drive** or private **GitHub repository**. Runs natively on **Windows** (~2 MB installer), **Android** (~6.5 MB APK), and the **Web** (zero-backend static SPA + Cloudflare Workers).
 
-## Download
+**[Try the live Web Demo](https://notes-editor.leyton-shee193.workers.dev)** · **[Download Windows & Android Releases](https://github.com/gosha-nguyen-999/notes-editor/releases)** · **[Deploy Your Own Web Copy](docs/WEB-DEPLOY.md)**
 
-Download the latest Windows installer and Android APK from [GitHub Releases](https://github.com/gosha-nguyen-999/notes-editor/releases).
+![Notes Editor workspace with nested pages, icons, checkboxes, page links, editable Markdown tables, and toggles](tasks/screenshots/074/02-web-demo-workspace.png)
 
-## Web version
+---
 
-You can also run Notes Editor directly in any modern browser (for macOS, Linux, or quick access without installing):
+## Why build this?
 
-- **Continue with Google** — sync notes to a `Notes Editor` folder in your Google Drive.
-- **Sync with GitHub** — sync with your own private GitHub repository.
-- **Try demo** — explore a curated set of sample notes in browser storage with **Reset demo** and **Connect my account** actions (nothing is uploaded).
+Modern note apps like Notion are great to write in, but slow to open and lock your notes inside proprietary block databases. **Notes Editor** keeps the clean, jump-free writing feel while storing every note as a standard `.md` file you completely own — fast offline, trivial to back up, and directly readable by scripts or AI coding assistants.
 
-**Web limits:** Sync runs only while the tab is open, clearing browser site data removes your local cached copy and saved sign-in, tokens are stored in browser storage rather than an OS keychain, and Google web sessions expire after about an hour (prompting you to reconnect).
+## Key Features
 
-See [`docs/WEB-DEPLOY.md`](docs/WEB-DEPLOY.md) for hosting your own static copy on Cloudflare Pages and setting up `VITE_GOOGLE_WEB_CLIENT_ID`.
+- **Jump-free live Markdown editor (CodeMirror 6):** Hides raw Markdown syntax (`**`, `*`, `~~`, `` ` ``, `# `, link URLs, images) cleanly without layout jumping when moving the cursor, plus smart `Home`/`End` navigation, `/` slash commands, floating selection formatting menu, checklists, `<details>` toggle blocks, and **inline editable Markdown tables** with Notion-style row/column controls.
+- **Nested pages & effortless navigation:** Unlimited folder-backed nested pages, sidebar drag-and-drop reparenting, Notion-style synced note icons (emoji + monochrome SVG), editable Explorer-style single-line breadcrumb path bar, `[[Page links]]` kept valid across renames/moves, Favorites, Recent, Quick Switcher (`Ctrl+P`), and accent-insensitive full-text search (`Ctrl+Shift+F`).
+- **Offline-first sync (GitHub & Google Drive):** Three-way line-level automatic merge (`node-diff3`) with an interactive side-by-side conflict resolver, mass-delete safety guard, binary image & attachment sync (`<Page>/.assets/`), synced soft-delete Trash, and read-only page history.
+- **Web version + public sharing links:** Full browser app backed by IndexedDB + Web Google Identity Services (GIS) + GitHub REST API, with two link types:
+  - **Personal links (`#/page/...`)** — owner-only bookmarks that require sign-in.
+  - **Public links (`#/p/<id>`)** — read-only snapshots stored in Cloudflare Workers KV (SHA-256–hashed capability tokens, XSS-sanitized renderer), manageable from Web, Windows, and Android.
+- **Notion importer:** One-click client-side import for Notion HTML and Markdown `.zip` exports (preserving nested pages, toggles, checklists, callouts, images, and attachments via `fflate`).
+- **Remote MCP server for AI assistants:** Zero-dependency Cloudflare Worker in [`mcp-server/`](mcp-server/README.md) with Bearer auth (read-only & read-write scopes) and stateless OAuth 2.1 + PKCE for Claude.ai, Claude Code, Antigravity, and Gemini CLI.
 
-## First start
+<details>
+<summary>More screenshots (Share dialog & read-only Public shared note)</summary>
 
-1. **Choose how to use it:**
-   - **This device only** — edit local markdown files with no account required.
-   - **Sync with GitHub** — sync across devices using your own private repository.
-2. **Choose a notes folder (Windows):** pick any folder on your computer where your `.md` files live (Android stores them in app storage).
-3. **Create your notes repository (if syncing):** open the [notes template](https://github.com/gosha-nguyen-999/notes-template), click **Use this template**, and choose **Private** so your notes stay yours.
-4. **Connect the app:** paste your `owner/repo` and follow the in-app guide to create a fine-grained GitHub token limited to that single repository (`Contents: Read and write`).
+![Read-only public shared note view](tasks/screenshots/075/02-public-note-view.png)
 
-## Syncing a second device
+![Share dialog with personal and public links](tasks/screenshots/078/01-share-dialog-compact-footer.png)
 
-Install Notes Editor on another PC or Android phone, choose **Sync with GitHub**, and create a **separate** fine-grained token for that device pointing to the same repository.
+</details>
 
-- If the new device has no local notes yet, your existing notes download automatically.
-- If the new device already has local notes, the app asks whether to **Merge them in**, **Import as a separate folder** (for example `Imported from Pixel 9`), or **Discard local notes** (keeping a local backup for 30 days).
+---
 
-## Using AI agents with your notes
+## Architecture & Engineering Highlights
 
-> **Warning:** Read this before giving any AI agent access to your notes repository.
->
-> - Giving an agent access sends your note contents to that AI provider.
-> - Use a separate fine-grained token per agent, limited to your notes repository, so each agent can be revoked on its own.
-> - Start with **read-only** access (`Contents: Read-only`) unless you want the agent to edit notes.
-> - Keep passwords, API keys, recovery codes, and other secrets out of your notes.
+| Layer | Technology | Notes |
+| --- | --- | --- |
+| **Desktop & Mobile Shell** | **Tauri 2** (Rust) | Thin native layer for atomic file I/O, Windows Credential Manager / Android Keystore token storage, >260-char Windows paths, global instant-capture shortcut, and Android sync reminders |
+| **Frontend & Editor** | **React 19**, **TypeScript**, **CodeMirror 6**, vanilla CSS | Strictly isolated platform boundary (`src/platform/`) — UI and `src/core/` never call Tauri directly, enabling seamless Desktop, Android, and Web builds from one codebase |
+| **Web Runtime & Sharing** | **IndexedDB**, **Cloudflare Workers** + **KV** | Static SPA assets served at the edge; `/api/share/*` Worker handler with SHA-256 token hashing and CORS |
+| **AI Integration** | **MCP** (Streamable HTTP + OAuth 2.1 PKCE) | Batched GraphQL blob reads for fast search across GitHub-backed notes (`mcp-server/`) |
+| **Footprint & Quality** | **~2.05 MB** Windows installer · **~6.56 MB** Android APK | **85 Vitest test suites (872 tests)** + **35 Rust tests** covering sync, 3-way merge, storage safety, editor behavior, sharing, and MCP |
 
-Because your notes are plain markdown files in GitHub, coding agents and assistants can read or commit to your notes repository directly — the app treats their commits like another device syncing. Point agents at `NOTES-FORMAT.md` in your notes repository for the page layout, naming rules, toggles, checkboxes, and `Inbox.md` format.
+---
+
+## Getting Started
+
+### Desktop (Windows) & Mobile (Android)
+1. Download the latest installer (`.exe`) or signed APK (`.apk`) from [GitHub Releases](https://github.com/gosha-nguyen-999/notes-editor/releases).
+2. Choose **This device only**, **Continue with Google** (Google Drive), or **Sync with GitHub** (start from the [notes template](https://github.com/gosha-nguyen-999/notes-template) as a **Private** repo and paste a fine-grained GitHub token scoped to that repo with `Contents: Read and write`).
+
+### Web Version & Self-Hosting
+Try the [live web demo](https://notes-editor.leyton-shee193.workers.dev) (**Try demo**, **Continue with Google**, or **Sync with GitHub** — no local-only mode on web).
+
+- **Web limits:** Sync runs while the tab is open, clearing browser site data removes your local cache and saved sign-in, tokens live in browser storage rather than an OS keychain, and Google GIS web sessions expire after ~1 hour (prompting a quick reconnect).
+- See [`docs/WEB-DEPLOY.md`](docs/WEB-DEPLOY.md) to deploy your own copy on **Cloudflare Workers** or **Cloudflare Pages** (including `VITE_GOOGLE_WEB_CLIENT_ID` and `PUBLIC_SHARES_KV_ID`).
+
+### Using AI Agents with Your Notes (MCP)
+See [`mcp-server/README.md`](mcp-server/README.md) to deploy the Remote MCP server on Cloudflare Workers. Always use a dedicated fine-grained token scoped strictly to your notes repository, consider starting read-only (`MCP_RO_TOKEN`), and never store passwords or secrets in your notes.
+
+---
 
 ## Development
-
-Built with Tauri 2, React, TypeScript, CodeMirror 6, and a thin Rust native layer.
-
-### Commands
 
 ```bash
 npm install          # install dependencies
 npm run dev          # run the Windows Tauri app in dev mode
-npm run dev:vite     # run the Vite frontend server alone
-npm run build        # type-check and build the frontend
+npm run dev:vite     # run the web version locally (http://localhost:1420)
+npm run build        # type-check and build the static web bundle (dist/)
 npm test             # run the Vitest test suite
-npm run test:rust    # run the Rust unit and filesystem tests
+npm run test:rust    # run the Rust unit & filesystem tests
 npm run typecheck    # run TypeScript type checking
 ```
 
-Android debug APK (`aarch64`):
+Release builds:
 
 ```bash
-npm run tauri android build -- --apk --debug --target aarch64
+npm run tauri build                                   # Windows NSIS installer
+npm run tauri android build -- --apk --target aarch64 # Android APK (aarch64)
 ```
 
-### Workflow and docs
+### Project Docs
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — architecture & product decisions
+- [`docs/NOTES-FORMAT.md`](docs/NOTES-FORMAT.md) — on-disk Markdown & folder layout spec
+- [`docs/WEB-DEPLOY.md`](docs/WEB-DEPLOY.md) — Cloudflare Workers / Pages deployment guide
+- [`tasks/ROADMAP.md`](tasks/ROADMAP.md) — completed task history (Tasks 001–079)
 
-Work is tracked in sequential task files under [`tasks/`](tasks/ROADMAP.md) following the implementer/reviewer workflow in [`AGENTS.md`](AGENTS.md). Design and planning docs live in [`docs/`](docs/):
+## License
 
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — master plan and agreed design decisions
-- [`docs/PLAN-REVIEW.md`](docs/PLAN-REVIEW.md) — plan review notes
-- [`docs/HANDOFF.md`](docs/HANDOFF.md) — planning handoff notes
+[MIT](LICENSE)

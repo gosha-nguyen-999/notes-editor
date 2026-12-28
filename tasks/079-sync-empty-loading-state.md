@@ -1,6 +1,6 @@
 # Task 079: Clear Non-Blocking Sync Loading State on Empty Page & Sidebar
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
