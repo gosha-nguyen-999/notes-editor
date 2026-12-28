@@ -4,7 +4,7 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8");
 
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
-const ACCOUNT_KEY_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const ACCOUNT_KEY_RE = /^[a-z0-9][a-z0-9._:/@+-]{0,199}$/i;
 
 export const DEFAULT_WEB_DB_NAME = "notes-editor-web";
 export const WEB_NOTES_STORE_NAME = "notes";
@@ -516,7 +516,7 @@ export class WebTokenStore {
   }
 
   private validateAccountKey(accountKey: string): string {
-    if (!ACCOUNT_KEY_RE.test(accountKey)) {
+    if (!ACCOUNT_KEY_RE.test(accountKey) || accountKey.includes("..")) {
       throw new Error(`Invalid account key: "${accountKey}"`);
     }
     return accountKey;

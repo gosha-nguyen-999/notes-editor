@@ -91,10 +91,20 @@ describe("WebFileSystem & WebTokenStore in src/platform/web-fs.ts (Task 073)", (
 
     tokens.save("github", "ghp_sample");
     expect(tokens.load("github")).toBe("ghp_sample");
+    tokens.save("github:alice/my-notes", "github_pat_sample");
+    expect(tokens.load("github:alice/my-notes")).toBe("github_pat_sample");
+    tokens.save("google:alice+notes@example.com", "{\"accessToken\":\"ya29\"}");
+    expect(tokens.load("google:alice+notes@example.com")).toBe(
+      "{\"accessToken\":\"ya29\"}",
+    );
     tokens.clearAll();
     expect(tokens.load("github")).toBeNull();
+    expect(tokens.load("github:alice/my-notes")).toBeNull();
+    expect(tokens.load("google:alice+notes@example.com")).toBeNull();
     expect(storage.getItem("keep")).toBe("1");
     expect(() => tokens.save("../bad", "x")).toThrow();
+    expect(() => tokens.save("github:alice/../secret", "x")).toThrow();
+    expect(() => tokens.save("github:alice/my notes", "x")).toThrow();
   });
 });
 
