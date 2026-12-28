@@ -411,6 +411,26 @@ export function PageTree({
       ? "Demo mode"
       : statusLabel(syncStatus);
 
+  const renderSyncSpinner = (size: number) => (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="sync-status-spinner sync-spin"
+      aria-hidden="true"
+    >
+      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+      <path d="M16 16h5v5" />
+    </svg>
+  );
+
   const syncStatusButton = (
     <button
       type="button"
@@ -420,7 +440,11 @@ export function PageTree({
       title={syncStatusText}
       onClick={handleToggleStatusPopup}
     >
-      <span className={dotClassFor(syncStatus)} aria-hidden="true" />
+      {syncStatus.kind === "syncing" ? (
+        renderSyncSpinner(13)
+      ) : (
+        <span className={dotClassFor(syncStatus)} aria-hidden="true" />
+      )}
       <span className="sync-status-label">{syncStatusText}</span>
     </button>
   );
@@ -1031,7 +1055,18 @@ export function PageTree({
         {error ? (
           <div className="tree-message tree-error">{error}</div>
         ) : rows.length === 0 && !showTopCreate ? (
-          <div className="tree-message">No pages yet</div>
+          syncStatus.kind === "syncing" ? (
+            <div
+              className="tree-message tree-syncing-msg"
+              role="status"
+              aria-live="polite"
+            >
+              {renderSyncSpinner(13)}
+              <span>Syncing your notes…</span>
+            </div>
+          ) : (
+            <div className="tree-message">No pages yet</div>
+          )
         ) : (
           rows.map((row) => {
             const isOpen = !trashOpen && row.path === openPath;

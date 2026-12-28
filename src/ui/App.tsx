@@ -6336,6 +6336,9 @@ export default function App() {
               ? () => void applyConflictResolution(activeConflict, "both")
               : undefined
           }
+          syncing={currentSyncStatus.kind === "syncing"}
+          hasPages={tree.length > 0}
+          onNewPage={() => startCreate("")}
         />
       )}
       {showSearchModal && (

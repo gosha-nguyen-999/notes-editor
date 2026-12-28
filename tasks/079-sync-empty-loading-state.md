@@ -1,6 +1,6 @@
 # Task 079: Clear Non-Blocking Sync Loading State on Empty Page & Sidebar
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -88,10 +88,10 @@ Run:
 - Any new npm or Cargo dependencies.
 
 ## Done when
-- [ ] `emptyPageState` is exported from `src/core/sync-status.ts`.
-- [ ] `PageView.tsx` shows clear icon-led syncing/empty/choose states with a non-blocking `+ New page` button.
-- [ ] `PageTree.tsx` shows `"Syncing your notes…"` with spinning icon on empty sidebar and a spinning icon in the footer sync status button while syncing.
-- [ ] `App.tsx` passes `syncing`, `hasPages`, and `onNewPage` to `PageView`.
-- [ ] `App.css` adds `@keyframes notes-spin` (with `prefers-reduced-motion` support) and clean empty-state styling.
-- [ ] Screenshot saved in `tasks/screenshots/079/`.
-- [ ] `tests/sync-empty-loading-state.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
+- [x] `emptyPageState` is exported from `src/core/sync-status.ts`.
+- [x] `PageView.tsx` shows clear icon-led syncing/empty/choose states with a non-blocking `+ New page` button.
+- [x] `PageTree.tsx` shows `"Syncing your notes…"` with spinning icon on empty sidebar and a spinning icon in the footer sync status button while syncing.
+- [x] `App.tsx` passes `syncing`, `hasPages`, and `onNewPage` to `PageView`.
+- [x] `App.css` adds `@keyframes notes-spin` (with `prefers-reduced-motion` support) and clean empty-state styling.
+- [x] Screenshot saved in `tasks/screenshots/079/`.
+- [x] `tests/sync-empty-loading-state.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
