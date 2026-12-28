@@ -8,6 +8,7 @@ Remove the one-time manual Web app URL friction on Windows and Android and make 
 1. Support an optional build-time default `VITE_DEFAULT_WEB_APP_URL` (set locally in gitignored `.env.local` — never commit real personal URLs to git) as fallback when `.notes-editor/shares.json` has no `webUrl` yet.
 2. Auto-update synced `.notes-editor/shares.json` `webUrl` whenever you sign in on a different `https://` web origin (for example if you later switch to a custom domain).
 3. In `ShareDialog.tsx`, when `webUrl` is already configured (and not being edited), lead immediately with **Personal link** and **Public link** and tuck the Web app URL into a compact one-line footer (`Web app: <url> · Change`).
+4. Fix the **Device name** input reset bug in `ConnectGitHubScreen.tsx` and `ConnectGoogleScreen.tsx` where clearing the field immediately snapped it back to `"Web browser"` / the default name.
 
 ## Read first
 - `src/core/public-shares.ts` (`normalizeWebAppUrl`, `setPublicSharesWebUrl`).
@@ -43,7 +44,11 @@ Remove the one-time manual Web app URL friction on Windows and Android and make 
   - If `webUrl && !editingUrl`: render **Personal link (only you)** and **Public link (anyone with the link)** first, and place a compact single-line footer (`className="share-web-url-footer"`) at the bottom showing `Web app:` + the URL + a compact **Change** button.
 - Style `.share-web-url-footer` cleanly in `src/ui/App.css` (muted small text, ellipsis truncation for long URLs, subtle inline **Change** button).
 
-### 4. Document `VITE_DEFAULT_WEB_APP_URL` in `docs/WEB-DEPLOY.md`
+### 4. Fix Device name reset bug in `ConnectGitHubScreen.tsx` & `ConnectGoogleScreen.tsx`
+- Both screens currently have a `useEffect` with `deviceName` in the dependency array that immediately resets `deviceName` back to `defaultDeviceNameValue` whenever the user clears the input (`!deviceName`).
+- Track `const [deviceNameEdited, setDeviceNameEdited] = useState(false);` (set to `true` in the Device name input's `onChange`), and only auto-populate `defaultDeviceNameValue` inside `useEffect` when `!deviceNameEdited` — so clearing or backspacing `"Web browser"` stays empty until the user types their own name.
+
+### 5. Document `VITE_DEFAULT_WEB_APP_URL` in `docs/WEB-DEPLOY.md`
 - Add a brief note explaining that desktop/Android builds can optionally bake in a default web app URL via `VITE_DEFAULT_WEB_APP_URL` in local gitignored `.env.local` (overridden automatically by `.notes-editor/shares.json` whenever synced).
 
 ## Screenshots
@@ -73,6 +78,7 @@ Run:
 - [ ] `resolveEffectiveWebUrl` is exported from `src/core/public-shares.ts`.
 - [ ] `App.tsx` reads `VITE_DEFAULT_WEB_APP_URL`, uses `resolveEffectiveWebUrl`, and auto-updates synced `webUrl` when visiting a different `https://` web origin.
 - [ ] `ShareDialog.tsx` shows Personal & Public links first and tucks configured `webUrl` into a compact footer with **Change**.
+- [ ] `ConnectGitHubScreen.tsx` and `ConnectGoogleScreen.tsx` no longer reset `deviceName` back to the default after the user edits/clears it.
 - [ ] `docs/WEB-DEPLOY.md` documents `VITE_DEFAULT_WEB_APP_URL`.
 - [ ] Screenshot saved in `tasks/screenshots/078/`.
 - [ ] `tests/default-web-url-and-share-ux.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.

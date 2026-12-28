@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { resolveEffectiveWebUrl } from "../src/core/public-shares";
 import appSource from "../src/ui/App.tsx?raw";
 import shareDialogSource from "../src/ui/ShareDialog.tsx?raw";
+import connectGitHubSource from "../src/ui/ConnectGitHubScreen.tsx?raw";
+import connectGoogleSource from "../src/ui/ConnectGoogleScreen.tsx?raw";
 import webDeployDocRaw from "../docs/WEB-DEPLOY.md?raw";
 
 describe("resolveEffectiveWebUrl (src/core/public-shares.ts)", () => {
@@ -76,5 +78,16 @@ describe("Default web URL, origin auto-update & compact ShareDialog footer", () 
 
   it("docs/WEB-DEPLOY.md documents VITE_DEFAULT_WEB_APP_URL", () => {
     expect(webDeployDocRaw).toContain("VITE_DEFAULT_WEB_APP_URL");
+  });
+
+  it("ConnectGitHubScreen and ConnectGoogleScreen do not reset deviceName after user clears it", () => {
+    expect(connectGitHubSource).toContain("deviceNameEdited");
+    expect(connectGitHubSource).not.toMatch(
+      /if\s*\(\s*!initialAccount\s*&&\s*defaultDeviceNameValue\s*&&\s*!deviceName\s*\)/,
+    );
+    expect(connectGoogleSource).toContain("deviceNameEdited");
+    expect(connectGoogleSource).not.toMatch(
+      /if\s*\(\s*defaultDeviceNameValue\s*&&\s*!deviceName\s*\)/,
+    );
   });
 });
