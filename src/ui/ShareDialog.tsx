@@ -121,80 +121,60 @@ export function ShareDialog({
           </button>
         </div>
 
-        {showWebUrlConfig && (
+        {showWebUrlConfig && (editingUrl || !webUrl) && (
           <section className="share-section share-web-url">
             <h3 className="share-section-title">Web app URL</h3>
-            {editingUrl || !webUrl ? (
-              <form
-                className="share-web-url-form"
-                onSubmit={(e) => handleSaveUrl(e)}
-              >
-                <p className="share-section-note">
-                  Set your deployed web app URL once. It syncs across your
-                  devices.
-                </p>
-                <div className="share-url-row">
-                  <input
-                    type="url"
-                    className="share-url-input"
-                    aria-label="Web app URL"
-                    placeholder="https://notes-editor.example.workers.dev"
-                    value={urlDraft}
-                    disabled={busy}
-                    autoComplete="off"
-                    spellCheck={false}
-                    onChange={(e) => {
-                      setUrlDraft(e.target.value);
-                      if (urlError) setUrlError(null);
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="dialog-btn dialog-btn-primary"
-                    disabled={busy}
-                  >
-                    Save
-                  </button>
-                  {webUrl && (
-                    <button
-                      type="button"
-                      className="dialog-btn"
-                      disabled={busy}
-                      onClick={() => {
-                        setUrlDraft(webUrl);
-                        setUrlError(null);
-                        setEditingUrl(false);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-                {urlError && (
-                  <div className="dialog-error" role="alert">
-                    {urlError}
-                  </div>
-                )}
-              </form>
-            ) : (
-              <div className="share-web-url-row">
-                <span className="share-web-url-value" title={webUrl}>
-                  {webUrl}
-                </span>
-                <button
-                  type="button"
-                  className="dialog-btn"
+            <form
+              className="share-web-url-form"
+              onSubmit={(e) => handleSaveUrl(e)}
+            >
+              <p className="share-section-note">
+                Set your deployed web app URL once. It syncs across your
+                devices.
+              </p>
+              <div className="share-url-row">
+                <input
+                  type="url"
+                  className="share-url-input"
+                  aria-label="Web app URL"
+                  placeholder="https://notes-editor.example.workers.dev"
+                  value={urlDraft}
                   disabled={busy}
-                  onClick={() => {
-                    setUrlDraft(webUrl);
-                    setUrlError(null);
-                    setEditingUrl(true);
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => {
+                    setUrlDraft(e.target.value);
+                    if (urlError) setUrlError(null);
                   }}
+                />
+                <button
+                  type="submit"
+                  className="dialog-btn dialog-btn-primary"
+                  disabled={busy}
                 >
-                  Change
+                  Save
                 </button>
+                {webUrl && (
+                  <button
+                    type="button"
+                    className="dialog-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      setUrlDraft(webUrl);
+                      setUrlError(null);
+                      setEditingUrl(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
               </div>
-            )}
+              {urlError && (
+                <div className="dialog-error" role="alert">
+                  {urlError}
+                </div>
+              )}
+            </form>
           </section>
         )}
 
@@ -311,6 +291,29 @@ export function ShareDialog({
             </div>
           )}
         </section>
+
+        {showWebUrlConfig && webUrl && !editingUrl && (
+          <div className="share-web-url-footer">
+            <span className="share-web-url-footer-text" title={webUrl}>
+              Web app: {webUrl}
+            </span>
+            <span className="share-web-url-footer-sep" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              className="share-web-url-footer-btn"
+              disabled={busy}
+              onClick={() => {
+                setUrlDraft(webUrl);
+                setUrlError(null);
+                setEditingUrl(true);
+              }}
+            >
+              Change
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

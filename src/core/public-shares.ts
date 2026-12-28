@@ -63,6 +63,27 @@ export function normalizeWebAppUrl(
   return `${url.origin}${cleanPath}`;
 }
 
+/**
+ * Resolves the active web app base URL:
+ * - On Web: uses the live browser `currentHref`.
+ * - On Desktop/Android: prefers synced `.notes-editor/shares.json` `webUrl`,
+ *   falling back to optional build-time `defaultWebUrl`.
+ */
+export function resolveEffectiveWebUrl(params: {
+  isWeb: boolean;
+  currentHref?: string | null;
+  syncedWebUrl?: string | null;
+  defaultWebUrl?: string | null;
+}): string | null {
+  if (params.isWeb) {
+    return normalizeWebAppUrl(params.currentHref);
+  }
+  return (
+    normalizeWebAppUrl(params.syncedWebUrl) ??
+    normalizeWebAppUrl(params.defaultWebUrl)
+  );
+}
+
 function buildSharesData(
   shares: Record<string, PublicShareRecord>,
   webUrl?: string,

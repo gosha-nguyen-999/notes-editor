@@ -49,14 +49,15 @@ export function ConnectGitHubScreen({
   const [deviceName, setDeviceName] = useState(
     initialAccount?.deviceName ?? defaultDeviceNameValue,
   );
+  const [deviceNameEdited, setDeviceNameEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!initialAccount && defaultDeviceNameValue && !deviceName) {
+    if (!initialAccount && !deviceNameEdited && defaultDeviceNameValue) {
       setDeviceName(defaultDeviceNameValue);
     }
-  }, [defaultDeviceNameValue, deviceName, initialAccount]);
+  }, [defaultDeviceNameValue, deviceNameEdited, initialAccount]);
 
   const parsedRepo: RepoRef | null = isUpdateOnly
     ? { owner: initialAccount.owner, repo: initialAccount.repo }
@@ -221,15 +222,19 @@ export function ConnectGitHubScreen({
             <section className="connect-step">
               <div className="connect-step-heading">
                 <span className="connect-step-num">2</span>
-                <span>Make a token for this device</span>
+                <span>Use an existing token, or create one</span>
               </div>
+              <p className="connect-template-row">
+                Already have a saved token for this repo? Skip straight to Step 3
+                and paste it.
+              </p>
               <button
                 type="button"
                 className="dialog-btn"
                 disabled={!parsedRepo || busy}
                 onClick={handleOpenTokenPage}
               >
-                Create token on GitHub
+                Create new token on GitHub
               </button>
               <ul className="connect-guide-list">
                 <li>
@@ -240,9 +245,13 @@ export function ConnectGitHubScreen({
                   Permissions: <em>Contents → Read and write</em>.
                 </li>
                 <li>
-                  Generate, copy it, and save it in your password manager.
+                  Generate, copy it, and save it in your password manager
+                  (GitHub won&apos;t show it again).
                 </li>
-                <li>One token per device; don&apos;t reuse it on another device.</li>
+                <li>
+                  Optional: create a separate token for shared or untrusted
+                  devices so you can revoke it on its own.
+                </li>
               </ul>
             </section>
           </>
@@ -384,6 +393,7 @@ export function ConnectGitHubScreen({
               maxLength={40}
               disabled={busy}
               onChange={(e) => {
+                setDeviceNameEdited(true);
                 setDeviceName(e.target.value);
                 if (error) setError(null);
               }}

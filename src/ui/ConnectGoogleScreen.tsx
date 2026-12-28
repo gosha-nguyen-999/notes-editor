@@ -58,6 +58,7 @@ export function ConnectGoogleScreen({
   const hasEmbeddedClient = embeddedClientId.length > 0;
 
   const [deviceName, setDeviceName] = useState(defaultDeviceNameValue);
+  const [deviceNameEdited, setDeviceNameEdited] = useState(false);
   const [clientId, setClientId] = useState(embeddedClientId);
   const [clientSecret, setClientSecret] = useState(ENV_CLIENT_SECRET);
   const [showSecret, setShowSecret] = useState(false);
@@ -66,10 +67,10 @@ export function ConnectGoogleScreen({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (defaultDeviceNameValue && !deviceName) {
+    if (!deviceNameEdited && defaultDeviceNameValue) {
       setDeviceName(defaultDeviceNameValue);
     }
-  }, [defaultDeviceNameValue, deviceName]);
+  }, [defaultDeviceNameValue, deviceNameEdited]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,6 +249,7 @@ export function ConnectGoogleScreen({
             maxLength={40}
             disabled={busy}
             onChange={(e) => {
+              setDeviceNameEdited(true);
               setDeviceName(e.target.value);
               if (error) setError(null);
             }}

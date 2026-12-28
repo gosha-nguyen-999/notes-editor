@@ -72,6 +72,10 @@ Public links (`#/p/<id>`) publish a read-only snapshot of a single note so anyon
 
 In the web app, click **Share** in the page header (or **Share…** in a page menu) to **Make public**, **Copy public link**, **Update** the published snapshot after further edits, or **Turn off** the link (which deletes the snapshot from KV). Share records are stored in `.notes-editor/shares.json` and sync across your devices. Without a `PUBLIC_SHARES` KV binding, personal links still work and public link actions show a clear configuration error (`HTTP 503`).
 
+### Default Web app URL for Windows & Android builds (`VITE_DEFAULT_WEB_APP_URL`)
+
+When you sign in on your deployed `https://` web app, its origin is saved into `.notes-editor/shares.json` and synced to Windows and Android automatically. If you build desktop or Android binaries locally and want sharing ready even before opening the web app once, you can optionally set `VITE_DEFAULT_WEB_APP_URL` in a local gitignored `.env.local` file (for example `VITE_DEFAULT_WEB_APP_URL=https://notes-editor.example.workers.dev`). Any synced `webUrl` in `.notes-editor/shares.json` automatically overrides this build-time default.
+
 ## Web limits
 
 - **Account modes:** Google Drive, GitHub, and **Try demo** only (there is no local-only "This device only" mode on web).

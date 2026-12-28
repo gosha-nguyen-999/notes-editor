@@ -1,6 +1,6 @@
 # Task 078: Default Web App URL (`VITE_DEFAULT_WEB_APP_URL`), Auto-Sync New Origin & Compact Share UX
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -91,12 +91,12 @@ Run:
 - Any new npm or Cargo dependencies.
 
 ## Done when
-- [ ] `resolveEffectiveWebUrl` is exported from `src/core/public-shares.ts`.
-- [ ] `App.tsx` reads `VITE_DEFAULT_WEB_APP_URL`, uses `resolveEffectiveWebUrl`, and auto-updates synced `webUrl` when visiting a different `https://` web origin.
-- [ ] `ShareDialog.tsx` shows Personal & Public links first and tucks configured `webUrl` into a compact footer with **Change**.
-- [ ] `ConnectGitHubScreen.tsx` and `ConnectGoogleScreen.tsx` no longer reset `deviceName` back to the default after the user edits/clears it.
-- [ ] `ConnectGitHubScreen.tsx` Step 2 clearly explains you can reuse a saved token (skip to Step 3) and that GitHub won't show a token again.
-- [ ] `src/core/account.ts` sets `expires_in` to `"365"` (passes `tests/account.test.ts`).
-- [ ] `docs/WEB-DEPLOY.md` documents `VITE_DEFAULT_WEB_APP_URL`.
-- [ ] Screenshot saved in `tasks/screenshots/078/`.
-- [ ] `tests/default-web-url-and-share-ux.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
+- [x] `resolveEffectiveWebUrl` is exported from `src/core/public-shares.ts`.
+- [x] `App.tsx` reads `VITE_DEFAULT_WEB_APP_URL`, uses `resolveEffectiveWebUrl`, and auto-updates synced `webUrl` when visiting a different `https://` web origin.
+- [x] `ShareDialog.tsx` shows Personal & Public links first and tucks configured `webUrl` into a compact footer with **Change**.
+- [x] `ConnectGitHubScreen.tsx` and `ConnectGoogleScreen.tsx` no longer reset `deviceName` back to the default after the user edits/clears it.
+- [x] `ConnectGitHubScreen.tsx` Step 2 clearly explains you can reuse a saved token (skip to Step 3) and that GitHub won't show a token again.
+- [x] `src/core/account.ts` sets `expires_in` to `"365"` (passes `tests/account.test.ts`).
+- [x] `docs/WEB-DEPLOY.md` documents `VITE_DEFAULT_WEB_APP_URL`.
+- [x] Screenshot saved in `tasks/screenshots/078/`.
+- [x] `tests/default-web-url-and-share-ux.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
