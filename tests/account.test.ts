@@ -59,7 +59,7 @@ describe("tokenCreationUrl", () => {
     expect(url.searchParams.get("name")).toBe("Notes Editor – Office PC");
     expect(url.searchParams.get("target_name")).toBe("alice");
     expect(url.searchParams.get("contents")).toBe("write");
-    expect(url.searchParams.get("expires_in")).toBe("366");
+    expect(url.searchParams.get("expires_in")).toBe("365");
     expect(url.searchParams.get("description")).toContain("alice/my-notes");
   });
 

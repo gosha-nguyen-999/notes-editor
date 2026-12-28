@@ -10,6 +10,7 @@ Remove the one-time manual Web app URL friction on Windows and Android and make 
 3. In `ShareDialog.tsx`, when `webUrl` is already configured (and not being edited), lead immediately with **Personal link** and **Public link** and tuck the Web app URL into a compact one-line footer (`Web app: <url> · Change`).
 4. Fix the **Device name** input reset bug in `ConnectGitHubScreen.tsx` and `ConnectGoogleScreen.tsx` where clearing the field immediately snapped it back to `"Web browser"` / the default name.
 5. Clarify Step 2 in `ConnectGitHubScreen.tsx` so it clearly states you can skip to Step 3 and paste a saved token (and explains that GitHub won't show a token again after creation).
+6. Fix `tokenCreationUrl` in `src/core/account.ts` to use `expires_in=365` instead of `366` (GitHub rejects 366 days with *"The requested expiration (366 days) exceeds the allowed limit of 365 days"*).
 
 ## Read first
 - `src/core/public-shares.ts` (`normalizeWebAppUrl`, `setPublicSharesWebUrl`).
@@ -60,7 +61,10 @@ Remove the one-time manual Web app URL friction on Windows and Android and make 
     - `Generate, copy it, and save it in your password manager (GitHub won't show it again).`
     - `Optional: create a separate token for shared or untrusted devices so you can revoke it on its own.`
 
-### 6. Document `VITE_DEFAULT_WEB_APP_URL` in `docs/WEB-DEPLOY.md`
+### 6. Fix `expires_in` in `src/core/account.ts` (`366` → `365`)
+- Update `tokenCreationUrl` in `src/core/account.ts` (line 106) so `url.searchParams.set("expires_in", "365")` (GitHub enforces a 365-day maximum in non-leap years; `tests/account.test.ts` has been updated to expect `"365"`).
+
+### 7. Document `VITE_DEFAULT_WEB_APP_URL` in `docs/WEB-DEPLOY.md`
 - Add a brief note explaining that desktop/Android builds can optionally bake in a default web app URL via `VITE_DEFAULT_WEB_APP_URL` in local gitignored `.env.local` (overridden automatically by `.notes-editor/shares.json` whenever synced).
 
 ## Screenshots
@@ -92,6 +96,7 @@ Run:
 - [ ] `ShareDialog.tsx` shows Personal & Public links first and tucks configured `webUrl` into a compact footer with **Change**.
 - [ ] `ConnectGitHubScreen.tsx` and `ConnectGoogleScreen.tsx` no longer reset `deviceName` back to the default after the user edits/clears it.
 - [ ] `ConnectGitHubScreen.tsx` Step 2 clearly explains you can reuse a saved token (skip to Step 3) and that GitHub won't show a token again.
+- [ ] `src/core/account.ts` sets `expires_in` to `"365"` (passes `tests/account.test.ts`).
 - [ ] `docs/WEB-DEPLOY.md` documents `VITE_DEFAULT_WEB_APP_URL`.
 - [ ] Screenshot saved in `tasks/screenshots/078/`.
 - [ ] `tests/default-web-url-and-share-ux.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
