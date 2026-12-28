@@ -124,6 +124,7 @@ import {
   type PublicSharesData,
   PublicSharesStore,
   remapPublicSharesInside,
+  resolveEffectiveWebUrl,
   serializePublicShares,
   setPublicShare,
   setPublicSharesWebUrl,
@@ -281,6 +282,9 @@ const SEARCH_DEBOUNCE_MS = 150;
 const MAX_SEARCH_PAGES = 100;
 const SYNC_ROOT_PATH = "sync-root.txt";
 const REMINDER_ASKED_PATH = "reminder-asked.txt";
+const ENV_DEFAULT_WEB_APP_URL = normalizeWebAppUrl(
+  (import.meta.env.VITE_DEFAULT_WEB_APP_URL as string | undefined) ?? null,
+);
 const SAVE_ERROR_MESSAGE =
   "Couldn't save this page. Your text is kept and will be saved again.";
 
@@ -2145,12 +2149,12 @@ export default function App() {
   );
 
   const getEffectiveWebUrl = useCallback((): string | null => {
-    if (isWebRuntime()) {
-      return typeof window !== "undefined"
-        ? normalizeWebAppUrl(window.location.href)
-        : null;
-    }
-    return publicSharesRef.current.webUrl ?? null;
+    return resolveEffectiveWebUrl({
+      isWeb: isWebRuntime(),
+      currentHref: typeof window !== "undefined" ? window.location.href : null,
+      syncedWebUrl: publicSharesRef.current.webUrl ?? null,
+      defaultWebUrl: ENV_DEFAULT_WEB_APP_URL,
+    });
   }, []);
 
   const handleSaveWebUrl = useCallback(
@@ -5414,18 +5418,16 @@ export default function App() {
     showNoticeToast,
   ]);
 
-  // Auto-record deployed HTTPS web origin into synced `.notes-editor/shares.json` for Desktop/Android
+  // Auto-record/update deployed HTTPS web origin into synced `.notes-editor/shares.json` for Desktop/Android
   useEffect(() => {
     if (!isWebRuntime() || !rootReady || notesRoot === null) return;
     if (account?.mode !== "google" && account?.mode !== "github") return;
-    if (!publicSharesLoadedRef.current || publicSharesData.webUrl) return;
+    if (!publicSharesLoadedRef.current) return;
     if (typeof window === "undefined") return;
     if (!window.location.origin.startsWith("https://")) return;
     const normalized = normalizeWebAppUrl(window.location.origin);
-    if (!normalized) return;
-    updatePublicShares((d) =>
-      d.webUrl ? d : setPublicSharesWebUrl(d, normalized),
-    );
+    if (!normalized || normalized === publicSharesData.webUrl) return;
+    updatePublicShares((d) => setPublicSharesWebUrl(d, normalized));
   }, [account, notesRoot, publicSharesData.webUrl, rootReady, updatePublicShares]);
 
   // Keep personal `#/page/<encoded-path>` URL hash in sync with open page on web
@@ -6032,11 +6034,12 @@ export default function App() {
   const showDemoBanner = isWebRuntime() && account?.mode === "demo";
   const canShare =
     isWebRuntime() || account?.mode === "google" || account?.mode === "github";
-  const effectiveWebUrl = isWebRuntime()
-    ? typeof window !== "undefined"
-      ? normalizeWebAppUrl(window.location.href)
-      : null
-    : (publicSharesData.webUrl ?? null);
+  const effectiveWebUrl = resolveEffectiveWebUrl({
+    isWeb: isWebRuntime(),
+    currentHref: typeof window !== "undefined" ? window.location.href : null,
+    syncedWebUrl: publicSharesData.webUrl ?? null,
+    defaultWebUrl: ENV_DEFAULT_WEB_APP_URL,
+  });
 
   return (
     <div className={showDemoBanner ? "app-shell" : "app-layout"}>

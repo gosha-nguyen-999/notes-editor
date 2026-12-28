@@ -89,7 +89,7 @@ export function tokenKind(text: string): TokenKind {
 }
 
 /**
- * https://github.com/settings/personal-access-tokens/new?name=…&description=…&target_name=owner&expires_in=366&contents=write
+ * https://github.com/settings/personal-access-tokens/new?name=…&description=…&target_name=owner&expires_in=365&contents=write
  */
 export function tokenCreationUrl(ref: RepoRef, deviceName: string): string {
   const cleanDevice = deviceName.trim() || "Device";
@@ -103,7 +103,7 @@ export function tokenCreationUrl(ref: RepoRef, deviceName: string): string {
     `Notes Editor sync for ${ref.owner}/${ref.repo}`,
   );
   url.searchParams.set("target_name", ref.owner);
-  url.searchParams.set("expires_in", "366");
+  url.searchParams.set("expires_in", "365");
   url.searchParams.set("contents", "write");
   return url.toString();
 }
