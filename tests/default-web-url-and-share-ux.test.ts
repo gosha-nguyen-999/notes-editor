@@ -90,4 +90,10 @@ describe("Default web URL, origin auto-update & compact ShareDialog footer", () 
       /if\s*\(\s*defaultDeviceNameValue\s*&&\s*!deviceName\s*\)/,
     );
   });
+
+  it("ConnectGitHubScreen Step 2 clarifies reusing a saved token is allowed", () => {
+    expect(connectGitHubSource).toContain("Use an existing token, or create one");
+    expect(connectGitHubSource).toContain("Skip straight to Step 3");
+    expect(connectGitHubSource).not.toContain("don&apos;t reuse it on another device");
+  });
 });
