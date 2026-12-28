@@ -1,6 +1,6 @@
 # Task 078: Default Web App URL (`VITE_DEFAULT_WEB_APP_URL`), Auto-Sync New Origin & Compact Share UX
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
