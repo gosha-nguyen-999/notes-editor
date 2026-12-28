@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: idle
-Action: None
+Status: ready
+Action: Do task 079
 Updated: 2026-12-28
-Notes: Task 078 (Default Web app URL via VITE_DEFAULT_WEB_APP_URL, origin auto-update, compact ShareDialog footer, Device name reset fix, clearer GitHub token reuse guide, and expires_in=365) is Done and merged. Waiting for next product direction.
+Notes: Clear non-blocking sync loading state on empty page & sidebar (emptyPageState helper in src/core/sync-status.ts, spinning sync icons in PageView & PageTree + non-blocking + New page button).
