@@ -61,6 +61,38 @@ export function statusLabel(s: SyncStatus): string {
   }
 }
 
+export interface EmptyPageState {
+  kind: "syncing-empty" | "empty" | "choose";
+  title: string;
+  subtitle: string | null;
+}
+
+export function emptyPageState(params: {
+  hasPages: boolean;
+  syncing: boolean;
+}): EmptyPageState {
+  if (!params.hasPages) {
+    if (params.syncing) {
+      return {
+        kind: "syncing-empty",
+        title: "Syncing your notes…",
+        subtitle:
+          "Downloading pages from your account. You can already start a new note.",
+      };
+    }
+    return {
+      kind: "empty",
+      title: "No pages yet",
+      subtitle: "Create your first page to start writing.",
+    };
+  }
+  return {
+    kind: "choose",
+    title: "Choose a page",
+    subtitle: params.syncing ? "Syncing latest changes…" : null,
+  };
+}
+
 export interface LogEntry {
   at: string;
   ok: boolean;

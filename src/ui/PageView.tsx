@@ -3,6 +3,7 @@ import type { StoredConflict } from "../core/conflicts";
 import type { PagePlace } from "../core/device-state";
 import type { FoldKey } from "../core/fold-state";
 import type { TreeNode } from "../core/pages";
+import { emptyPageState } from "../core/sync-status";
 import type { FindOptions } from "../editor/find-replace";
 import { Breadcrumb } from "./Breadcrumb";
 import { ConflictBanner } from "./ConflictBanner";
@@ -89,6 +90,9 @@ interface PageViewProps {
   onKeepMine?: () => void;
   onTakeTheirs?: () => void;
   onKeepBoth?: () => void;
+  syncing?: boolean;
+  hasPages?: boolean;
+  onNewPage?: () => void;
 }
 
 export function PageView({
@@ -145,6 +149,9 @@ export function PageView({
   onKeepMine,
   onTakeTheirs,
   onKeepBoth,
+  syncing = false,
+  hasPages,
+  onNewPage,
 }: PageViewProps) {
   const navButtons = !narrow ? (
     <NavButtons
@@ -156,11 +163,97 @@ export function PageView({
   ) : null;
 
   if (openPath === null) {
+    const emptyState = emptyPageState({
+      hasPages: hasPages ?? tree.length > 0,
+      syncing,
+    });
+
+    const syncIconSvg = (cls: string, size: number) => (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={cls}
+        aria-hidden="true"
+      >
+        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+        <path d="M16 16h5v5" />
+      </svg>
+    );
+
+    const docIconSvg = (
+      <svg
+        width="32"
+        height="32"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="page-empty-icon"
+        aria-hidden="true"
+      >
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="8" y1="13" x2="16" y2="13" />
+        <line x1="8" y1="17" x2="13" y2="17" />
+      </svg>
+    );
+
     return (
       <main className="page-area">
         {!narrow && <header className="page-header">{navButtons}</header>}
         <div className="page-empty">
-          <div className="page-empty-text">Choose a page</div>
+          <div className="page-empty-card">
+            {emptyState.kind === "syncing-empty"
+              ? syncIconSvg("page-empty-icon sync-spin", 32)
+              : docIconSvg}
+            <div
+              className="page-empty-title"
+              role={syncing ? "status" : undefined}
+              aria-live={syncing ? "polite" : undefined}
+            >
+              {emptyState.title}
+            </div>
+            {emptyState.subtitle &&
+              (emptyState.kind === "choose" && syncing ? (
+                <p className="page-empty-subtitle page-empty-subtitle-syncing">
+                  {syncIconSvg("sync-status-spinner sync-spin", 14)}
+                  <span>{emptyState.subtitle}</span>
+                </p>
+              ) : (
+                <p className="page-empty-subtitle">{emptyState.subtitle}</p>
+              ))}
+            {onNewPage && (
+              <button
+                type="button"
+                className="page-empty-action-btn"
+                onClick={onNewPage}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 3v10M3 8h10" />
+                </svg>
+                <span>New page</span>
+              </button>
+            )}
+          </div>
         </div>
       </main>
     );
