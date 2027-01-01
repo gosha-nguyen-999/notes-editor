@@ -1,6 +1,6 @@
 # Task 080: Notion-Style `[] ` Checkbox Shortcut & Unbreakable Checkbox Prefix
 
-Status: In review
+Status: Done
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
