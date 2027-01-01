@@ -1,6 +1,6 @@
 # Task 080: Notion-Style `[] ` Checkbox Shortcut & Unbreakable Checkbox Prefix
 
-Status: To do
+Status: In review
 <!-- To do → In progress → In review → Done -->
 
 ## Goal
@@ -86,7 +86,7 @@ Run:
 - Any new npm or Cargo dependencies.
 
 ## Done when
-- [ ] `checkboxShortcutChange`, `checkboxSafeInputChange`, and `checkboxAtomicRange` are exported from `src/editor/checkboxes.ts`.
-- [ ] `checkboxExtension()` wires `atomicRanges`, `inputHandler` (for both `[] ` shortcut and typing guard, skipping code blocks), and safe `Delete`/`Backspace` inside checkbox prefixes.
-- [ ] Screenshot saved in `tasks/screenshots/080/`.
-- [ ] `tests/checkbox-shortcut-and-guard.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.
+- [x] `checkboxShortcutChange`, `checkboxSafeInputChange`, and `checkboxAtomicRange` are exported from `src/editor/checkboxes.ts`.
+- [x] `checkboxExtension()` wires `atomicRanges`, `inputHandler` (for both `[] ` shortcut and typing guard, skipping code blocks), and safe `Delete`/`Backspace` inside checkbox prefixes.
+- [x] Screenshot saved in `tasks/screenshots/080/`.
+- [x] `tests/checkbox-shortcut-and-guard.test.ts`, full `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:rust` all pass.

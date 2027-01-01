@@ -1,12 +1,16 @@
 import {
   type EditorState,
   type Extension,
+  Prec,
   type Range,
+  RangeSet,
+  RangeValue,
 } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
+  keymap,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
@@ -28,6 +32,129 @@ export interface CheckboxWidgetRange {
   to: number;
   boxFrom: number;
   checked: boolean;
+}
+
+export interface CheckboxEditResult {
+  from: number;
+  to: number;
+  insert: string;
+  cursor: number;
+}
+
+const SHORTCUT_BARE_EMPTY_RE = /^([ \t]*)\[\]$/;
+const SHORTCUT_BARE_BOX_RE = /^([ \t]*)\[([ xX])\]$/;
+const SHORTCUT_LIST_EMPTY_RE = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[\]$/;
+
+/** Notion-style `[] ` (and `[ ] `, `[x] `, `- [] `, `1. [] `) shortcut at the start of a line. */
+export function checkboxShortcutChange(
+  lineFrom: number,
+  lineText: string,
+  from: number,
+  to: number,
+  insertedText: string,
+): CheckboxEditResult | null {
+  if (from !== to || insertedText !== " ") return null;
+  if (from < lineFrom || from > lineFrom + lineText.length) return null;
+
+  const before = lineText.slice(0, from - lineFrom);
+
+  const bareEmpty = SHORTCUT_BARE_EMPTY_RE.exec(before);
+  if (bareEmpty) {
+    const replaceFrom = lineFrom + bareEmpty[1].length;
+    return {
+      from: replaceFrom,
+      to: from,
+      insert: "- [ ] ",
+      cursor: replaceFrom + 6,
+    };
+  }
+
+  const bareBox = SHORTCUT_BARE_BOX_RE.exec(before);
+  if (bareBox) {
+    const replaceFrom = lineFrom + bareBox[1].length;
+    const insert = bareBox[2] === " " ? "- [ ] " : "- [x] ";
+    return {
+      from: replaceFrom,
+      to: from,
+      insert,
+      cursor: replaceFrom + 6,
+    };
+  }
+
+  const listEmpty = SHORTCUT_LIST_EMPTY_RE.exec(before);
+  if (listEmpty) {
+    return {
+      from: from - 2,
+      to: from,
+      insert: "[ ] ",
+      cursor: from + 2,
+    };
+  }
+
+  return null;
+}
+
+/** Keeps typing near, before, or right after a checkbox prefix from breaking raw `- [ ]` syntax. */
+export function checkboxSafeInputChange(
+  lineFrom: number,
+  lineText: string,
+  from: number,
+  to: number,
+  insertedText: string,
+): CheckboxEditResult | null {
+  if (from !== to || insertedText.length === 0 || insertedText.includes("\n")) {
+    return null;
+  }
+
+  const item = parseListItem(lineText);
+  if (!item || item.checkbox === null) return null;
+
+  const contentAbs = lineFrom + item.contentStart;
+  if (from < lineFrom || from > contentAbs) return null;
+
+  const boxEndAbs = lineFrom + item.indent + item.marker.length + 1 + 3;
+  if (contentAbs === boxEndAbs) {
+    if (insertedText.startsWith(" ")) {
+      return {
+        from: contentAbs,
+        to: contentAbs,
+        insert: insertedText,
+        cursor: contentAbs + insertedText.length,
+      };
+    }
+    return {
+      from: contentAbs,
+      to: contentAbs,
+      insert: " " + insertedText,
+      cursor: contentAbs + 1 + insertedText.length,
+    };
+  }
+
+  if (from < contentAbs) {
+    return {
+      from: contentAbs,
+      to: contentAbs,
+      insert: insertedText,
+      cursor: contentAbs + insertedText.length,
+    };
+  }
+
+  return null;
+}
+
+/** Atomic cursor range covering the checkbox widget plus its required trailing space. */
+export function checkboxAtomicRange(
+  lineFrom: number,
+  lineText: string,
+): { from: number; to: number } | null {
+  const item = parseListItem(lineText);
+  if (!item || item.checkbox === null) return null;
+  const widget = checkboxWidgetRange(lineFrom, lineText);
+  if (!widget) return null;
+  return {
+    from: widget.from,
+    to: lineFrom + item.contentStart,
+  };
 }
 
 /** Replacement range for rendering a checkbox widget on a single line.
@@ -288,9 +415,31 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
-function buildCheckboxDecorations(view: EditorView): DecorationSet {
+class CheckboxAtomicValue extends RangeValue {}
+const checkboxAtomicValue = new CheckboxAtomicValue();
+
+function isCodeLine(state: EditorState, pos: number): boolean {
+  const clamped = Math.max(0, Math.min(pos, state.doc.length));
+  const line = state.doc.lineAt(clamped);
+  const tree = ensureSyntaxTree(state, line.to, 50) ?? syntaxTree(state);
+  let node = tree.resolveInner(line.from, 1);
+  while (true) {
+    if (node.name === "FencedCode" || node.name === "CodeBlock") {
+      return true;
+    }
+    if (!node.parent) return false;
+    node = node.parent;
+  }
+}
+
+function buildCheckboxSets(view: EditorView): {
+  decorations: DecorationSet;
+  atomicRanges: RangeSet<RangeValue>;
+} {
   const ranges = view.visibleRanges;
-  if (ranges.length === 0) return Decoration.none;
+  if (ranges.length === 0) {
+    return { decorations: Decoration.none, atomicRanges: RangeSet.empty };
+  }
 
   let maxTo = 0;
   for (const r of ranges) {
@@ -302,6 +451,7 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
   const boxes = findCheckboxesInRanges(view.state, tree, ranges);
 
   const decos: Range<Decoration>[] = [];
+  const atomics: Range<RangeValue>[] = [];
   for (const cb of boxes) {
     const lineObj = view.state.doc.lineAt(cb.from);
     const widgetRange = checkboxWidgetRange(lineObj.from, lineObj.text);
@@ -316,19 +466,58 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
     if (cb.checked && cb.textFrom < cb.textTo) {
       decos.push(doneMarkDeco.range(cb.textFrom, cb.textTo));
     }
+    const atomic = checkboxAtomicRange(lineObj.from, lineObj.text);
+    if (atomic && atomic.from < atomic.to) {
+      atomics.push(checkboxAtomicValue.range(atomic.from, atomic.to));
+    }
   }
 
-  return Decoration.set(decos, true);
+  return {
+    decorations: Decoration.set(decos, true),
+    atomicRanges: RangeSet.of(atomics, true),
+  };
 }
 
-/** CodeMirror extension rendering interactive checkboxes, md-done styling, and Ctrl+Enter toggling. */
+function removeCheckboxPrefixIfInside(
+  view: EditorView,
+  direction: "forward" | "backward",
+): boolean {
+  if (view.state.selection.ranges.length !== 1) return false;
+  const main = view.state.selection.main;
+  if (!main.empty) return false;
+
+  const pos = main.head;
+  if (isCodeLine(view.state, pos)) return false;
+
+  const line = view.state.doc.lineAt(pos);
+  const item = parseListItem(line.text);
+  if (!item || item.checkbox === null) return false;
+
+  const contentAbs = line.from + item.contentStart;
+  if (pos < line.from || pos >= contentAbs) return false;
+  if (direction === "backward" && pos <= line.from) return false;
+
+  const removeFrom = line.from + item.indent;
+  view.dispatch({
+    changes: { from: removeFrom, to: contentAbs, insert: "" },
+    selection: { anchor: removeFrom },
+    userEvent: direction === "forward" ? "delete.forward" : "delete.backward",
+    annotations: isolateHistory.of("full"),
+  });
+  return true;
+}
+
+/** CodeMirror extension rendering interactive checkboxes, md-done styling, `[] ` shortcut, and prefix protection. */
 export function checkboxExtension(): Extension {
   const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      atomicRanges: RangeSet<RangeValue>;
 
       constructor(view: EditorView) {
-        this.decorations = buildCheckboxDecorations(view);
+        const sets = buildCheckboxSets(view);
+        this.decorations = sets.decorations;
+        this.atomicRanges = sets.atomicRanges;
       }
 
       update(update: ViewUpdate) {
@@ -337,7 +526,9 @@ export function checkboxExtension(): Extension {
           update.viewportChanged ||
           syntaxTree(update.state) !== syntaxTree(update.startState)
         ) {
-          this.decorations = buildCheckboxDecorations(update.view);
+          const sets = buildCheckboxSets(update.view);
+          this.decorations = sets.decorations;
+          this.atomicRanges = sets.atomicRanges;
         }
       }
     },
@@ -346,5 +537,67 @@ export function checkboxExtension(): Extension {
     },
   );
 
-  return [plugin];
+  const atomic = EditorView.atomicRanges.of(
+    (view) => view.plugin(plugin)?.atomicRanges ?? RangeSet.empty,
+  );
+
+  const inputGuard = EditorView.inputHandler.of((view, from, to, text) => {
+    if (view.composing) return false;
+    if (isCodeLine(view.state, from)) return false;
+
+    const line = view.state.doc.lineAt(from);
+    const shortcut = checkboxShortcutChange(
+      line.from,
+      line.text,
+      from,
+      to,
+      text,
+    );
+    if (shortcut) {
+      view.dispatch({
+        changes: {
+          from: shortcut.from,
+          to: shortcut.to,
+          insert: shortcut.insert,
+        },
+        selection: { anchor: shortcut.cursor },
+        userEvent: "input",
+        annotations: isolateHistory.of("full"),
+      });
+      return true;
+    }
+
+    const safe = checkboxSafeInputChange(
+      line.from,
+      line.text,
+      from,
+      to,
+      text,
+    );
+    if (safe) {
+      view.dispatch({
+        changes: { from: safe.from, to: safe.to, insert: safe.insert },
+        selection: { anchor: safe.cursor },
+        userEvent: "input",
+      });
+      return true;
+    }
+
+    return false;
+  });
+
+  const prefixDeleteKeymap = Prec.high(
+    keymap.of([
+      {
+        key: "Delete",
+        run: (view) => removeCheckboxPrefixIfInside(view, "forward"),
+      },
+      {
+        key: "Backspace",
+        run: (view) => removeCheckboxPrefixIfInside(view, "backward"),
+      },
+    ]),
+  );
+
+  return [plugin, atomic, inputGuard, prefixDeleteKeymap];
 }
