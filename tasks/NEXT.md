@@ -1,6 +1,6 @@
 # Next Builder Instruction
 
-Status: idle
-Action: None
-Updated: 2026-12-28
-Notes: Task 079 is Done and merged; repo polished for public portfolio release.
+Status: ready
+Action: Do task 080
+Updated: 2027-01-01
+Notes: Notion-style [] + Space checkbox shortcut (also [ ] , [x] , - [] , 1. [] ) and unbreakable checkbox prefix (atomicRanges + inputHandler typing guard + safe Delete/Backspace in src/editor/checkboxes.ts).
